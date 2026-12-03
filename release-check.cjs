@@ -24,7 +24,7 @@ const root=__dirname, expected=cfg.expected;
     await page.locator('#stockRun').click();await page.locator('#stockLinks a').first().waitFor();console.log('Stock data generated.',await page.locator('#monthCards').innerText());
     await page.getByText(expected.shipment,{exact:true}).waitFor();await page.getByText('期末快照待补',{exact:true}).waitFor();console.log('Stock quantity, coverage and stale closing snapshot verified.');
     }
-    await page.goto(base+'/index.html?v=fee-evidence-3#analysis');
+    await page.goto(base+'/index.html?v=fee-evidence-4#analysis');
     await page.locator('#feeEvidence').waitFor();
     assert.equal(new URL(page.url()).hash,'#fee');
     assert.equal(await page.locator('#analysisTab').count(),0);
@@ -60,6 +60,13 @@ const root=__dirname, expected=cfg.expected;
       assert.match(rent,/836.21/);assert.match(rent,/26.35/);
     }
     if(cfg.result){const download=page.waitForEvent('download');await page.locator('#feeLinks a').click();await(await download).saveAs(cfg.result);}
+    if(cfg.approved){
+      await page.locator('#savedFeeReport').setInputFiles(cfg.approved);
+      await page.waitForFunction(()=>/已读取|无法读取/.test(document.querySelector('#savedFeeStatus').textContent));
+      assert.match(await page.locator('#savedFeeStatus').innerText(),/已读取/);
+      const total=await page.locator('#feeReport section').first().locator('tr.sum').innerText();
+      assert.ok(total.includes(expected.usd));
+    }
     console.log('Fee report and download verified at',base);
     if(process.argv.includes('--pivot-only'))return;
     for(const mode of ['amazon','tiktok']){

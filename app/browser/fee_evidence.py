@@ -181,3 +181,41 @@ def layout(wb,front,board,views,catalog,rent_rows,tax_rows,sheet,pivot):
     front.freeze_panes="A5"
     return blocks
 
+
+
+def read_report(path):
+    """Rebuild the on-screen pivots from either approved ledger schema."""
+    import re
+    book=load_workbook(path,read_only=True,data_only=True)
+    try:
+        names=["大项底表","费项底表","入库底表","正向底表","逆向底表","拦截底表","仓租底表"]
+        if any(name not in book for name in names):
+            raise ValueError("请选择含大项、入库、正向、逆向、拦截与仓租底表的费用汇总工作簿。")
+        title=str(book.worksheets[0]["A1"].value or "")
+        month=re.search(r"(20[0-9]{2})[年-]([01][0-9])",title)
+        if month:
+            month="-".join(month.groups())
+        elif "账单基础数据" in book:
+            months={str(r.get("账期开始"))[:7] for r in fee_board.records(book,"账单基础数据")}
+            month=next(iter(months)) if len(months)==1 else None
+        if not month or not re.fullmatch(r"20[0-9]{2}-(0[1-9]|1[0-2])",month):
+            raise ValueError("未找到唯一账期，无法归入对应月份。")
+        blocks=[]
+        titles=["Fulfillment Services Fee · 大项汇总","账单收费子项","入库费用 · SKU","正向费用 · 原始平台 × SKU",
+                "逆向费用 · 原始平台 × SKU","拦截费用 · 渠道","仓租费用 · SKU"]
+        fields=[["费用大项"],["费用大项","收费子项"],["SKU"],["原始平台","SKU"],["原始平台","SKU"],["渠道"],["SKU"]]
+        for name,title,keys in zip(names,titles,fields):
+            rows=iter(fees.values(book[name]));header=next(rows)
+            header=[{"美元金额":"USD","加元金额":"CAD","费用子项":"收费子项"}.get(k,k) for k in header]
+            if name==names[0]:
+                currencies=[k for k in header if isinstance(k,str) and re.fullmatch(r"[A-Z]{3}",k) and k!="SKU"]
+                if not currencies:raise ValueError("大项底表缺少原币金额列。")
+            ix=[header.index(k) for k in keys];ixc=[header.index(c) for c in currencies]
+            sums=defaultdict(lambda:[0]*len(ixc))
+            for r in rows:
+                if not r or not r[0]:continue
+                group=tuple(r[n] for n in ix)
+                for j,n in enumerate(ixc):sums[group][j]+=fee_board.cents(r[n])
+            blocks.append({"title":title,"fields":keys,"rows":[[*k,*v] for k,v in sums.items()]})
+        return dict(month=month,blocks=blocks,currencies=currencies)
+    finally:book.close()

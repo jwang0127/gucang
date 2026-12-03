@@ -261,6 +261,8 @@ def handle(cmd,progress=None):
         out=Path("/tmp")/name
         fee_board.export(cmd["board"],cmd["parts"],out,sheet,pivot)
         return {"files":[[str(out),name]]}
+    if mode=="read-report":
+        return fee_evidence.read_report(Path("/tmp/fee-board.xlsx"))
     if mode=="read-orders":
         return {"orders":fee_board.order_rows(Path("/tmp/fee-board.xlsx"),cmd["filename"])}
     if mode=="read-board":

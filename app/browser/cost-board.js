@@ -70,6 +70,19 @@ async function saveFeeBoard(board,blocks){
   await MonthBook.put('fee-report',board.month,{blocks,currencies:board.currencies});
   setBoardMonth(board.month);await refreshBoard();
 }
+el('savedFeeReport').onchange=async e=>{
+  const file=e.target.files[0];e.target.value='';
+  if(!file||document.querySelector('main').inert)return;
+  const main=document.querySelector('main'),status=el('savedFeeStatus');
+  main.inert=true;
+  try{
+    status.textContent='正在读取费用底表…';
+    await engine(message=>{status.textContent=message;});
+    const report=await request({cmd:{mode:'read-report'},boardFile:file});
+    await MonthBook.put('fee-report',report.month,report);
+    setBoardMonth(report.month);await refreshBoard();status.textContent='已读取 '+file.name;
+  }catch(err){status.textContent='无法读取：'+err.message;}finally{main.inert=false;}
+};
 boardMonth.onchange=()=>{if(boardMonth.value){setBoardMonth(boardMonth.value);refreshBoard();}};
 window.addEventListener('focus',refreshBoard);
 window.addEventListener('hashchange',refreshBoard);
