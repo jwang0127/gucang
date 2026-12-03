@@ -45,11 +45,13 @@ def field(row, index):
     return row[index] if index < len(row) else None
 
 
-def invoices(folder):
+def invoices(folder, on_file=None):
     records = []
     for path in sorted(folder.rglob("*")):
         if not path.is_file() or path.suffix.lower() != ".pdf":
             continue
+        if on_file:
+            on_file(path.name)
         digest = hashlib.sha256(path.read_bytes()).hexdigest()
         name = re.fullmatch(r"(?:INVOICE-)?([\w]+)-([A-Z]{3})", path.stem, re.I)
         number, currency = (name[1], name[2].upper()) if name else (path.stem, "")
@@ -71,11 +73,13 @@ def invoices(folder):
     return records
 
 
-def load_bills(folder, *, read_details=True):
+def load_bills(folder, *, read_details=True, on_file=None):
     bills = []
     for path in sorted(p for p in folder.rglob("*") if p.is_file() and p.suffix.lower()==".xlsx"):
         if path.name.startswith("~$"):
             continue
+        if on_file:
+            on_file(path.name)
         book = load_workbook(path, read_only=True, data_only=True)
         try:
             if "Summary" not in book.sheetnames:
@@ -194,8 +198,8 @@ def classify(group, row, index):
     return label,CHANNEL.get(label,PENDING),basis
 
 
-def prepare(folder, inventory, reviewed):
-    bills = load_bills(folder)
+def prepare(folder, inventory, reviewed, on_file=None):
+    bills = load_bills(folder, on_file=on_file)
     groups_in_use = list(BASE_GROUPS)
     if any(CLAIM in b["sheets"] or any(label == CLAIM and any(amounts.values())
            for _, label, amounts, _ in b["summary"]) for b in bills):
@@ -206,7 +210,7 @@ def prepare(folder, inventory, reviewed):
     for b in bills:
         for _,row in b["tabs"].get(ORDER,[]):
             if row.get("Platform"): index[(ORDER,row["Order ID"])].add(row["Platform"])
-    pdfs = invoices(folder)
+    pdfs = invoices(folder, on_file)
     corrections = {r["digest"]:r for r in reviewed}
     pdfrows, checks, issues = [], [], []
     invoice_totals, counts, incomplete = defaultdict(Decimal),defaultdict(int),set()

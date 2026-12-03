@@ -110,7 +110,7 @@ def pivot(wb,target,title,source,key,measures,filters=(),selected=None,chart=Fal
         ch.set_categories(Reference(target,min_col=1,min_row=start+1,max_row=end-1));target.add_chart(ch,"G3")
 
 
-def fee_book(data,out):
+def fee_book(data,out,progress=None):
     wb=Workbook();front=wb.active;front.title="summary 汇总"
     cur=data["currencies"];groups=data["groups"]
     front.append([data["month"]+"  谷仓费用合并"]);front["A1"].font=Font(size=19,bold=True,color="184D52")
@@ -142,6 +142,8 @@ def fee_book(data,out):
     ledger=sheet(wb,"汇总",hdr+cur,[r+[r[10] if r[11]==c else 0 for c in cur] for r in detail])
     sheet(wb,"summary",["账单号","上级类别","收费项目",*[c+" total charges" for c in cur],*[c+" VAT" for c in cur]],data["summary"])
     for name in [*(row[0] for row in groups),"Transaction"]:
+        if progress:
+            progress("export","正在写入工作表 · "+name)
         lines=data["raw"].get(name,[]);keys=list(dict.fromkeys(k for row in lines for k in row)) or ["来源文件","源表行","账单号"]
         sheet(wb,name,keys,([r.get(k) for k in keys] for r in lines))
     sheet(wb,"账单基础数据",["来源文件","账单号","账期开始","账期结束","原工作表","文件路径"],data["catalog"])
@@ -149,8 +151,12 @@ def fee_book(data,out):
     sheet(wb,"账期核对",["账单号","核对项目","币种","账单金额","核对金额","差额","状态"],data["checks"])
     sheet(wb,"待确认",["来源","事项或单号","说明","币种","涉及金额"],data["issues"])
     pivot(wb,wb.create_sheet("费用透视"),"费用透视",ledger,"费用类别",cur,["平台或SKU","仓库"])
+    if progress:
+        progress("export","正在保存 Excel 和透视表…")
     wb.save(out)
     if cached:
+        if progress:
+            progress("export","正在写入公式结果并打包下载文件…")
         tmp=out.with_suffix(".tmp")
         with ZipFile(out) as src,ZipFile(tmp,"w",ZIP_DEFLATED) as dest:
             for entry in src.infolist():
@@ -188,15 +194,23 @@ def stock_book(data,out):
     wb.save(out)
 
 
-def handle(cmd):
+def handle(cmd,progress=None):
     mode=cmd["mode"]
     if mode=="scan":
         folder=ROOT/"input"
-        bills=[{"id":b["id"],"directory":str(b["path"].parent)} for b in fees.load_bills(folder,read_details=False)]
-        return {"invoices":fees.invoices(folder),"bills":bills}
+        def scan_file(name):
+            if progress:
+                progress("scan","正在读取 · "+name)
+        bills=[{"id":b["id"],"directory":str(b["path"].parent)} for b in fees.load_bills(folder,read_details=False,on_file=scan_file)]
+        return {"invoices":fees.invoices(folder,scan_file),"bills":bills}
     if mode=="fee":
-        data=fees.prepare(ROOT/"input",HISTORY,cmd.get("review",[]))
-        name=data["month"]+" 谷仓费用合并.xlsx";fee_book(data,ROOT/name)
+        def merge_file(name):
+            if progress:
+                progress("merge","正在核对 · "+name)
+        data=fees.prepare(ROOT/"input",HISTORY,cmd.get("review",[]),on_file=merge_file)
+        if progress:
+            progress("export","正在生成汇总和费用明细…")
+        name=data["month"]+" 谷仓费用合并.xlsx";fee_book(data,ROOT/name,progress)
         return {"files":[[str(ROOT/name),name]],"totals":" · ".join(c+" "+format(sum(r[j+2] for r in data["groups"]),",.2f") for j,c in enumerate(data["currencies"])),"issues":len(data["issues"])}
     cfg={k:str(ROOT/"input"/k/file) for k,file in cmd["inputs"].items()}
     cfg.update(month=cmd["month"],output=str(HISTORY))

@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="zh-CN" data-engine="app/browser/engine-data.js?v=stock-freight-2">
+<html lang="zh-CN" data-engine="app/browser/engine-data.js?v=fee-progress-1">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file: 'wasm-unsafe-eval'; worker-src blob:; style-src 'self' file:; connect-src 'none'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
-  <title>月结 · 谷仓费用合并</title><link rel="stylesheet" href="app/browser/workspace.css">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file: 'wasm-unsafe-eval'; worker-src blob:; style-src 'self' file:; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+  <title>月结 · 谷仓费用合并</title><link rel="stylesheet" href="app/browser/workspace.css?v=fee-progress-1">
 <link rel="stylesheet" href="app/browser/navigation.css"></head>
 <body>
 <header class="month-shell"><a class="month-brand" href="index.html" aria-label="月结首页"><i class="mark" aria-hidden="true"><b></b><b></b><b></b></i>月结</a>
@@ -21,6 +21,11 @@
       <p id="folderCount" class="bill-count" role="status"></p>
       <details id="selection" hidden><summary>已选文件</summary><ul id="billList"></ul><button id="clearBills" type="button">清空选择</button></details>
       <details><summary>关联历史核对资料 <em>可选</em></summary><p>可选择库存月结生成的 data.json，或以往保存的已核资料 JSON。</p><input type="file" id="importData" multiple accept=".json" aria-label="历史核对资料"></details>
+      <section id="feeProgress" aria-label="费用合并进度" hidden>
+        <header><strong>处理进度</strong><span id="feePhase" role="status"></span></header>
+        <ol><li data-step="engine">加载组件</li><li data-step="scan">读取文件</li><li data-step="review">复核发票</li><li data-step="merge">合并费用</li><li data-step="export">生成 Excel</li></ol>
+        <p id="feeDetail"></p><small id="feeElapsed" hidden></small>
+      </section>
       <div id="reviewBox" hidden><h2>复核发票</h2><p>点击文件名查看原票。扫描件可填写票面金额，留空会列入待核。</p><div class="table-scroll" tabindex="0" aria-label="发票清单"><table><thead><tr><th>文件</th><th>对应账单</th><th>发票号</th><th>币种</th><th>票面金额</th></tr></thead><tbody id="review"></tbody></table></div></div>
       <div class="actions"><button class="primary" id="feeRun">读取账单与发票</button></div><div id="feeLinks" class="outputs"></div>
     </div><aside><h2>账单目录示例</h2><div class="filetree" aria-label="账单目录示例"><strong>月度账单</strong><ul><li>上半月账期<ul><li>原始账单 <b>XLSX</b></li><li>对应发票 <b>PDF</b></li></ul></li><li>下半月账期<ul><li>原始账单 <b>XLSX</b></li><li>对应发票 <b>PDF</b></li></ul></li></ul></div><div class="aside-note">选文件夹时保留账期目录。单独选文件时，可在发票复核表指定对应账单。</div><div id="localFee"></div></aside></div>
@@ -39,4 +44,4 @@
   <p id="status" role="status" aria-live="polite" aria-atomic="true"></p>
 </main>
 <footer class="rail"><span>月结</span><span>文件仅在当前浏览器中处理</span></footer>
-<script src="app/browser/client.js?v=stock-freight-2"></script></body></html>
+<script src="app/browser/client.js?v=fee-progress-1"></script></body></html>
