@@ -1,0 +1,198 @@
+import json
+import os
+import re
+import shutil
+from collections import defaultdict
+from decimal import Decimal
+from pathlib import Path
+from zipfile import ZipFile, ZIP_DEFLATED
+
+from openpyxl import Workbook
+from openpyxl.chart import BarChart, Reference
+from openpyxl.styles import Alignment, Font, PatternFill
+from openpyxl.utils import get_column_letter as col
+from openpyxl.pivot import table as pt, cache as pc, record as pr
+import fees
+import reconcile
+
+ROOT=Path("/job")
+HISTORY=Path("/history")
+NUM='#,##0.00;[Red](#,##0.00);0.00'
+
+
+def header(ws,r=1):
+    for cell in ws[r]:
+        cell.fill=PatternFill("solid",fgColor="184D52")
+        cell.font=Font(name="Microsoft YaHei",color="FFFFFF",bold=True)
+    ws.row_dimensions[r].height=24
+
+
+def sheet(wb,title,headers,rows):
+    ws=wb.create_sheet(title)
+    ws.append(headers)
+    widths=[max(12,len(str(k))+6) for k in headers]
+    for line,row in enumerate(rows,2):
+        ws.append([float(v) if isinstance(v,Decimal) else v for v in row])
+        for i,v in enumerate(row):
+            if isinstance(v,str):
+                if v.startswith("="):ws.cell(line,i+1).data_type="s"
+                widths[i]=max(widths[i],min(58,len(v)+7))
+    header(ws);ws.freeze_panes="A2";ws.auto_filter.ref=ws.dimensions
+    for i,w in enumerate(widths,1):ws.column_dimensions[col(i)].width=w
+    return ws
+
+
+def pivot(wb,target,title,source,key,measures,filters=(),selected=None,chart=False):
+    """Create a native Excel pivot with source records and cached visible totals."""
+    allrows=iter(source.values);names=list(next(allrows));data=list(allrows)
+    if not data:
+        target.append(["本期无记录"]);return
+    k=names.index(key);fields=[names.index(m) for m in measures];pages=[names.index(m) for m in filters]
+    dims={k,*pages};maps=[{} for _ in names]
+    cachefields=[];pivotfields=[]
+    for i,name in enumerate(names):
+        if i in dims:
+            m=maps[i]
+            for row in data:
+                val=row[i]
+                if val not in m:m[val]=len(m)
+            items=[pc.Missing() if v is None else pc.Text(v=str(v)) for v in m]
+            shared=pc.SharedItems(_fields=items,containsBlank=True if None in m else None)
+            pf=pt.PivotField(axis="axisRow" if i==k else "axisPage",
+                          items=[pt.FieldItem(x=j) for j in range(len(m))],
+                          showAll=False,defaultSubtotal=False)
+        else:
+            shared=pc.SharedItems() if i not in fields else pc.SharedItems(containsNumber=True,containsString=False,containsSemiMixedTypes=False)
+            pf=pt.PivotField(dataField=i in fields,showAll=False)
+        cachefields.append(pc.CacheField(name=name,sharedItems=shared));pivotfields.append(pf)
+    cache=pc.CacheDefinition(cacheSource=pc.CacheSource(type="worksheet",worksheetSource=pc.WorksheetSource(sheet=source.title,ref=source.dimensions)),
+                             cacheFields=cachefields,recordCount=len(data),createdVersion=6,refreshedVersion=6)
+    def record(i,v):
+        if i in dims:return pr.Index(v=maps[i][v])
+        if v is None:return pr.Missing()
+        if isinstance(v,(float,int,Decimal)):return pr.Number(v=float(v))
+        return pr.Text(v=str(v))
+    cache.records=pr.RecordList(r=[pr.Record(_fields=[record(i,v) for i,v in enumerate(row)]) for row in data])
+    selected=selected or {}
+    totals=defaultdict(lambda:[0]*len(fields))
+    for row in data:
+        if all(row[names.index(f)]==v for f,v in selected.items()):
+            for j,i in enumerate(fields):totals[row[k]][j]+=row[i] or 0
+    target["A1"]=title;target["A1"].font=Font(size=16,bold=True,color="184D52")
+    for j,p in enumerate(pages,3):
+        target.cell(j,1,names[p]);target.cell(j,2,selected.get(names[p],"(全部)"))
+    start=4+len(pages)
+    for j,name in enumerate([key,*measures],1):target.cell(start,j,name)
+    header(target,start)
+    for i,(label,vals) in enumerate(totals.items(),start+1):
+        target.cell(i,1,label)
+        for j,v in enumerate(vals,2):target.cell(i,j,v)
+    end=start+len(totals)+1
+    target.cell(end,1,"总计")
+    for j in range(len(fields)):target.cell(end,2+j,sum(r[j] for r in totals.values()))
+    target.column_dimensions["A"].width=39
+    for j in range(len(fields)):target.column_dimensions[col(2+j)].width=24
+    table=pt.TableDefinition(name="Analysis"+str(wb.index(target)+1),cacheId=wb.index(target)+1,dataCaption="值",createdVersion=6,updatedVersion=6,
+        location=pt.Location(ref=f"A{start}:{col(1+len(fields))}{end}",firstHeaderRow=1,firstDataRow=1,firstDataCol=1,
+                             rowPageCount=len(pages),colPageCount=1 if pages else 0),
+        pivotFields=pivotfields,rowFields=[pt.RowColField(x=k)],
+        rowItems=[pt.RowColItem(x=[pt.Index(v=maps[k][v])]) for v in totals]+[pt.RowColItem(t="grand",x=[pt.Index()])],
+        colFields=[pt.RowColField(x=-2)] if len(fields)>1 else [],
+        colItems=[pt.RowColItem(i=j,x=[pt.Index()]) for j in range(len(fields))],
+        pageFields=[pt.PageField(fld=p,item=maps[p].get(selected.get(names[p])) if names[p] in selected else None,hier=-1) for p in pages],
+        dataFields=[pt.DataField(name="合计 · "+names[i],fld=i,baseField=0,baseItem=0,numFmtId=4 if not chart else 1) for i in fields],
+        pivotTableStyleInfo=pt.PivotTableStyle(name="PivotStyleMedium9",showRowHeaders=True,showColHeaders=True))
+    table.cache=cache;target.add_pivot(table)
+    if chart and totals:
+        ch=BarChart();ch.title=title;ch.add_data(Reference(target,min_col=2,max_col=1+len(fields),min_row=start,max_row=end-1),titles_from_data=True)
+        ch.set_categories(Reference(target,min_col=1,min_row=start+1,max_row=end-1));target.add_chart(ch,"G3")
+
+
+def fee_book(data,out):
+    wb=Workbook();front=wb.active;front.title="summary 汇总"
+    cur=data["currencies"];groups=data["groups"]
+    front.append([data["month"]+"  谷仓费用合并"]);front["A1"].font=Font(size=19,bold=True,color="184D52")
+    front.append([]);front.append(["费用类别","记账用途",None,*cur]);header(front,3)
+    detail=data["detail"];size=max(2,len(detail)+1)
+    cached={}
+    def formula(r,j,criteria,cc,value):
+        ref=col(j)+str(r)
+        tests=",".join(f"'汇总'!${c}$2:${c}${size},{val}" for c,val in [*criteria,("L",cc)])
+        front[ref]=f"=ROUND(SUMIFS('汇总'!$K$2:$K${size},{tests}),2)"
+        cached[ref]=value;front[ref].number_format=NUM
+    for r,(g,name,*amts) in enumerate(groups,4):
+        front.cell(r,1,g);front.cell(r,2,name)
+        for i,a in enumerate(amts):formula(r,i+4,[("B","$A"+str(r))],col(i+4)+"$3",a)
+    end=4+len(groups)
+    front.cell(end,1,"费用合计")
+    for i,c in enumerate(cur):
+        cc=col(i+4);ref=cc+str(end);front[ref]=f"=SUM({cc}4:{cc}{end-1})";cached[ref]=sum(r[2+i] for r in groups);front[ref].number_format=NUM
+    b=end+3
+    for j,k in enumerate(["费用类别","平台或商品编码","记账归属",*cur,"记账摘要","核对备注"],1):front.cell(b,j,k)
+    header(front,b)
+    for r,row in enumerate(data["breakdown"],b+1):
+        for j,val in enumerate(row,1):front.cell(r,j,val)
+        for i in range(len(cur)):
+            formula(r,i+4,[("B",f"$A{r}"),("I",f"$B{r}"),("J",f"$C{r}")],col(i+4)+"$"+str(b),row[3+i])
+    for i,w in enumerate([38,30,22,*([16]*len(cur)),44,62],1):front.column_dimensions[col(i)].width=w
+    front.freeze_panes="D4"
+    hdr=["账单号","费用类别","业务单号","关联单号","仓库","计费时间","费用类型","费用明细","平台或SKU","记账归属","未税净额","币种","来源文件","源表行"]
+    ledger=sheet(wb,"汇总",hdr+cur,[r+[r[10] if r[11]==c else 0 for c in cur] for r in detail])
+    sheet(wb,"summary",["账单号","上级类别","收费项目",*[c+" total charges" for c in cur],*[c+" VAT" for c in cur]],data["summary"])
+    for name in [*fees.GROUPS,"Transaction"]:
+        lines=data["raw"].get(name,[]);keys=list(dict.fromkeys(k for row in lines for k in row)) or ["来源文件","源表行","账单号"]
+        sheet(wb,name,keys,([r.get(k) for k in keys] for r in lines))
+    sheet(wb,"账单基础数据",["来源文件","账单号","账期开始","账期结束","原工作表","文件路径"],data["catalog"])
+    sheet(wb,"发票清单",["账单号","发票号码","币种","票面金额","金额依据","PDF 文件"],data["pdfs"])
+    sheet(wb,"账期核对",["账单号","核对项目","币种","账单金额","核对金额","差额","状态"],data["checks"])
+    sheet(wb,"待确认",["来源","事项或单号","说明","币种","涉及金额"],data["issues"])
+    pivot(wb,wb.create_sheet("费用透视"),"费用透视",ledger,"费用类别",cur,["平台或SKU","仓库"])
+    wb.save(out)
+    if cached:
+        tmp=out.with_suffix(".tmp")
+        with ZipFile(out) as src,ZipFile(tmp,"w",ZIP_DEFLATED) as dest:
+            for entry in src.infolist():
+                content=src.read(entry)
+                if entry.filename=="xl/worksheets/sheet1.xml":
+                    s=content.decode()
+                    for ref,value in cached.items():
+                        s=re.sub(r'(<c r="'+ref+r'"[^>]*><f>[^<]*</f><v>)(</v>)',lambda m:m[1]+str(value)+m[2],s)
+                    content=s.encode()
+                dest.writestr(entry,content)
+        os.replace(tmp,out)
+
+
+def stock_book(data,out):
+    wb=Workbook();wb.remove(wb.active)
+    overview,ship,ret=[wb.create_sheet(n) for n in ("库存总览","发货","退货")]
+    def source(name,rows,fallback):
+        cols=list(rows[0]) if rows else fallback
+        return sheet(wb,name,cols,([r.get(k) for k in cols] for r in rows))
+    balances=source("余额底表",data["余额"],["物理仓","SKU","期末良品","期末不良","状态"])
+    sent=source("发货底表",[r for r in data["业务"] if r["操作"]==reconcile.OUT],["月份","物理仓","平台","分类","SKU","数量"])
+    returns=source("退货底表",data["退货历史"],["月份","物理仓","平台","分类","SKU","数量"])
+    for name,rows in [("单据对照",data["单据"]),("当月流水",data["流水"]),("入库底表",[r for r in data["业务"] if r["操作"]==reconcile.IN]),("导入提示",data["提示"])]:
+        source(name,rows,["说明"])
+    amounts=["良品净变动","不良净变动"] if data.get("快照提示",{}).get("期末") else ["期末良品","期末不良"]
+    pivot(wb,overview,"库存总览 / "+data["month"],balances,"物理仓",amounts,["SKU","状态"],chart=True)
+    pivot(wb,ship,"各平台发货",sent,"平台",["数量"],["物理仓","分类","SKU"],chart=True)
+    sel={"月份":data["month"]} if any(r["月份"]==data["month"] for r in data["退货历史"]) else {}
+    pivot(wb,ret,"各渠道退货",returns,"分类",["数量"],["月份","物理仓","SKU"],sel,chart=True)
+    wb.save(out)
+
+
+def handle(cmd):
+    mode=cmd["mode"]
+    if mode=="scan":return fees.invoices(ROOT/"input")
+    if mode=="fee":
+        data=fees.prepare(ROOT/"input",HISTORY,cmd.get("review",[]))
+        name=data["month"]+" 谷仓费用合并.xlsx";fee_book(data,ROOT/name)
+        return {"files":[[str(ROOT/name),name]],"totals":" · ".join(c+" "+format(sum(r[j+2] for r in data["groups"]),",.2f") for j,c in enumerate(data["currencies"])),"issues":len(data["issues"])}
+    cfg={k:str(ROOT/"input"/k/file) for k,file in cmd["inputs"].items()}
+    cfg.update(month=cmd["month"],output=str(HISTORY))
+    dest=reconcile.run(cfg);data=json.loads((dest/"data.json").read_text())
+    stock_book(data,dest/"月结透视.xlsx")
+    history={}
+    for p in [dest.parent/"本月快照.json",dest.parent/"退货归档.json",dest/"data.json"]:
+        if p.is_file():history[p.relative_to(HISTORY).as_posix()]=p.read_text()
+    return {"files":[[str(dest/n),n] for n in ["月结对照.html","月结透视.xlsx","data.json"]],"history":history,"month":data["month"]}

@@ -1,0 +1,379 @@
+"""谷仓导出月结。工作簿只读，所有计算保留来源工作表和行号。"""
+import calendar
+import json
+import re
+import sys
+import tempfile
+import os
+from collections import defaultdict
+from contextlib import ExitStack
+from datetime import date, datetime, timedelta
+from pathlib import Path
+from openpyxl import load_workbook
+from openpyxl.utils.datetime import from_excel
+
+APP = Path(__file__).resolve().parent
+FLOW = "库存动态"
+IN, OUT, RET = "入库上架", "出库单签出", "售后上架"
+GOOD, BAD = "良品", "不良品"
+UNKNOWN = "物理仓待确认"
+SKU = ("商品编码", "SKU", "仓库SKU")
+WH = ("物理仓", "物理仓-仓库名称", "物理仓名称")
+SHIP_ID, RET_ID, IN_ID = "订单号", "退货单号", "入库单号"
+
+
+def txt(x):
+    return "" if x is None else str(x).strip()
+
+
+def pick(row, *names):
+    return next((row[n] for n in names if txt(row.get(n))), None)
+
+
+def num(v):
+    if v is None or txt(v) == "":
+        return None
+    try:
+        n = float(txt(v).replace(",", ""))
+        return int(n) if n.is_integer() else None
+    except (ValueError, OverflowError):
+        return None
+
+
+def day(v):
+    if isinstance(v, (date, datetime)):
+        return v.strftime("%Y-%m-%d")
+    if isinstance(v, (int, float)) and 25000 < v < 90000:
+        return from_excel(v).strftime("%Y-%m-%d")
+    m = re.match(r"^(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})", txt(v))
+    if m:
+        try:
+            return date(*map(int, m.groups())).isoformat()
+        except ValueError:
+            pass
+    return ""
+
+
+def wh(v):
+    v = txt(v)
+    m = re.fullmatch(r"[^\[【]*[\[【]([^\]】]+)[\]】]", v)
+    return m.group(1) if m else v
+
+
+def source(r):
+    return r["_row"]
+
+
+class Tables:
+    def __init__(self, path):
+        self.path = Path(path)
+        self.book = load_workbook(self.path, read_only=True, data_only=True)
+
+    def get(self, names, requirements, optional=False):
+        # Prefer the original export tab over analytics and copied summaries.
+        candidates = sorted(self.book.worksheets, key=lambda s: names.index(s.title) if s.title in names else 999)
+        for sheet in candidates:
+            if sheet.title not in names and len(candidates) > 1:
+                continue
+            sheet.reset_dimensions()  # Some OMS exports declare A1 despite containing a full table.
+            it = iter(sheet.values)
+            for i in range(5):
+                header = [txt(v) for v in next(it, ())]
+                if not all(any(v in header for v in group) for group in requirements):
+                    continue
+                return [dict({k: v for k, v in zip(header, row) if k},
+                             _row=f"{self.path.name} / {sheet.title}!{n}")
+                        for n, row in enumerate(it, i + 2) if any(txt(v) for v in row)]
+        if optional:
+            return None
+        fields = "、".join("/".join(g) for g in requirements)
+        raise ValueError(f"{self.path.name} 中找不到符合格式的工作表（{' / '.join(names)}）。必需列为 {fields}。")
+
+
+def usage(r):
+    p = txt(r.get("销售平台")).upper()
+    typ = txt(r.get("订单类型")).upper()
+    if "FBA" in typ or txt(r.get("Shipment ID")).upper().startswith("FBA"):
+        return "FBA补货"
+    if "调拨" in typ or "移仓" in typ:
+        return "调拨用途待核"
+    if "展会" in typ or "样品" in typ or "国内一件代发" in typ:
+        return "展会或样机"
+    if p == "OTHER":
+        return "KOL发货"
+    if p == "TIKTOK":
+        a = pick(r, "订单金额", "实付金额", "支付金额", "订单实付金额")
+        try:
+            value = float(txt(a).replace(",", ""))
+        except ValueError:
+            return "TikTok金额待核"
+        return "KOL发货" if value == 0 else ("销售候选" if value > 0 else "用途待核")
+    if p in {"SHOPIFY", "AMAZON", "BABYLIST TOC", "BABYLIST TOB", "WALMART", "KICKSTARTER", "EBAY"}:
+        return "销售候选"
+    return "用途待核"
+
+
+def run(config):
+    month = config["month"]
+    first = date.fromisoformat(month + "-01")
+    prev = (first - timedelta(days=1)).strftime("%Y-%m")
+    end = date(first.year, first.month, calendar.monthrange(first.year, first.month)[1])
+    base = Path(config["output"]).resolve()
+    base.mkdir(exist_ok=True, parents=True)
+    issues, business, moves, checks, balances = [], [], [], [], []
+    snapshot_notes = {}
+    last_updates = {}
+    def warn(kind, ref, why):
+        issues.append({"类别":kind, "来源":ref, "说明":why})
+
+    def snap(table, period, cutoff):
+        filename_dates = re.findall(r"(?<!\d)(20\d{6})(?!\d)", table.path.stem)
+        cols = [("良品可售",), ("良品待出库/预占","良品预占"), ("不良品可售",), ("不良品待出库/预占","不良品预占")]
+        rows = table.get(["sheet1","Sheet1","物理仓库存","物理仓库存查询","物理仓库存快照"],[SKU,WH,*cols])
+        result = {}
+        asof, updates = set(), []
+        date_fields = ("快照日期","库存截止日期","库存归属日期","库存日期")
+        for r in rows:
+            k = wh(pick(r,*WH)), txt(pick(r,*SKU))
+            if not all(k):
+                if any(txt(pick(r,*c)) for c in cols) and k[1] not in {"合计","总计"}:
+                    warn("快照缺少键", source(r), period+"：未纳入余额")
+                continue
+            vals = [num(pick(r,*c)) for c in cols]
+            if None in vals or k in result:
+                raise ValueError(f"{period}快照 {k} 的四项数量不全或仓/SKU重复。请核查 {source(r)}")
+            result[k] = [vals[0]+vals[1], vals[2]+vals[3],source(r)]
+            if any(f in r for f in date_fields):
+                asof.add(day(pick(r,*date_fields)))
+            updated=day(r.get("更新时间"))
+            if updated:updates.append(updated)
+        if not result:
+            raise ValueError(period+"快照没有有效仓库和 SKU。")
+        expected=cutoff.isoformat()
+        last_updates[period]=max(updates,default="")
+        reason=""
+        if asof and asof!={expected}:
+            reason="表内快照日期与所需月末不一致或有空值"
+        elif not asof and len(filename_dates)==1 and filename_dates[0]!=cutoff.strftime("%Y%m%d"):
+            if period=="期末" and config.get("closing_asof")==expected:
+                warn("期末查询日已人工核实",table.path.name,f"用户确认在谷仓查询的是 {expected}；文件名日期为 {filename_dates[0]}。")
+            else:
+                reason=f"文件名日期为 {filename_dates[0]}，表内没有独立的快照日期"
+        if reason:
+            if updates:reason+=f"；最新行更新时间为 {max(updates)}"
+            snapshot_notes[period]=f"待补 {expected} 的{period}快照。{reason}。"
+            warn(period+"快照待补",table.path.name,snapshot_notes[period])
+            return {}
+        return result
+
+    with ExitStack() as stack:
+        def table(kind):
+            t = Tables(config[kind]); stack.callback(t.book.close); return t
+        closing = snap(table("closing"),"期末",end)
+        opening = {}
+        if config.get("opening"):
+            opening = snap(table("opening"),"期初",first-timedelta(days=1))
+        elif (base/prev/"本月快照.json").is_file():
+            opening = {(w,s):v for w,s,v in json.loads((base/prev/"本月快照.json").read_text("utf-8"))}
+        if not opening:
+            warn("期初缺口","上月末快照","仍可核对全部业务单与动态。期初、理论期末与余额差额留空。")
+        by_doc = defaultdict(set)
+        doc_wh = defaultdict(set)
+        flow_sum = defaultdict(int)
+        flow_ref = defaultdict(list)
+        flow_qual = defaultdict(int)
+        stock_delta = defaultdict(int)
+        flow_dates = defaultdict(set)
+        flow_rows = table("flow").get(["库存动态列表","库存动态"],[("操作单号",),("操作类型",),SKU,WH,("商品品质",),("变动量",),("操作时间",)])
+        for r in flow_rows:
+            d = day(r.get("操作时间"))
+            doc, op, sku = (txt(pick(r,*x)) for x in [("操作单号",),("操作类型",),SKU])
+            if not d:
+                if doc: warn("动态缺日期",source(r),"未纳入当月流水")
+                continue
+            w,q,n = wh(pick(r,*WH)),txt(r.get("商品品质")),num(r.get("变动量"))
+            if w and doc and sku:
+                by_doc[op,doc,sku].add(w)
+                doc_wh[op,doc].add(w)
+                flow_dates[op,doc,sku].add(d[:7])
+            if d[:7]!=month: continue
+            if not all((w,q,sku,doc,op)) or n is None or q not in (GOOD,BAD):
+                raise ValueError("本月流水缺字段、品质未知或数量无效："+source(r))
+            key = op,doc,w,sku
+            flow_sum[key]+=n; flow_ref[key].append(source(r)); flow_qual[(*key,q)]+=n
+            stock_delta[w,sku,q]+=n
+            moves.append({"日期":d,"物理仓":w,"SKU":sku,"操作":op,"单号":doc,"品质":q,"变动量":n,"备注":txt(r.get("备注")),"来源":source(r)})
+
+        docs_sum, doc_refs, doc_quality = defaultdict(int),defaultdict(list),defaultdict(int)
+        doc_dates = defaultdict(set)
+        def heads(rows, idcol, fields):
+            result = {}
+            for r in rows:
+                k = txt(r.get(idcol))
+                if not k:continue
+                if k in result and any(txt(r.get(f))!=txt(result[k].get(f)) for f in fields):
+                    raise ValueError(f"同一单号的表头冲突 {k}：{source(r)}")
+                result[k]=r
+            return result
+
+        order_profiles = {}
+        prior_returns = []
+        def add(op,h,r,dt,qty,category,platform="",orig="",quality=None,reported=""):
+            idfield = {OUT:SHIP_ID,RET:RET_ID,IN:IN_ID}[op]
+            doc,sku=txt(r.get(idfield)),txt(pick(r,"实际上架SKU","实际商品编码",*SKU))
+            d=day(dt)
+            if d:doc_dates[op,doc,sku].add(d[:7])
+            if not d:
+                if qty or (qty is None and doc):
+                    warn("业务日期待核",source(r),f"{doc}，{sku}，缺实际日期；保留待核，未入月。")
+                return
+            historical=op==RET and d[:7]<month
+            if d[:7]!=month and not historical:return
+            if not doc or not sku or qty is None or qty<0:
+                raise ValueError("本月业务行缺少单号、SKU 或有效数量："+source(r))
+            w=wh(pick(r,*WH,"上架物理仓") or pick(h,*WH,"上架物理仓"))
+            basis="单据物理仓"
+            if not w:
+                candidates=by_doc[op,doc,sku] or doc_wh[op,doc]
+                w=next(iter(candidates)) if len(candidates)==1 else UNKNOWN
+                basis=("同单同SKU动态补仓" if by_doc[op,doc,sku] else "同单唯一动态仓补仓") if w!=UNKNOWN else "缺独立仓信息"
+            key=op,doc,w,sku
+            signed=-qty if op==OUT else qty
+            if not historical and (qty or key in flow_sum):
+                docs_sum[key]+=signed;doc_refs[key].append(source(r))
+            if quality and not historical:
+                for q,n in quality.items():doc_quality[(*key,q)]+=n
+            (prior_returns if historical else business).append({"月份":d[:7],"日期":d,"操作":op,"物理仓":w,"单号":doc,"SKU":sku,"数量":qty,
+                             "分类":category,"平台":platform or "未列平台","原出库单":orig,"仓库依据":basis,
+                             "申报SKU":reported,"商品行":source(r),"单头":source(h) if h else ""})
+
+        ot=table("orders")
+        oh=ot.get(["订单列表","出库单列表"],[(SHIP_ID,),("出库时间",),("销售平台",)])
+        om=heads(oh,SHIP_ID,["出库时间","物理仓","销售平台","订单类型","订单金额","实付金额","支付金额"])
+        order_profiles={k:(usage(v),txt(v.get("销售平台")).upper()) for k,v in om.items()}
+        items=ot.get(["商品信息","订单商品信息"],[(SHIP_ID,),SKU,("实发数量",)],True)
+        if items is None:
+            items=ot.get(["订单列表","出库单列表"],[(SHIP_ID,),SKU,("实发数量",)])
+        for r in items:
+            doc=txt(r.get(SHIP_ID));h=om.get(doc,{})
+            cat,p=order_profiles.get(doc,("用途待核",""))
+            add(OUT,h,r,h.get("出库时间"),num(r.get("实发数量")),cat,p)
+
+        rt=table("returns")
+        rh=rt.get(["退货列表"],[(RET_ID,),("完成时间","上架时间")])
+        rm=heads(rh,RET_ID,["完成时间","上架时间",SHIP_ID,"退货类型","销售平台"])
+        ri=rt.get(["退货商品信息","退货列表"],[(RET_ID,),SKU,("上架数量",)])
+        for r in ri:
+            doc=txt(r.get(RET_ID));h=rm.get(doc,{})
+            orig=txt(h.get(SHIP_ID));cat,p=order_profiles.get(orig,("",""))
+            p=p or txt(h.get("销售平台")).upper()
+            typ=txt(h.get("退货类型"));n=num(r.get("上架数量"))
+            if "服务商" in typ:rc="服务商退货"
+            elif cat=="KOL发货" or (not cat and p=="OTHER"):rc="KOL退货"
+            elif cat=="销售候选" or (not cat and p in {"AMAZON","SHOPIFY","WALMART","BABYLIST TOC"} and typ=="客户退货"):rc="客户退货"
+            else:rc="归属待核"
+            bad=num(r.get("不良品上架数量"));good=num(pick(r,"良品上架数","良品上架数量"))
+            if good is None and bad is not None and n is not None:good=n-bad
+            quality=None
+            if n is not None and good is not None and bad is not None and min(good,bad)>=0 and good+bad==n:
+                quality={GOOD:good,BAD:bad}
+            elif n and day(pick(h,"上架时间","完成时间")).startswith(month):
+                warn("退货品质无法核验",source(r),"上架总量仍核对；良品和不良品拆分不完整。")
+            add(RET,h,r,pick(r,"上架时间") or pick(h,"上架时间","完成时间"),n,rc,p,orig,quality,txt(r.get("商品编码")))
+
+        it=table("inbound")
+        ih=it.get(["海外仓储入库信息","入库单列表","入库单信息"],[(IN_ID,),("上架时间","实际上架时间")])
+        im=heads(ih,IN_ID,["上架时间","物理仓-仓库名称"])
+        detail=it.get(["商品信息","入库商品信息","入库单列表"],[(IN_ID,),SKU,("商品上架总数",)])
+        boxes=it.get(["海外签收信息"],[(IN_ID,),SKU,("上架数",),("上架更新时间",)],True)
+        receipt=defaultdict(list)
+        for r in boxes or []:receipt[txt(r.get(IN_ID)),txt(pick(r,*SKU))].append(r)
+        totals=defaultdict(list)
+        for r in detail:totals[txt(r.get(IN_ID)),txt(pick(r,*SKU))].append(r)
+        for key,rs in totals.items():
+            h=im.get(key[0],{});br=receipt.get(key,[])
+            ns=[num(r.get("商品上架总数")) for r in rs]
+            bns=[num(r.get("上架数")) for r in br]
+            use=br and None not in ns and None not in bns and sum(ns)==sum(bns) and all(day(r.get("上架更新时间")) for r,n in zip(br,bns) if n)
+            raw=txt(h.get("入库来源"))
+            cat=raw if raw and raw not in {"常规入库","标准入库单"} else "发货来源待确认"
+            if use:
+                for r,n in zip(br,bns):
+                    if n:add(IN,h,r,r.get("上架更新时间"),n,cat)
+            else:
+                for r,n in zip(rs,ns):
+                    if n!=0:add(IN,h,r,pick(r,"实际上架时间","上架时间") or pick(h,"实际上架时间","上架时间"),n,cat)
+                if br and any(ns) and day(h.get("上架时间")).startswith(month):
+                    warn("入库使用整单上架月",source(rs[0]),"箱明细与商品总数或日期未能齐核；跨月拆批待复核。")
+
+    same_f,same_b=defaultdict(list),defaultdict(list)
+    for (op,doc,w,sku),n in flow_sum.items():same_f[op,doc,w].append((sku,n,shortrefs(flow_ref[op,doc,w,sku])))
+    for (op,doc,w,sku),n in docs_sum.items():same_b[op,doc,w].append((sku,n,shortrefs(doc_refs[op,doc,w,sku])))
+    for key in sorted(set(docs_sum)|{k for k in flow_sum if k[0] in (IN,OUT,RET)}):
+        op,doc,w,sku=key;f,b=flow_sum.get(key),docs_sum.get(key)
+        delta=(b or 0)-(f or 0)
+        if b is None: status="仅库存动态有"
+        elif f is None:status="仅业务单有"
+        elif delta:status="数量差"
+        elif op==RET and (*key,GOOD) in doc_quality and any(doc_quality[(*key,q)]!=flow_qual[(*key,q)] for q in (GOOD,BAD)):status="退货品质差"
+        else:status="数量一致"
+        other=(flow_dates[op,doc,sku] if f is None else doc_dates[op,doc,sku])-{month}
+        peers=(same_f if f is None else same_b)[op,doc,w] if b is None or f is None else []
+        hint="；".join(f"{s} × {abs(n)}（{ref}）" for s,n,ref in peers if s!=sku)
+        checks.append({"状态":status,"物理仓":w,"操作":op,"单号":doc,"SKU":sku,"业务带符号量":b,"动态带符号量":f,
+                       "业务减动态":delta,"同单另一侧SKU":hint,"其他发生月":"、".join(sorted(other)),"业务来源":shortrefs(doc_refs[key]),"动态来源":shortrefs(flow_ref[key])})
+    if (opening and closing and last_updates.get("期末") and last_updates["期末"]<first.isoformat()
+            and any(stock_delta.values()) and opening.keys()==closing.keys()
+            and all(opening[k][:2]==closing[k][:2] for k in opening)):
+        snapshot_notes["期末"]=f"待补 {end} 的期末快照。各仓各 SKU 的良品和不良品与期初完全一致，行更新时间均早于本月，但本月有库存净变动。"
+        warn("疑似重复期初快照",Path(config["closing"]).name,snapshot_notes["期末"])
+        closing={}
+    for w,s in sorted(set(opening)|set(closing)|{(w,s) for w,s,q in stock_delta}):
+        a=opening.get((w,s));b=closing.get((w,s)); g,u=(stock_delta[w,s,q] for q in (GOOD,BAD))
+        dg=b[0]-a[0]-g if a and b else None;du=b[1]-a[1]-u if a and b else None
+        status="缺期初" if not a else ("缺期末" if not b else ("余额差" if dg or du else "已对平"))
+        balances.append({"物理仓":w,"SKU":s,"期初良品":a[0] if a else None,"期初不良":a[1] if a else None,
+                         "良品净变动":g,"不良净变动":u,"期末良品":b[0] if b else None,"期末不良":b[1] if b else None,
+                         "良品差":dg,"不良差":du,"状态":status,"期初来源":a[2] if a else "","期末来源":b[2] if b else ""})
+    out=base/month
+    out.mkdir(exist_ok=True)
+    history=[]
+    archived=set()
+    for f in sorted(base.glob("????-??/退货归档.json")):
+        if f.parent.name<month:
+            archived.add(f.parent.name)
+            history.extend(json.loads(f.read_text("utf-8")))
+    history.extend(r for r in prior_returns if r["月份"] not in archived)
+    current_returns=[r for r in business if r["操作"]==RET]
+    payload={"month":month,"快照提示":snapshot_notes,"余额":balances,"单据":checks,"流水":moves,"业务":business,"提示":issues,
+             "退货历史":history+current_returns,"文件":{k:Path(config[k]).name for k in ("closing","opening","flow","orders","returns","inbound") if config.get(k)}}
+    if not any([moves,business]):warn("当月无流水及业务","所选月份","请检查导出期间与筛选条件。")
+    # Each run has its own files; earlier results and accounting entries remain available.
+    dest=Path(tempfile.mkdtemp(prefix=datetime.now().strftime("核对_%H%M%S_"),dir=out))
+    raw=json.dumps(payload,ensure_ascii=False,separators=(",",":"))
+    (dest/"data.json").write_text(raw,"utf-8")
+    html=(APP/"report.html").read_text("utf-8").replace("/*__DATA__*/null",raw.replace("<","\\u003c"))
+    (dest/"月结对照.html").write_text(html,"utf-8")
+    for name,val in [("本月快照",[[*k,v] for k,v in closing.items()]),("退货归档",current_returns)]:
+        if name=="本月快照" and not closing:continue
+        with tempfile.NamedTemporaryFile(mode="w",encoding="utf-8",dir=out,delete=False) as tmp:
+            json.dump(val,tmp,ensure_ascii=False)
+        os.replace(tmp.name,out/(name+".json"))
+    return dest
+
+
+def shortrefs(values):
+    if not values:return ""
+    # Compact consecutive item references without losing any row numbers.
+    groups=defaultdict(list)
+    for v in values:
+        prefix,n=v.rsplit("!",1);groups[prefix].append(int(n))
+    return "；".join(f"{p}!"+",".join(map(str,rows)) for p,rows in groups.items())
+
+
+if __name__=="__main__":
+    conf=json.loads(Path(sys.argv[1]).read_text("utf-8-sig"))
+    try:
+        print(run(conf))
+    except Exception as error:
+        print(str(error),file=sys.stderr);sys.exit(1)

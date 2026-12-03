@@ -1,0 +1,209 @@
+'use strict';
+const el=id=>document.getElementById(id);
+const fields={closing:'本月末物理仓库存',flow:'库存动态列表',orders:'订单列表',returns:'退货列表',inbound:'入库单列表',opening:'上月末快照（可选）'};
+for(const [key,name] of Object.entries(fields)){
+  const wrap=document.createElement('div'),label=document.createElement('label'),input=document.createElement('input');
+  label.htmlFor=input.id=key;label.textContent=name;input.type='file';input.accept='.xlsx';wrap.append(label,input);el('stockInputs').append(wrap);
+}
+const today=new Date(),prev=new Date(today.getFullYear(),today.getMonth()-1,1);
+el('month').value=prev.getFullYear()+'-'+String(prev.getMonth()+1).padStart(2,'0');
+for(const mode of ['fee','stock'])el(mode+'Tab').onclick=()=>{
+  for(const s of ['fee','stock']){el(s).hidden=s!==mode;el(s+'Tab').setAttribute('aria-pressed',String(s===mode));}
+  document.title=(mode==='fee'?'费用合并':'总库存表与看板')+' · 谷仓月结';
+  el('status').textContent='';
+};
+const utf8=new TextDecoder();
+const decode=v=>Uint8Array.from(atob(v),c=>c.charCodeAt(0));
+function browserWorker(){
+  let py,starting;
+  const bytes=v=>Uint8Array.from(atob(v),c=>c.charCodeAt(0));
+  async function start(assets){
+    if(!assets['pyodide.js']){
+      const origin='https://cdn.jsdelivr.net/pyodide/v0.27.7/full/';
+      importScripts(origin+'pyodide.js');
+      py=await loadPyodide({indexURL:origin,fullStdLib:false});
+    }else{
+    self.fetch=async function(resource,options){
+      const url=typeof resource==='string'?resource:resource.url || resource.href;
+      const name=(url||'').split('/').pop();
+      if(!(name in assets))throw Error('缺少本地计算组件：'+name);
+      return new Response(bytes(assets[name]),{headers:{'Content-Type':name.endsWith('.wasm')?'application/wasm':name.endsWith('.json')?'application/json':'application/octet-stream'}});
+    };
+    py=await loadPyodide({indexURL:'https://local.invalid/engine/',fullStdLib:false});
+    }
+    py.unpackArchive(bytes(assets['app.zip']),'zip',{extractDir:'/'});
+    await py.runPythonAsync("import sys,json,shutil\nsys.path[:0]=['/app','/lib']\nimport browser_jobs as jobs\nfrom pathlib import Path\n_original_reference=jobs.fees.KNOWN");
+  }
+  function safePath(p){
+    if(typeof p!=='string'||p.split('/').some(s=>!s||s==='.'||s==='..'||/[\\:\u0000]/.test(s)))throw Error('文件路径不正确');
+    return p;
+  }
+  function put(path,data){
+    py.FS.mkdirTree(path.slice(0,path.lastIndexOf('/')));
+    py.FS.writeFile(path,data);
+  }
+  self.onmessage=async({data:req})=>{
+    try{
+      if(req.assets){starting=start(req.assets);await starting;postMessage({ready:true});return;}
+      await starting;
+      if(req.files){
+        await py.runPythonAsync("shutil.rmtree('/job',ignore_errors=True)\nPath('/job/input').mkdir(parents=True)\njobs.fees.KNOWN=_original_reference");
+        for(const [path,file] of req.files)put('/job/input/'+safePath(path),new Uint8Array(await file.arrayBuffer()));
+      }
+      for(const [path,txt] of Object.entries(req.history||{}))put('/history/'+safePath(path),txt);
+      if(req.imports){
+        let i=0;
+        for(const file of req.imports){
+          const s=await file.text(),d=JSON.parse(s);
+          if(d.labels && d.invoices){
+            py.globals.set('_reference',s);
+            await py.runPythonAsync("jobs.fees.KNOWN=json.loads(_reference)");
+            continue;
+          }
+          if(!/^\d{4}-\d\d$/.test(d.month)||!Array.isArray(d['业务']))throw Error('请选择库存核对程序生成的 data.json');
+          put('/history/'+d.month+'/手动导入'+(++i)+'/data.json',s);
+        }
+      }
+      py.globals.set('_request',JSON.stringify(req.cmd));
+      const result=JSON.parse(await py.runPythonAsync("json.dumps(jobs.handle(json.loads(_request)),ensure_ascii=False,default=str)"));
+      if(result.files)result.files=result.files.map(([path,name])=>[name,py.FS.readFile(path)]);
+      postMessage({result});
+    }catch(e){postMessage({error:String(e.message||e)});}
+  };
+}
+let worker,ready,pending;
+function request(payload){return new Promise((resolve,reject)=>{pending={resolve,reject};worker.postMessage(payload);});}
+async function engine(){
+  if(ready)return ready;
+  if(!globalThis.gcAssets){
+    await new Promise((resolve,reject)=>{
+      const tag=document.createElement('script');
+      tag.src=document.documentElement.dataset.engine||'app/browser/engine-data.js';
+      tag.onload=resolve;tag.onerror=()=>reject(Error('计算组件加载失败，请刷新后重试。'));
+      document.head.append(tag);
+    });
+  }
+  const assets=globalThis.gcAssets;
+  if(!assets)throw Error('缺少本地计算组件，请将网页与旁边的 app 文件夹放在一起。');
+  const code=assets['pyodide.js']?[utf8.decode(decode(assets['pyodide.asm.js'])),utf8.decode(decode(assets['pyodide.js']))]:[];
+  code.push('('+browserWorker.toString()+')()');
+  const url=URL.createObjectURL(new Blob(code,{type:'text/javascript'}));
+  worker=new Worker(url);
+  worker.onmessage=({data})=>{
+    const current=pending;pending=null;
+    if(!current)return;
+    if(data.error)current.reject(Error(data.error));else current.resolve(data.result??true);
+  };
+  worker.onerror=e=>{if(pending){pending.reject(Error(e.message||'浏览器计算组件启动失败'));pending=null;}};
+  const pack={...assets};delete pack['pyodide.asm.js'];
+  if(pack['pyodide.js'])pack['pyodide.js']=true;
+  ready=request({assets:pack}).catch(e=>{worker.terminate();ready=null;throw e;}).finally(()=>URL.revokeObjectURL(url));
+  return ready;
+}
+function historyStore(mode,fn){return new Promise((resolve,reject)=>{
+  const req=indexedDB.open('gucang-monthly-history',1);
+  req.onupgradeneeded=()=>req.result.createObjectStore('files');
+  req.onerror=()=>reject(req.error);
+  req.onsuccess=()=>{
+    const db=req.result,tx=db.transaction('files',mode),store=tx.objectStore('files'),values={};
+    tx.oncomplete=()=>{db.close();resolve(values);};
+    tx.onerror=()=>{db.close();reject(tx.error);};
+    fn(store,values);
+  };
+});}
+let transient={};
+async function saved(){try{return {...await historyStore('readonly',(s,out)=>{const c=s.openCursor();c.onsuccess=()=>{if(c.result){out[c.result.key]=c.result.value;c.result.continue();}};}),...transient};}catch{return transient;}}
+async function retain(h){Object.assign(transient,h);try{await historyStore('readwrite',s=>{for(const [k,v] of Object.entries(h))s.put(v,k);});return true;}catch{return false;}}
+const urls=new Map();
+function resultLinks(id,files){
+  const div=el(id);div.replaceChildren();
+  for(const url of urls.get(id)||[])URL.revokeObjectURL(url);
+  const fresh=[];
+  for(const [name,bytes] of files){
+    const html=name.endsWith('.html'),url=URL.createObjectURL(new Blob([bytes],{type:html?'text/html;charset=utf-8':name.endsWith('.json')?'application/json':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+    fresh.push(url);const a=document.createElement('a');a.href=url;a.download=name;a.textContent='下载 '+name;div.append(a);
+    if(html){
+      const payload=JSON.parse(utf8.decode(files.find(([key])=>key==='data.json')[1]));
+      const view=document.createElement('a');view.href='app/browser/report-view.html';view.textContent='打开逐单报告';
+      view.onclick=event=>{
+        event.preventDefault();const popup=window.open(view.href,'_blank');
+        if(!popup){el('status').textContent='请下载月结对照.html，双击即可查看报告。';return;}
+        const send=e=>{if(e.source===popup&&e.data?.type==='stock-ready'){
+          window.removeEventListener('message',send);popup.postMessage({type:'stock-data',payload},'*');
+        }};
+        window.addEventListener('message',send);
+      };
+      div.append(view);
+    }
+  }
+  urls.set(id,fresh);
+}
+let review=null,invoiceUrls=[];
+function resetScan(){review=null;el('reviewBox').hidden=true;el('review').replaceChildren();for(const u of invoiceUrls)URL.revokeObjectURL(u);invoiceUrls=[];el('feeRun').textContent='读取账单与发票';}
+function folderChanged(){
+  resetScan();el('feeLinks').replaceChildren();el('status').textContent='';
+  const files=[...el('folder').files].filter(f=>!f.name.startsWith('~$'));
+  el('folderName').textContent=files[0]?.webkitRelativePath.split('/')[0]||'选择账单文件夹';
+  el('folderCount').textContent=files.length?files.filter(f=>/\.xlsx$/i.test(f.name)).length+' 份 Excel · '+files.filter(f=>/\.pdf$/i.test(f.name)).length+' 张 PDF':'整个结算月份的 Excel 和 PDF';
+  el('fee').classList.toggle('has-files',files.length>0);
+  el('fee').classList.remove('reviewing');
+}
+el('folder').onchange=folderChanged;
+el('importData').onchange=folderChanged;
+for(const k of Object.keys(fields))el(k).addEventListener('change',()=>{
+  const count=Object.keys(fields).filter(key=>key!=='opening'&&el(key).files.length).length;
+  el('stockCount').textContent='已选 '+count+' / 5 项必需文件';
+});
+function showReview(records,files){
+  const urlsByPath=new Map(files);
+  for(const rec of records){
+    const tr=document.createElement('tr'),td=document.createElement('td'),a=document.createElement('a');
+    const path=rec.file.slice('/job/input/'.length),file=urlsByPath.get(path);
+    a.textContent=path.split('/').pop();
+    if(file){a.href=URL.createObjectURL(file);invoiceUrls.push(a.href);a.target='_blank';a.rel='noopener';}
+    td.append(a);tr.append(td);
+    for(const k of ['number','currency','amount']){
+      const cell=document.createElement('td'),i=document.createElement('input');i.value=rec[k];i.setAttribute('aria-label',a.textContent+' '+k);
+      i.oninput=()=>{rec[k]=i.value.trim();};cell.append(i);tr.append(cell);
+    }
+    el('review').append(tr);
+  }
+  el('reviewBox').hidden=!records.length;el('feeRun').textContent='生成费用工作簿';
+  el('fee').classList.toggle('reviewing',records.length>0);
+}
+async function run(mode){
+  const ids=['feeRun','stockRun','feeTab','stockTab','folder','importData','month',...Object.keys(fields)];
+  ids.forEach(i=>el(i).disabled=true);
+  const msg=s=>{const target=el('status');el(mode+'Run').parentElement.after(target);target.dataset.kind=s.startsWith('无法完成')?'error':'info';target.textContent=s;};
+  try{
+    if(mode==='fee'&&!el('folder').files.length)throw Error('请先选择月度账单文件夹。');
+    const config={};
+    if(mode==='stock'){
+      if(!el('month').value)throw Error('请选择核对月份。');
+      for(const key of Object.keys(fields)){const f=el(key).files[0];if(f)config[key]=f.name;else if(key!=='opening')throw Error('请选择'+fields[key]+'。');}
+    }
+    msg('正在加载本地计算组件…');await engine();
+    if(mode==='fee'){
+      if(review===null){
+        const files=[...el('folder').files].filter(f=>/\.(pdf|xlsx)$/i.test(f.name)&&!f.name.startsWith('~$')).map(f=>[f.webkitRelativePath,f]);
+        msg('正在读取发票…');
+        review=await request({cmd:{mode:'scan'},files,imports:[...el('importData').files]});
+        showReview(review,files);msg(review.length?'已读取 '+review.length+' 张发票。核对票面后，点击「生成费用工作簿」。':'未找到 PDF。可以生成工作簿，发票会列为待核。');
+      }else{
+        for(const r of review){r.currency=r.currency.toUpperCase();r.amount=r.amount.replaceAll(',','');if(!r.number||!(/^[A-Z]{3}$/.test(r.currency))||(r.amount&&!/^-?\d+(\.\d{1,2})?$/.test(r.amount)))throw Error('请核对发票号、三位币种和票面金额。');}
+        msg('正在合并费用、关联库存并生成 Excel…');
+        const out=await request({cmd:{mode:'fee',review},history:await saved(),imports:[...el('importData').files]});
+        resultLinks('feeLinks',out.files);msg(out.totals+'。待确认 '+out.issues+' 行。请下载费用工作簿。');
+      }
+    }else{
+      resetScan();
+      msg('正在核对库存单据并生成看板…');
+      const files=Object.entries(config).map(([k,name])=>[k+'/'+name,el(k).files[0]]);
+      const out=await request({cmd:{mode:'stock',month:el('month').value,inputs:config},files,history:await saved()});
+      const stored=await retain(out.history);resultLinks('stockLinks',out.files);
+      msg(out.month+' 库存核对完成。'+(stored?'本月库存结果已可用于费用匹配。':'浏览器未保存历史，请下载 data.json 供下次导入。'));
+    }
+  }catch(e){msg('无法完成：'+e.message);}
+  finally{ids.forEach(i=>el(i).disabled=false);}
+}
+el('feeRun').onclick=()=>run('fee');el('stockRun').onclick=()=>run('stock');

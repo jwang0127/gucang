@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file: https://cdn.jsdelivr.net/pyodide/v0.27.7/full/ 'wasm-unsafe-eval'; worker-src blob:; style-src 'self' file:; connect-src 'self' https://cdn.jsdelivr.net/pyodide/v0.27.7/full/; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+  <title>费用合并 · 谷仓月结</title><link rel="stylesheet" href="app/browser/workspace.css">
+</head>
+<body>
+<header class="top"><div class="bar"><div class="brand"><i class="mark" aria-hidden="true"><b></b><b></b><b></b></i>谷仓月结</div>
+  <nav class="switch" aria-label="业务入口"><button type="button" id="feeTab" aria-pressed="true"><i class="nav-doc" aria-hidden="true"></i>费用合并</button><button type="button" id="stockTab" aria-pressed="false"><i class="nav-grid" aria-hidden="true"></i>总库存表与看板</button></nav>
+  <a class="source" href="https://github.com/jwang0127/gucang" target="_blank" rel="noopener">项目仓库</a></div></header>
+<main class="rail">
+  <section id="fee" aria-labelledby="feeTitle">
+    <header class="intro"><h1 id="feeTitle">谷仓费用合并</h1><p>按账期合并费用，按币种核对发票。</p></header>
+    <div class="layout"><div class="work">
+      <h2>导入月度账单</h2>
+      <label class="picker" for="folder"><i class="folder-icon" aria-hidden="true"></i><span><strong id="folderName">选择账单文件夹</strong><small id="folderCount">整个结算月份的 Excel 和 PDF</small></span><span class="pick-action" aria-hidden="true">选择文件夹</span><input id="folder" type="file" webkitdirectory multiple></label>
+      <details><summary>关联历史核对资料 <em>可选</em></summary><p>可选择库存月结生成的 data.json，或以往保存的已核资料 JSON。</p><input type="file" id="importData" multiple accept=".json" aria-label="历史核对资料"></details>
+      <div id="reviewBox" hidden><h2>复核发票</h2><p>点击文件名查看原票。扫描件可填写票面金额，留空会列入待核。</p><div class="table-scroll" tabindex="0" aria-label="发票清单"><table><thead><tr><th>文件</th><th>发票号</th><th>币种</th><th>票面金额</th></tr></thead><tbody id="review"></tbody></table></div></div>
+      <div class="actions"><button class="primary" id="feeRun">读取账单与发票</button></div><div id="feeLinks" class="outputs"></div>
+    </div><aside><h2>账单目录示例</h2><div class="filetree" aria-label="账单目录示例"><strong>月度账单</strong><ul><li>上半月账期<ul><li>原始账单 <b>XLSX</b></li><li>对应发票 <b>PDF</b></li></ul></li><li>下半月账期<ul><li>原始账单 <b>XLSX</b></li><li>对应发票 <b>PDF</b></li></ul></li></ul></div><div class="aside-note">每期账单和对应发票放在一起，整月选择一次即可。</div><div id="localFee"></div></aside></div>
+  </section>
+  <section id="stock" hidden aria-labelledby="stockTitle">
+    <header class="intro"><h1 id="stockTitle">总库存表与看板</h1><p>逐单核对入库、发货与退货，生成月末库存透视表。</p></header>
+    <div class="layout"><div class="work"><div class="month-row"><label for="month">核对月份</label><input id="month" type="month"></div>
+    <div class="stock-head"><h2>库存原始文件</h2><span id="stockCount">已选 0 / 5 项必需文件</span></div><div class="inputs" id="stockInputs"></div><div class="actions"><button class="primary" id="stockRun">开始库存核对</button></div><div id="stockLinks" class="outputs"></div></div>
+    <aside><h2>核对结果</h2><dl><dt>库存透视看板 <b>XLSX</b></dt><dd>按物理仓、平台和商品查看期末库存、发货与退货。</dd><dt>逐单对照报告 <b>HTML</b></dt><dd>按单号追踪数量差、商品编码差和原表行号。</dd></dl><div class="aside-note">首次核对可补充上月末快照，用于验证期初余额。</div><div id="localStock"></div></aside></div>
+  </section>
+  <p id="status" role="status" aria-live="polite" aria-atomic="true"></p>
+</main>
+<footer class="rail"><span>谷仓月结</span><span>文件仅在当前浏览器中处理</span></footer>
+<script src="app/browser/client.js"></script></body></html>
