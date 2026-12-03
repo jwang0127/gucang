@@ -70,6 +70,11 @@ function browserWorker(){
       py.globals.set('_request',JSON.stringify(req.cmd));
       py.globals.set('_progress',(step,message)=>postMessage({step,message}));
       const result=JSON.parse(await py.runPythonAsync("json.dumps(jobs.handle(json.loads(_request),_progress),ensure_ascii=False,default=str)"));
+      if(result.invoices){
+        const original=new Set(req.files.map(([path])=>'/job/input/'+path));
+        result.previews=result.invoices.filter(r=>!original.has(r.file)).map(r=>
+          [r.file.slice('/job/input/'.length),new Blob([py.FS.readFile(r.file)],{type:'application/pdf'})]);
+      }
       if(result.files)result.files=result.files.map(([path,name])=>[name,py.FS.readFile(path)]);
       postMessage({result});
     }catch(e){
@@ -221,6 +226,8 @@ let review=null,invoiceUrls=[];
 function resetScan(){review=null;el('reviewBox').hidden=true;el('review').replaceChildren();for(const u of invoiceUrls)URL.revokeObjectURL(u);invoiceUrls=[];el('feeRun').textContent='读取账单与发票';}
 const billFiles=new Map();
 const isExcel=path=>/\.xlsx$/i.test(path);
+const isArchive=path=>/\.zip$/i.test(path);
+const canScan=()=>[...billFiles.keys()].some(path=>isExcel(path)||isArchive(path));
 const steps=[...el('feeProgress').querySelectorAll('[data-step]')];
 let feeStep='engine';
 function updateProgress(step,message,state='running'){
@@ -243,9 +250,9 @@ function updateProgress(step,message,state='running'){
 function refreshBills(skipped=0){
   el('feeProgress').hidden=true;
   resetScan();resultLinks('feeLinks',[]);el('status').textContent='';
-  const paths=[...billFiles.keys()],excel=paths.filter(isExcel).length;
-  let count=paths.length?excel+' 份 Excel · '+(paths.length-excel)+' 份 PDF':'请选择至少一份谷仓原始账单（XLSX）。';
-  if(paths.length&&!excel)count+=' · 还需添加账单 Excel';
+  const paths=[...billFiles.keys()],excel=paths.filter(isExcel).length,archives=paths.filter(isArchive).length;
+  let count=paths.length?excel+' 份 Excel · '+(paths.length-excel-archives)+' 份 PDF'+(archives?' · '+archives+' 个 ZIP':''):'请选择谷仓账单 Excel 或原始账单压缩包。';
+  if(paths.length&&!canScan())count+=' · 还需添加账单';
   if(skipped)count+=' · 已忽略 '+skipped+' 个临时或不支持的文件';
   el('folderCount').textContent=count;
   el('selection').hidden=!paths.length;
@@ -255,13 +262,13 @@ function refreshBills(skipped=0){
     name.textContent=path;remove.type='button';remove.textContent='移除';remove.setAttribute('aria-label','移除 '+path);
     remove.onclick=()=>{billFiles.delete(path);refreshBills();};li.append(name,remove);el('billList').append(li);
   }
-  el('fee').classList.toggle('has-files',excel>0);
-  el('feeRun').disabled=!excel;el('fee').classList.remove('reviewing');
+  el('fee').classList.toggle('has-files',canScan());
+  el('feeRun').disabled=!canScan();el('fee').classList.remove('reviewing');
 }
-function addBills(event){
+function addBills(files){
   let skipped=0;
-  for(const file of event.target.files){
-    if(file.name.startsWith('~$')||!(/\.(xlsx|pdf)$/i.test(file.name))){skipped++;continue;}
+  for(const file of files){
+    if(file.name.startsWith('~$')||!(/\.(xlsx|pdf|zip)$/i.test(file.name))){skipped++;continue;}
     const original=file.webkitRelativePath||file.name;
     let path=original,version=1;
     while(billFiles.has(path)){
@@ -271,9 +278,9 @@ function addBills(event){
     }
     billFiles.set(path,file);
   }
-  event.target.value='';refreshBills(skipped);
+  refreshBills(skipped);
 }
-el('folder').onchange=el('feeFiles').onchange=addBills;
+el('folder').onchange=el('feeFiles').onchange=e=>{addBills(e.target.files);e.target.value='';};
 function warmEngine(){
   if(canLoadParts()&&!globalThis.gcAssets)prepareParts().catch(()=>{});
 }
@@ -330,6 +337,19 @@ function acceptStock(files){
   refreshStock();
 }
 for(const id of ['stockBatch','stockFolder'])el(id).onchange=e=>{acceptStock(e.target.files);e.target.value=''};
+for(const mode of ['fee','stock']){
+  const zone=el(mode).querySelector('.bill-picker');
+  zone.addEventListener('dragover',e=>{if(e.dataTransfer.types.includes('Files')){e.preventDefault();zone.classList.add('drag-over');}});
+  zone.addEventListener('dragleave',e=>{if(!zone.contains(e.relatedTarget))zone.classList.remove('drag-over');});
+  zone.addEventListener('drop',e=>{
+    e.preventDefault();zone.classList.remove('drag-over');
+    if(el(mode==='fee'?'feeFiles':'stockBatch').disabled)return;
+    const files=e.dataTransfer.files;
+    if(!files.length)return;
+    if(mode==='stock'){acceptStock(files);warmEngine();}
+    else{addBills(files);if(canScan())run('fee');}
+  });
+}
 for(const k of Object.keys(fields))el(k).onchange=refreshStock;
 refreshStock();
 function showReview(records,files,bills){
@@ -370,7 +390,7 @@ async function run(mode){
   ids.forEach(i=>el(i).disabled=true);
   const msg=s=>{const target=el('status');el(mode+'Run').parentElement.after(target);target.dataset.kind=s.startsWith('无法完成')?'error':'info';target.textContent=s;};
   try{
-    if(mode==='fee'&&![...billFiles.keys()].some(isExcel))throw Error('请先添加谷仓账单 Excel。');
+    if(mode==='fee'&&!canScan())throw Error('请先添加谷仓账单 Excel 或 ZIP。');
     const config={};
     if(mode==='stock'){
       if(!el('month').value)throw Error('请选择核对月份。');
@@ -388,7 +408,7 @@ async function run(mode){
         updateProgress('scan','正在打开 '+files.length+' 份文件…');
         const scanned=await request({cmd:{mode:'scan'},files,imports:[...el('importData').files]},updateProgress);
         review=scanned.invoices;
-        showReview(review,files,scanned.bills);
+        showReview(review,[...files,...scanned.previews],scanned.bills);
         updateProgress('review',review.length?'已读取 '+scanned.bills.length+' 份账单、'+review.length+' 张发票。请核对下方票面信息，再点击「生成费用工作簿」。':'未选 PDF，发票将列为待核。点击「生成费用工作簿」继续。','waiting');
       }else{
         updateProgress('review','正在检查发票信息…');
@@ -411,7 +431,7 @@ async function run(mode){
       msg(out.month+' 库存核对完成。'+(stored?'本月库存结果已可用于费用匹配。':'浏览器未保存历史，请下载 data.json 供下次导入。'));
     }
   }catch(e){if(mode==='fee')updateProgress(feeStep,e.message,'error');else msg('无法完成：'+e.message);}
-  finally{clearInterval(clock);el('selection').inert=false;document.querySelector('.month-shell nav').inert=false;ids.forEach(i=>el(i).disabled=false);el('feeRun').disabled=![...billFiles.keys()].some(isExcel);refreshStock();}
+  finally{clearInterval(clock);el('selection').inert=false;document.querySelector('.month-shell nav').inert=false;ids.forEach(i=>el(i).disabled=false);el('feeRun').disabled=!canScan();refreshStock();}
 }
 el('feeRun').onclick=()=>run('fee');el('stockRun').onclick=()=>run('stock');
 refreshBills();

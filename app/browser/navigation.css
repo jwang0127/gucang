@@ -8,6 +8,11 @@
 .month-group a[aria-current=page]{color:#14213c;background:#c5d5ec;font-weight:700}
 .month-source{margin-left:auto;color:#d3d9e3;font-size:13px;white-space:nowrap;text-decoration:none}
 .month-source:hover{text-decoration:underline}
+.issue-links{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line);font-size:14px}
+.issue-links strong{color:var(--muted);font-size:13px}
+.issue-links a,.source-shortcuts a{color:var(--accent);text-underline-offset:3px}
+.bill-picker.drag-over{outline:2px dashed var(--accent);outline-offset:2px;background:#e8effb}
+@media(max-width:480px){.issue-links{gap:6px 14px}.issue-links strong{flex-basis:100%}}
 .month-shell :focus-visible{outline:2px solid #a9c5ef;outline-offset:3px}
 @media(min-width:1120px){
   body{padding-left:216px}

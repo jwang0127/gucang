@@ -1,11 +1,12 @@
 import json
+import hashlib
 import os
 import re
 import shutil
 from collections import defaultdict
 from decimal import Decimal
 from pathlib import Path
-from zipfile import ZipFile, ZIP_DEFLATED
+from zipfile import BadZipFile, ZipFile, ZIP_DEFLATED
 
 from openpyxl import Workbook
 from openpyxl.chart import BarChart, Reference
@@ -194,10 +195,49 @@ def stock_book(data,out):
     wb.save(out)
 
 
+def unpack_fee_archives(folder, progress):
+    archives = sorted(p for p in folder.rglob("*") if p.is_file() and p.suffix.lower() == ".zip")
+    if not archives:
+        return
+    seen = {hashlib.sha256(p.read_bytes()).digest() for p in folder.rglob("*")
+            if p.is_file() and p.suffix.lower() in (".xlsx", ".pdf")}
+    remaining = 256 * 1024 * 1024
+    for path in archives:
+        if progress:
+            progress("scan","正在解压 · "+path.name)
+        dest = path.with_name(path.name + "（解压）")
+        while dest.exists():
+            dest = dest.with_name(dest.name + "_")
+        try:
+            with ZipFile(path) as archive:
+                for entry in archive.infolist():
+                    rel = Path(entry.filename.replace("\\","/"))
+                    if entry.is_dir() or rel.suffix.lower() not in (".pdf",".xlsx") or rel.name.startswith(("~$","._")):
+                        continue
+                    if rel.is_absolute() or ".." in rel.parts or ":" in str(rel):
+                        raise ValueError(f"{path.name} 内的文件路径无效。")
+                    remaining -= entry.file_size
+                    if remaining < 0:
+                        raise ValueError("压缩包解压后超过 256 MB，请只选择本月的账单与发票。")
+                    content = archive.read(entry)
+                    digest = hashlib.sha256(content).digest()
+                    if digest in seen:
+                        continue
+                    seen.add(digest)
+                    target = dest / rel
+                    if target.exists():
+                        raise ValueError(f"{path.name} 内有同名但内容不同的文件：{rel}。请分开导入。")
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_bytes(content)
+        except BadZipFile as exc:
+            raise ValueError(f"{path.name} 无法解压，请重新下载。") from exc
+
+
 def handle(cmd,progress=None):
     mode=cmd["mode"]
     if mode=="scan":
         folder=ROOT/"input"
+        unpack_fee_archives(folder,progress)
         def scan_file(name):
             if progress:
                 progress("scan","正在读取 · "+name)
