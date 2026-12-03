@@ -2,6 +2,7 @@
 import base64
 import argparse
 import hashlib
+import gzip
 import io
 import json
 import tarfile
@@ -43,3 +44,16 @@ with ZipFile(buffer, "w", ZIP_DEFLATED) as archive:
         archive.write(root / rel, "app/" + Path(rel).name)
 assets["app.zip"] = base64.b64encode(buffer.getvalue()).decode("ascii")
 (root / "app/browser/engine-data.js").write_text("globalThis.gcAssets=" + json.dumps(assets) + ";", encoding="utf-8")
+
+# The single script also works from file://. The website fetches compact,
+# content-addressed parts so changing the billing rules can reuse the runtime.
+parts_dir = root / "app/browser/engine"
+parts_dir.mkdir(exist_ok=True)
+manifest = {}
+for name, encoded in assets.items():
+    compressed = gzip.compress(base64.b64decode(encoded), compresslevel=9, mtime=0)
+    version = hashlib.sha256(compressed).hexdigest()[:20]
+    filename = f"{name}.{version}.bin"
+    (parts_dir / filename).write_bytes(compressed)
+    manifest[name] = {"file": filename, "size": len(compressed)}
+(parts_dir / "manifest.js").write_text("globalThis.gcEngineParts=" + json.dumps(manifest) + ";\n", encoding="utf-8")

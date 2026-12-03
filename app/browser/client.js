@@ -22,10 +22,10 @@ function showWarehouse(){
 showWarehouse();
 addEventListener('hashchange',showWarehouse);
 const utf8=new TextDecoder();
-const decode=v=>Uint8Array.from(atob(v),c=>c.charCodeAt(0));
+const decode=v=>typeof v==='string'?Uint8Array.from(atob(v),c=>c.charCodeAt(0)):v;
 function browserWorker(){
   let py,starting;
-  const bytes=v=>Uint8Array.from(atob(v),c=>c.charCodeAt(0));
+  const bytes=v=>typeof v==='string'?Uint8Array.from(atob(v),c=>c.charCodeAt(0)):v;
   async function start(assets){
     self.fetch=async function(resource,options){
       const url=typeof resource==='string'?resource:resource.url || resource.href;
@@ -81,33 +81,76 @@ function browserWorker(){
 }
 let worker,ready,pending;
 function request(payload,onProgress){return new Promise((resolve,reject)=>{pending={resolve,reject,onProgress};worker.postMessage(payload);});}
-function downloadEngine(src,msg){
+function fetchPart(url,onBytes){
   return new Promise((resolve,reject)=>{
     const xhr=new XMLHttpRequest();
-    xhr.open('GET',src);
-    xhr.onprogress=e=>{
-      const received=(e.loaded/1000000).toFixed(1)+' MB';
-      msg('正在下载计算组件 · 已接收 '+received+(e.lengthComputable&&e.total?'（'+Math.floor(100*e.loaded/e.total)+'%）':''));
-    };
-    xhr.onerror=()=>reject(Error('计算组件下载失败，请检查网络后再次点击。'));
-    xhr.onload=()=>{
-      try{
-        const prefix='globalThis.gcAssets=',body=xhr.responseText.trimEnd();
-        if(xhr.status!==200||!body.startsWith(prefix)||!body.endsWith(';'))throw Error('计算组件不完整，请重新点击加载。');
-        globalThis.gcAssets=JSON.parse(body.slice(prefix.length,-1));
-        resolve();
-      }catch(e){reject(e);}
-    };
+    xhr.open('GET',url);
+    xhr.responseType='blob';
+    xhr.onprogress=e=>onBytes(e.loaded);
+    const fail=()=>reject(Error('计算组件下载中断，请再次点击重试。'));
+    xhr.onerror=fail;
+    xhr.onload=()=>xhr.status===200?resolve(xhr.response):fail();
     xhr.send();
   });
+}
+const canLoadParts=()=>location.protocol!=='file:'&&globalThis.gcEngineParts&&typeof DecompressionStream==='function';
+let partsPromise,partsMessage='',progressListener;
+async function loadEngineParts(){
+  const parts=Object.entries(globalThis.gcEngineParts);
+  const total=parts.reduce((sum,[,part])=>sum+part.size,0);
+  const received=new Map();
+  let reused=0;
+  const mb=n=>(n/1000000).toFixed(1);
+  let cache;
+  try{cache=await caches.open('gucang-engine-parts-v1');}catch{}
+  function progress(name,size){
+    received.set(name,size);
+    const available=[...received.values()].reduce((sum,n)=>sum+n,0);
+    partsMessage='正在准备计算组件 · '+mb(available)+' / '+mb(total)+' MB'+(reused?'（已复用 '+mb(reused)+' MB）':'');
+    progressListener?.(partsMessage);
+  }
+  const unpack=blob=>new Response(blob.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  const results=await Promise.allSettled(parts.map(async([name,part])=>{
+    const url=new URL('app/browser/engine/'+part.file,document.baseURI).href;
+    try{
+      const hit=await cache?.match(url);
+      if(hit){
+        const blob=await hit.blob();
+        if(blob.size===part.size){
+          const data=await unpack(blob);
+          reused+=part.size;progress(name,part.size);
+          return [name,new Uint8Array(data)];
+        }
+      }
+    }catch{}
+    const blob=await fetchPart(url,n=>progress(name,Math.min(n,part.size)));
+    if(blob.size!==part.size)throw Error('计算组件下载不完整，请重试。');
+    const data=await unpack(blob);
+    progress(name,part.size);
+    try{await cache?.put(url,new Response(blob));}catch{}
+    return [name,new Uint8Array(data)];
+  }));
+  const failure=results.find(item=>item.status==='rejected');
+  if(failure)throw failure.reason;
+  globalThis.gcAssets=Object.fromEntries(results.map(item=>item.value));
+}
+function prepareParts(){
+  if(!partsPromise){
+    partsMessage='正在检查本机已有的计算组件…';
+    partsPromise=loadEngineParts().catch(error=>{partsPromise=null;throw error;});
+  }
+  return partsPromise;
 }
 async function engine(msg){
   if(ready)return ready;
   if(!globalThis.gcAssets){
     const src=document.documentElement.dataset.engine||'app/browser/engine-data.js';
-    msg('正在连接计算组件，首次加载约 19 MB…');
-    if(location.protocol==='https:'||location.protocol==='http:')await downloadEngine(src,msg);
-    else await new Promise((resolve,reject)=>{
+    if(canLoadParts()){
+      const loading=prepareParts();
+      progressListener=msg;msg(partsMessage);
+      try{await loading;}finally{progressListener=null;}
+    }else await new Promise((resolve,reject)=>{
+      msg('正在读取计算组件…');
       const tag=document.createElement('script');
       tag.src=src;
       tag.onload=resolve;tag.onerror=()=>{tag.remove();reject(Error('计算组件下载失败，请检查网络后再次点击。'));};
@@ -231,6 +274,13 @@ function addBills(event){
   event.target.value='';refreshBills(skipped);
 }
 el('folder').onchange=el('feeFiles').onchange=addBills;
+function warmEngine(){
+  if(canLoadParts()&&!globalThis.gcAssets)prepareParts().catch(()=>{});
+}
+for(const id of ['folder','feeFiles','stockBatch','stockFolder']){
+  el(id).addEventListener('click',warmEngine);
+  el(id).addEventListener('change',warmEngine);
+}
 el('clearBills').onclick=()=>{billFiles.clear();refreshBills();};
 el('importData').onchange=()=>refreshBills();
 function refreshStock(){
