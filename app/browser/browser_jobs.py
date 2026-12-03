@@ -124,6 +124,7 @@ def fee_book(data,out,progress=None,*,board=None,parts=None,sources=()):
     blocks=[]
     if board is not None:
         views,catalog,rent_rows,tax_rows=fee_evidence.compute(board,parts,sources)
+        audit=fee_evidence.reconcile(data,board,views)
         catalog.extend([["账单",fn] for fn in dict.fromkeys(r["file"] for r in board["rows"])])
         catalog.extend([["发票",r[5]] for r in data["pdfs"]])
         blocks=fee_evidence.layout(wb,front,board,views,catalog,rent_rows,tax_rows,sheet,pivot)
@@ -166,6 +167,8 @@ def fee_book(data,out,progress=None,*,board=None,parts=None,sources=()):
     sheet(wb,"账单基础数据",["来源文件","账单号","账期开始","账期结束","原工作表","文件路径"],data["catalog"])
     sheet(wb,"发票清单",["账单号","发票号码","币种","票面金额","金额依据","PDF 文件"],data["pdfs"])
     sheet(wb,"账期核对",["账单号","核对项目","币种","账单金额","核对金额","差额","状态"],data["checks"])
+    if board is not None:
+        sheet(wb,"归属复核",["账单源行","业务单号","初筛提示","复核结果","平台或商品","渠道或记账商品","关联SKU","币种","原行金额","最终依据"],audit)
     sheet(wb,"待确认",["来源","事项或单号","说明","币种","涉及金额"],data["issues"])
     pivot(wb,wb.create_sheet("费用透视"),"费用透视",ledger,"费用类别",cur,["平台或SKU","仓库"])
     # Keep the original consolidated bill tabs beside the cover, in billing order.

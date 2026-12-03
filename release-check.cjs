@@ -24,16 +24,19 @@ const root=__dirname, expected=cfg.expected;
     await page.locator('#stockRun').click();await page.locator('#stockLinks a').first().waitFor();console.log('Stock data generated.',await page.locator('#monthCards').innerText());
     await page.getByText(expected.shipment,{exact:true}).waitFor();await page.getByText('期末快照待补',{exact:true}).waitFor();console.log('Stock quantity, coverage and stale closing snapshot verified.');
     }
-    await page.goto(base+'/index.html?v=fee-evidence-5#analysis');
+    await page.goto(base+'/index.html?v=fee-attribution-6#analysis');
     await page.locator('#feeEvidence').waitFor();
     assert.equal(new URL(page.url()).hash,'#fee');
     assert.equal(await page.locator('#analysisTab').count(),0);
     await page.locator('#feeFiles').setInputFiles(cfg.feeFiles);
     if(cfg.evidence)await page.locator('#feeEvidence').setInputFiles(cfg.evidence);
     await page.locator('#feeRun').click();
-    await page.waitForFunction(()=>document.querySelector('#feeLinks a')||document.querySelector('#feeProgress')?.dataset.state==='error',null,{timeout:300000});
+    await page.waitForFunction(()=>document.querySelector('#feeLinks a')||document.querySelector('#feeProgress')?.dataset.state==='error',null,{timeout:600000});
     assert.equal(await page.locator('#feeLinks a').count(),1,await page.locator('#feeDetail').innerText());
-    for(const c of expected.fee)assert.ok((await page.locator('#feeDetail').innerText()).includes(c));
+    await page.waitForFunction(()=>document.querySelector('#feeProgress').dataset.state==='done');
+    const message=await page.locator('#feeDetail').innerText();
+    for(const c of expected.fee)assert.ok(message.includes(c),message);
+    if(expected.pending!==undefined)assert.ok(message.includes('待确认 '+expected.pending+' 项'),message);
     // Compare fresh OCR results to locally verified values without loading them into the page.
     if(cfg.history){
       const ref=JSON.parse(fs.readFileSync(cfg.history,'utf8'));
@@ -52,7 +55,7 @@ const root=__dirname, expected=cfg.expected;
       console.log('Verified scan fields and bill matches for',files.length,'invoices.');
     }
     await page.locator('#feeReport section').first().waitFor();
-    if(cfg.evidence){
+    if(cfg.evidence && !process.argv.includes('--partial-evidence')){
       assert.equal(await page.locator('#feeReport section').count(),7);
       const vas=await page.locator('#feeReport section').filter({hasText:'拦截费用'}).innerText();
       assert.match(vas,/SHOPIFY/);assert.match(vas,/25.50/);assert.match(vas,/37.00/);

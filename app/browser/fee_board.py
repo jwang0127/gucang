@@ -29,6 +29,7 @@ def make_board(month, currencies, lines, raw, summary, invoice, partial):
         rows.append(dict(bill=bill,group=group,line=line,file=r["来源文件"],
                          doc=str(r["业务单号"] or ""),related=str(r["关联单号"] or ""),
                          feeDetail=str(source.get("Fee Detail") or ""),ref=str(source.get("Reference No.") or ""),rawSku=str(source.get("SKU") or ""),
+                         orderType=source.get("Order Type"), origin=source.get("Warehouse Code"), destination=source.get("Destination Country"),
                          label=r["平台或SKU"] or "",channel=r["记账归属"] or "",item=r["费用类型"] or "",
                          warehouse=r["仓库"] or "",currency=r["币种"],cents=cents(r["未税净额"])))
     services=defaultdict(lambda:[0]*len(currencies))

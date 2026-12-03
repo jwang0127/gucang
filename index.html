@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN" data-engine="app/browser/engine-data.js?v=fee-evidence-5">
+<html lang="zh-CN" data-engine="app/browser/engine-data.js?v=fee-attribution-6">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file: 'wasm-unsafe-eval'; worker-src blob:; style-src 'self' file:; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
@@ -25,7 +25,7 @@
       <label>选择文件夹<input id="folder" type="file" webkitdirectory multiple aria-label="选择账单文件夹"></label></div></div>
       <p id="folderCount" class="bill-count" role="status"></p>
       <details id="selection" hidden><summary>已选文件</summary><ul id="billList"></ul><button id="clearBills" type="button">清空选择</button></details>
-      <div class="inputs"><label for="feeEvidence"><strong>按 SKU 拆分的业务单据</strong> · 可多选</label><input id="feeEvidence" type="file" accept=".xlsx" multiple><small>选择订单列表、退货列表、入库单列表和仓租 SKU 明细，可分次从不同文件夹添加，支持跨期导出。缺少依据的金额在底表标为待补。</small><details id="evidenceList" hidden><summary id="evidenceCount"></summary><ul id="evidenceNames"></ul><button id="clearEvidence" type="button">清空业务单据</button></details></div>
+      <div class="inputs"><label for="feeEvidence"><strong>按 SKU 拆分的业务单据</strong> · 可多选</label><input id="feeEvidence" type="file" accept=".xlsx" multiple><small>选择订单列表、退货列表、入库单列表和仓租 SKU 明细，可分次从不同文件夹添加，支持跨期导出。退货按退货单号查申报商品，拦截按 Associated Order No 查订单渠道，调拨按目的仓入库单的跟踪号和上架件数核对。月初仓租可能需补上月最后一天。下载后可在「归属复核」查看匹配来源，在「待确认」查看缺什么资料。</small><details id="evidenceList" hidden><summary id="evidenceCount"></summary><ul id="evidenceNames"></ul><button id="clearEvidence" type="button">清空业务单据</button></details></div>
       <details><summary>关联历史核对资料 <em>可选</em></summary><p>可选择库存月结生成的 data.json，或以往保存的已核资料 JSON。</p><input type="file" id="importData" multiple accept=".json" aria-label="历史核对资料"></details>
       <section id="feeProgress" aria-label="费用合并进度" hidden>
         <header><strong id="feeProgressTitle">本次处理进度</strong><span id="feePhase" role="status"></span></header>
@@ -58,7 +58,7 @@
 </main>
 <footer class="rail"><span>月结</span><span>按业务单据汇总 v2</span><span>文件仅在当前浏览器中处理</span></footer>
 <script src="app/browser/month-book.js?v=1"></script>
-<script src="app/browser/engine/manifest.js?v=fee-evidence-5"></script>
+<script src="app/browser/engine/manifest.js?v=fee-attribution-6"></script>
 <script src="app/browser/engine-loader.js?v=retry-2"></script>
 <script src="app/browser/invoice-ocr.js?v=cache-3"></script>
-<script src="app/browser/client.js?v=progress-history-1"></script><script src="app/browser/cost-model.js?v=evidence-3"></script><script src="app/browser/cost-board.js?v=evidence-4"></script></body></html>
+<script src="app/browser/client.js?v=fee-attribution-6"></script><script src="app/browser/cost-model.js?v=evidence-3"></script><script src="app/browser/cost-board.js?v=evidence-4"></script></body></html>

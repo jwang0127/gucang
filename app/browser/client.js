@@ -448,7 +448,7 @@ async function run(mode){
       try{const [name,bytes]=out.files[0];await storeLastOutput('readwrite',s=>s.put({name,bytes},'last'));resultLinks('lastFeeLinks',[]);}catch{}
 
       await saveFeeBoard(prepared.board,out.blocks);
-      updateProgress('export',out.totals+'。待确认 '+out.issues+' 行。请下载费用工作簿。','done');
+      updateProgress('export',out.totals+'。待确认 '+out.issues+' 项。下载后可在「待确认」查看单号、原因和涉及金额。','done');
     }else{
       resetScan();
       el('feeProgress').hidden=true;

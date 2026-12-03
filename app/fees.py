@@ -313,6 +313,13 @@ def prepare(folder, inventory, reviewed, on_file=None):
     if first.day!=1 or last.day!=calendar.monthrange(first.year,first.month)[1] or any(a["end"]+timedelta(days=1)!=b["start"] for a,b in zip(bills,bills[1:])):
         issues.append([month,"账期未覆盖整月","已按实际导入账期统计，请补齐后再月结。"])
     groups = [[g,NAMES[g],*[sum(totals[b["id"],g,c] for b in bills) for c in currencies]] for g in groups_in_use]
+    breakdown=build_breakdown(month,currencies,raw,detail,bytype)
+    return dict(month=month,currencies=currencies,groups=groups,breakdown=breakdown,checks=checks,pdfs=pdfrows,
+                issues=issues,raw=raw,detail=detail,summary=summary,catalog=catalog)
+
+
+
+def build_breakdown(month,currencies,raw,detail,bytype):
     breakdown=[]
     channels = ["OTHER","AMAZON","BABYLIST TOB","BABYLIST TOC","SHOPIFY","TIKTOK","WALMART"]
     def sort_key(key):
@@ -332,6 +339,4 @@ def prepare(folder, inventory, reviewed, on_file=None):
         memo = f"谷仓{month.replace('-', '.')} {fee}"
         if g != STORAGE: memo += " " + ch
         breakdown.append([g,l,ch,*[bytype[g,l,ch,c] for c in currencies],memo,note])
-    return dict(month=month,currencies=currencies,groups=groups,breakdown=breakdown,checks=checks,pdfs=pdfrows,
-                issues=issues,raw=raw,detail=detail,summary=summary,catalog=catalog)
-
+    return breakdown
