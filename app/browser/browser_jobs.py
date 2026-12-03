@@ -139,7 +139,7 @@ def fee_book(data,out):
     hdr=["账单号","费用类别","业务单号","关联单号","仓库","计费时间","费用类型","费用明细","平台或SKU","记账归属","未税净额","币种","来源文件","源表行"]
     ledger=sheet(wb,"汇总",hdr+cur,[r+[r[10] if r[11]==c else 0 for c in cur] for r in detail])
     sheet(wb,"summary",["账单号","上级类别","收费项目",*[c+" total charges" for c in cur],*[c+" VAT" for c in cur]],data["summary"])
-    for name in [*fees.GROUPS,"Transaction"]:
+    for name in [*(row[0] for row in groups),"Transaction"]:
         lines=data["raw"].get(name,[]);keys=list(dict.fromkeys(k for row in lines for k in row)) or ["来源文件","源表行","账单号"]
         sheet(wb,name,keys,([r.get(k) for k in keys] for r in lines))
     sheet(wb,"账单基础数据",["来源文件","账单号","账期开始","账期结束","原工作表","文件路径"],data["catalog"])
@@ -156,7 +156,7 @@ def fee_book(data,out):
                 if entry.filename=="xl/worksheets/sheet1.xml":
                     s=content.decode()
                     for ref,value in cached.items():
-                        s=re.sub(r'(<c r="'+ref+r'"[^>]*><f>[^<]*</f><v>)(</v>)',lambda m:m[1]+str(value)+m[2],s)
+                        s=re.sub(r'(<c r="'+ref+r'"[^>]*><f>[^<]*</f>)(?:<v\s*/>|<v></v>)',lambda m:m[1]+"<v>"+str(value)+"</v>",s)
                     content=s.encode()
                 dest.writestr(entry,content)
         os.replace(tmp,out)
@@ -185,7 +185,7 @@ def handle(cmd):
     mode=cmd["mode"]
     if mode=="scan":
         folder=ROOT/"input"
-        bills=[{"id":b["id"],"directory":str(b["path"].parent)} for b in fees.load_bills(folder)]
+        bills=[{"id":b["id"],"directory":str(b["path"].parent)} for b in fees.load_bills(folder,read_details=False)]
         return {"invoices":fees.invoices(folder),"bills":bills}
     if mode=="fee":
         data=fees.prepare(ROOT/"input",HISTORY,cmd.get("review",[]))

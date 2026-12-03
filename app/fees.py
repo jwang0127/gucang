@@ -13,11 +13,13 @@ from pypdf import PdfReader
 
 HERE = Path(__file__).resolve().parent
 KNOWN = {"invoices": {}, "labels": {}}
-INBOUND, STORAGE, ORDER, RETURN, VAS = GROUPS = (
+INBOUND, STORAGE, ORDER, RETURN, VAS = BASE_GROUPS = (
     "Inbound Fees", "Warehouse Storage Service Fees", "Order Fees", "Return Fees", "VAS and IVAS"
 )
-DOC = dict(zip(GROUPS, ["Inbound Order ID", "Storage Fee Reference ID", "Order ID", "Return Order ID", "VAS Order ID"]))
-NAMES = dict(zip(GROUPS, ["入库仓储费", "仓储服务费", "正向物流费", "逆向物流费", "增值服务费"]))
+CLAIM = "Claim and Refund"
+GROUPS = (*BASE_GROUPS, CLAIM)
+DOC = dict(zip(GROUPS, ["Inbound Order ID", "Storage Fee Reference ID", "Order ID", "Return Order ID", "VAS Order ID", "VAS Order ID"]))
+NAMES = dict(zip(GROUPS, ["入库仓储费", "仓储服务费", "正向物流费", "逆向物流费", "增值服务费", "理赔及返还费用"]))
 CHANNEL = {"OTHER": "KOL样机", "BABYLIST TOB": "线下渠道", "BABYLIST TOC": "Kickstarter",
            **{v: v for v in ("SHOPIFY", "AMAZON", "TIKTOK", "WALMART")}}
 AMOUNT = "Total Charges(Tax Excl.)"
@@ -69,7 +71,7 @@ def invoices(folder):
     return records
 
 
-def load_bills(folder):
+def load_bills(folder, *, read_details=True):
     bills = []
     for path in sorted(p for p in folder.rglob("*") if p.is_file() and p.suffix.lower()==".xlsx"):
         if path.name.startswith("~$"):
@@ -94,7 +96,7 @@ def load_bills(folder):
             parent = ""
             for row in summary[pos+2:]:
                 label = row[0]
-                if label in GROUPS or label in ("Claim and Refund", "VAT Adjustment", "Subtotal"):
+                if label in GROUPS or label in ("VAT Adjustment", "Subtotal"):
                     parent = label
                 if not label or not parent:
                     continue
@@ -110,6 +112,8 @@ def load_bills(folder):
                 if ws.title not in (*GROUPS,"Transaction"):
                     if ws.title not in ("Instructions","Summary"):
                         raise ValueError(f"{path.name} 出现新工作表 {ws.title}，请核实其费用口径。")
+                    continue
+                if not read_details:
                     continue
                 rr = values(ws)
                 if not rr:
@@ -157,6 +161,10 @@ def inventory_index(root):
     return index
 
 
+def associated_order(group, row):
+    return row.get("Associated order number" if group == CLAIM else "Associated Order No.")
+
+
 def classify(group, row, index):
     if group == STORAGE:
         return "仓储", "仓储", "按仓计费"
@@ -167,7 +175,7 @@ def classify(group, row, index):
     else:
         candidates = index.get((group,doc), set())
         if group != INBOUND and not candidates:
-            candidates = index.get((ORDER,row.get("Associated Order No.")),set())
+            candidates = index.get((ORDER,associated_order(group, row)),set())
         sample = KNOWN["labels"].get(group, {}).get(doc)
         if group == INBOUND:
             candidates = {OVERSEAS_SKU.get(s,s) for s in candidates}
@@ -188,6 +196,10 @@ def classify(group, row, index):
 
 def prepare(folder, inventory, reviewed):
     bills = load_bills(folder)
+    groups_in_use = list(BASE_GROUPS)
+    if any(CLAIM in b["sheets"] or any(label == CLAIM and any(amounts.values())
+           for _, label, amounts, _ in b["summary"]) for b in bills):
+        groups_in_use.append(CLAIM)
     month = bills[0]["start"].strftime("%Y-%m")
     currencies = list(dict.fromkeys(c for b in bills for c in b["summary"][-1][2]))
     index = inventory_index(inventory)
@@ -246,7 +258,7 @@ def prepare(folder, inventory, reviewed):
                         doc = row[DOC[group]]
                         rec["库存匹配SKU"] = " / ".join(sorted(index.get((group,doc),set()))) or PENDING
                         rec["海外原商品编码"] = KNOWN["labels"].get(INBOUND,{}).get(doc,rec["库存匹配SKU"])
-                    detail.append([bid,group,row[DOC[group]],row.get("Associated Order No."),row.get("Warehouse"),row.get("Charge Time"),
+                    detail.append([bid,group,row[DOC[group]],associated_order(group, row),row.get("Warehouse"),row.get("Charge Time"),
                                    row.get("Fee Type"),row.get("Fee Detail",row.get("Fee Details")),label,channel,amt,cur,b["path"].name,line])
                     if PENDING in (label,channel) or "差异" in basis:
                         issues.append([f"{bid} / {group}!{line}",str(row[DOC[group]]),basis+("；样表折算商品：" if group==INBOUND else "；渠道：")+channel,cur,amt])
@@ -256,13 +268,13 @@ def prepare(folder, inventory, reviewed):
             summary.append([bid,parent,label,*[amounts.get(c,0) for c in currencies],*[taxes.get(c,0) for c in currencies]])
             if parent==label: expected[label]=amounts
         for cur in currencies:
-            for group in GROUPS:
+            for group in groups_in_use:
                 exp = expected.get(group,{}).get(cur,ZERO)
                 act = totals[bid,group,cur]
                 checks.append([bid,group,cur,exp,act,act-exp,"相符" if act==exp else "有差额"])
             exp = expected["Subtotal"].get(cur,ZERO)
-            act = sum(totals[bid,g,cur] for g in GROUPS)
-            checks.append([bid,"五类费用 / 账单小计",cur,exp,act,act-exp,"相符" if act==exp else "有差额，核查调整项"])
+            act = sum(totals[bid,g,cur] for g in groups_in_use)
+            checks.append([bid,"费用明细 / 账单小计",cur,exp,act,act-exp,"相符" if act==exp else "有差额，核查调整项"])
             key = bid,cur
             gross = exp+b["summary"][-1][3].get(cur,ZERO)
             actual = invoice_totals[key] if counts[key] and key not in incomplete else None
@@ -271,7 +283,7 @@ def prepare(folder, inventory, reviewed):
     first,last=bills[0]["start"],bills[-1]["end"]
     if first.day!=1 or last.day!=calendar.monthrange(first.year,first.month)[1] or any(a["end"]+timedelta(days=1)!=b["start"] for a,b in zip(bills,bills[1:])):
         issues.append([month,"账期未覆盖整月","已按实际导入账期统计，请补齐后再月结。"])
-    groups = [[g,NAMES[g],*[sum(totals[b["id"],g,c] for b in bills) for c in currencies]] for g in GROUPS]
+    groups = [[g,NAMES[g],*[sum(totals[b["id"],g,c] for b in bills) for c in currencies]] for g in groups_in_use]
     breakdown=[]
     channels = ["OTHER","AMAZON","BABYLIST TOB","BABYLIST TOC","SHOPIFY","TIKTOK","WALMART"]
     def sort_key(key):

@@ -70,21 +70,30 @@ function browserWorker(){
       const result=JSON.parse(await py.runPythonAsync("json.dumps(jobs.handle(json.loads(_request)),ensure_ascii=False,default=str)"));
       if(result.files)result.files=result.files.map(([path,name])=>[name,py.FS.readFile(path)]);
       postMessage({result});
-    }catch(e){postMessage({error:String(e.message||e)});}
+    }catch(e){
+      const message=String(e.message||e).trim();
+      const last=message.split('\n').at(-1);
+      postMessage({error:message.startsWith('Traceback ') ? last.replace(/^ValueError:\s*/, '') : message});
+    }
   };
 }
 let worker,ready,pending;
 function request(payload){return new Promise((resolve,reject)=>{pending={resolve,reject};worker.postMessage(payload);});}
-async function engine(){
+async function engine(msg){
   if(ready)return ready;
   if(!globalThis.gcAssets){
-    await new Promise((resolve,reject)=>{
+    const started=Date.now();
+    const progress=()=>msg('正在加载计算组件（约 19 MB） · 已等候 '+Math.floor((Date.now()-started)/1000)+' 秒。账单文件保留在本机。');
+    progress();
+    const timer=setInterval(progress,1000);
+    try{await new Promise((resolve,reject)=>{
       const tag=document.createElement('script');
       tag.src=document.documentElement.dataset.engine||'app/browser/engine-data.js';
-      tag.onload=resolve;tag.onerror=()=>reject(Error('计算组件加载失败，请刷新后重试。'));
+      tag.onload=resolve;tag.onerror=()=>{tag.remove();reject(Error('计算组件下载失败，请检查网络后再次点击。'));};
       document.head.append(tag);
-    });
+    });}finally{clearInterval(timer);}
   }
+  msg('计算组件已加载，正在启动本地计算…');
   const assets=globalThis.gcAssets;
   if(!assets)throw Error('缺少本地计算组件，请将网页与旁边的 app 文件夹放在一起。');
   const code=[utf8.decode(decode(assets['pyodide.asm.js'])),utf8.decode(decode(assets['pyodide.js']))];
@@ -221,7 +230,7 @@ async function run(mode){
       if(!el('month').value)throw Error('请选择核对月份。');
       for(const key of Object.keys(fields)){const f=el(key).files[0];if(f)config[key]=f.name;else if(key!=='opening')throw Error('请选择'+fields[key]+'。');}
     }
-    msg('正在加载本地计算组件…');await engine();
+    await engine(msg);
     if(mode==='fee'){
       if(review===null){
         const files=[...billFiles];
