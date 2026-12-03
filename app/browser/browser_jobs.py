@@ -14,6 +14,7 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter as col
 from openpyxl.pivot import table as pt, cache as pc, record as pr
 import fee_board
+import fee_evidence
 import fees
 import reconcile
 
@@ -116,10 +117,17 @@ def pivot(wb,target,title,source,key,measures,filters=(),selected=None,chart=Fal
         ch.set_categories(Reference(target,min_col=1,min_row=start+1,max_row=end-1));target.add_chart(ch,"G3")
 
 
-def fee_book(data,out,progress=None,*,board=None,parts=None):
+def fee_book(data,out,progress=None,*,board=None,parts=None,sources=()):
     wb=Workbook();front=wb.active;front.title="summary 汇总"
     cur=data["currencies"];groups=data["groups"]
-    top=fee_board.sku_summary(wb,front,board,parts,sheet,pivot) if board is not None else 1
+    top=1
+    blocks=[]
+    if board is not None:
+        views,catalog,rent_rows,tax_rows=fee_evidence.compute(board,parts,sources)
+        catalog.extend([["账单",fn] for fn in dict.fromkeys(r["file"] for r in board["rows"])])
+        catalog.extend([["发票",r[5]] for r in data["pdfs"]])
+        blocks=fee_evidence.layout(wb,front,board,views,catalog,rent_rows,tax_rows,sheet,pivot)
+        front=wb.create_sheet("记账汇总")
     front.cell(top,1,data["month"]+"  谷仓费用合并").font=Font(size=19,bold=True,color="184D52")
     heading=top+2
     for j,k in enumerate(["费用类别","记账用途",None,*cur],1):front.cell(heading,j,k)
@@ -170,13 +178,14 @@ def fee_book(data,out,progress=None,*,board=None,parts=None):
         with ZipFile(out) as src,ZipFile(tmp,"w",ZIP_DEFLATED) as dest:
             for entry in src.infolist():
                 content=src.read(entry)
-                if entry.filename=="xl/worksheets/sheet1.xml":
+                if entry.filename==f"xl/worksheets/sheet{wb.index(front)+1}.xml":
                     s=content.decode()
                     for ref,value in cached.items():
                         s=re.sub(r'(<c r="'+ref+r'"[^>]*><f>[^<]*</f>)(?:<v\s*/>|<v></v>)',lambda m:m[1]+"<v>"+str(value)+"</v>",s)
                     content=s.encode()
                 dest.writestr(entry,content)
         os.replace(tmp,out)
+    return blocks
 
 
 def stock_book(data,out):
@@ -310,10 +319,10 @@ def handle(cmd,progress=None):
             progress("export","正在生成汇总和费用明细…")
         name=data["month"]+" 谷仓费用合并.xlsx"
         if mode=="finish-fee":
-            fee_book(data,ROOT/name,progress,board=board,parts=cmd["parts"])
+            blocks=fee_book(data,ROOT/name,progress,board=board,parts=cmd["parts"],sources=sorted(Path("/evidence").glob("*/*.xlsx")))
             _prepared=None
         else:fee_book(data,ROOT/name,progress)
-        return {**({"board":fee_board.from_prepared(data)} if mode=="fee" else {}),"files":[[str(ROOT/name),name]],"totals":" · ".join(c+" "+format(sum(r[j+2] for r in data["groups"]),",.2f") for j,c in enumerate(data["currencies"])),"issues":len(data["issues"])}
+        return {**({"board":fee_board.from_prepared(data)} if mode=="fee" else {"blocks":blocks}),"files":[[str(ROOT/name),name]],"totals":" · ".join(c+" "+format(sum(r[j+2] for r in data["groups"]),",.2f") for j,c in enumerate(data["currencies"])),"issues":len(data["issues"])}
     cfg={k:str(ROOT/"input"/k/file) for k,file in cmd["inputs"].items()}
     cfg.update(month=cmd["month"],output=str(HISTORY))
     dest=reconcile.run(cfg);data=json.loads((dest/"data.json").read_text())

@@ -109,9 +109,9 @@ const CostModel=(()=>{
     const products=[...items],productText=products.map(([s,n])=>n===null?s:s+'×'+n).join('，');
     const sku=items.size===1&&!conflict?products[0][0]:pending;
     if(items.size>1)basis+='；多 SKU 整票计费';
-    const context={channel,claims,returnLevel,products,productText,conflict:Boolean(conflict),evidence:basis};
+    const context={platform:(ret&&claims.find(v=>v["平台"])?.["平台"])||inferred||r.label,channel,claims,returnLevel,products,productText,conflict:Boolean(conflict),evidence:basis};
     if(byQuantity&&!edit?.length&&!conflict&&products.length>1&&products.every(([,n])=>Number.isSafeInteger(n)&&n>0)
-       &&(r.group==='Order Fees'||(ret&&returnLevel!=='仅原发货单'))){
+       &&(r.group==='Inbound Fees'||r.group==='Order Fees'||(ret&&returnLevel!=='仅原发货单'))){
       return splitQuantity(products,r.cents).map(p=>({...context,sku:p.sku,amount:p.amount,method:'按件数分摊',
         basis:'按关联件数 '+p.ratio+' 分摊 · '+basis}));
     }

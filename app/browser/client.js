@@ -9,14 +9,15 @@ for(const [key,name] of Object.entries(fields)){
 const today=new Date(),prev=new Date(today.getFullYear(),today.getMonth()-1,1);
 el('month').value=prev.getFullYear()+'-'+String(prev.getMonth()+1).padStart(2,'0');
 function showWarehouse(){
-  const mode=['#stock','#analysis'].includes(location.hash)?location.hash.slice(1):'fee';
-  for(const key of ['fee','stock','analysis']){
+  if(location.hash==='#analysis')history.replaceState(null,'','#fee');
+  const mode=location.hash==='#stock'?'stock':'fee';
+  for(const key of ['fee','stock']){
     el(key).hidden=key!==mode;
     const link=el(key+'Tab');
     if(key===mode)link.setAttribute('aria-current','page');
     else link.removeAttribute('aria-current');
   }
-  document.title='月结 · '+({fee:'谷仓费用合并',stock:'谷仓库存核对',analysis:'费用与 SKU'}[mode]);
+  document.title='月结 · '+({fee:'谷仓费用合并',stock:'谷仓库存核对'}[mode]);
   el('status').textContent='';
 }
 showWarehouse();
@@ -49,6 +50,10 @@ function browserWorker(){
     try{
       if(req.assets){starting=start(req.assets);await starting;postMessage({ready:true});return;}
       await starting;
+      if(req.evidence){
+        await py.runPythonAsync("shutil.rmtree('/evidence',ignore_errors=True)");
+        for(const [i,f] of req.evidence.entries())put('/evidence/'+i+'/'+safePath(f.name),new Uint8Array(await f.arrayBuffer()));
+      }
       if(req.boardFile)put('/tmp/fee-board.xlsx',new Uint8Array(await req.boardFile.arrayBuffer()));
       if(req.files){
         await py.runPythonAsync("shutil.rmtree('/job',ignore_errors=True)\nPath('/job/input').mkdir(parents=True)\njobs.fees.KNOWN=_original_reference");
@@ -353,7 +358,7 @@ async function run(mode){
     };
     tick();clock=setInterval(tick,1000);
   }
-  const ids=['feeRun','stockRun','feeTab','stockTab','folder','feeFiles','clearBills','importData','month','stockBatch','stockFolder',...Object.keys(fields)];
+  const ids=['feeRun','stockRun','feeTab','stockTab','folder','feeFiles','clearBills','clearEvidence','feeEvidence','importData','month','stockBatch','stockFolder',...Object.keys(fields)];
   el('selection').inert=true;el('reviewBox').inert=true;
   document.querySelector('.month-shell nav').inert=true;
   ids.forEach(i=>el(i).disabled=true);
@@ -389,12 +394,11 @@ async function run(mode){
       for(const file of el('importData').files){
         const data=JSON.parse(await file.text());if(data.month&&Array.isArray(data['业务']))await MonthBook.put('stock',data.month,data);
       }
-      await saveFeeBoard(prepared.board);
       const split=resolveBoard(prepared.board,await MonthBook.all());
-      const out=await request({cmd:{mode:'finish-fee',parts:split}},updateProgress);
+      const out=await request({cmd:{mode:'finish-fee',parts:split},evidence:[...evidenceFiles.values()]},updateProgress);
       el('feeRun').textContent='重新生成费用工作簿';
       resultLinks('feeLinks',out.files);
-      const view=document.createElement('a');view.href='#analysis';view.textContent='查看费用汇总与补充 SKU';el('feeLinks').prepend(view);
+      await saveFeeBoard(prepared.board,out.blocks);
       updateProgress('export',out.totals+'。待确认 '+out.issues+' 行。请下载费用工作簿。','done');
     }else{
       resetScan();
@@ -419,6 +423,19 @@ el('review').addEventListener('input',()=>{
   updateProgress('review','发票字段已修改，请重新生成费用工作簿。','waiting');
 });
 el('feeRun').onclick=()=>run('fee');el('stockRun').onclick=()=>run('stock');
+const evidenceFiles=new Map();
+function updateEvidenceSelection(){
+  el('evidenceList').hidden=!evidenceFiles.size;
+  el('evidenceCount').textContent='已选 '+evidenceFiles.size+' 份业务单据';
+  el('evidenceNames').replaceChildren(...[...evidenceFiles.values()].map(f=>{const li=document.createElement('li');li.textContent=f.name;return li;}));
+  resultLinks('feeLinks',[]);
+  el('feeDetail').textContent='业务单据已更换，生成工作簿后更新拆分结果。';
+}
+el('feeEvidence').onchange=e=>{
+  for(const file of e.target.files)evidenceFiles.set(JSON.stringify([file.name,file.size,file.lastModified]),file);
+  e.target.value='';updateEvidenceSelection();
+};
+el('clearEvidence').onclick=()=>{evidenceFiles.clear();updateEvidenceSelection();};
 refreshBills();
 async function showSavedStock(){
   const month=el('month').value;el('lastStock').replaceChildren();

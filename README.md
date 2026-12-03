@@ -17,8 +17,8 @@
 
 两种模式均可导入本机保存的商品映射与已核实规则 JSON。新增的平台计算源码在 `platform/engine/`，更新后运行 `python platform/build.py` 重建平台计算包。
 
-## 费用与 SKU
+## 按业务单据拆分费用
 
-在「费用与 SKU」导入已生成的费用合并工作簿，可追加谷仓订单列表、退货明细或库存核对的 data.json。费用行保存账单号、单号、原表行及原币金额。多 SKU 整票可按凭证拆分或确认按件数拆分。未分摊余额保留在待分摊。网页和 Excel 的第一页「summary 汇总」并列各 SKU 的正向物流费（Order Fees）、逆向物流费（Return Fees），原币分列。多品物流明细默认按件数分摊，关闭后未确认的整票金额回到待分摊。人工补录优先。
+在费用合并页选择原始账单与发票，添加订单、退货、入库以及仓租 SKU 明细。可同时选当期与历史导出。生成后，网页与 Excel 首页按原币列出账单大项、费项、入库 SKU、正逆向平台和 SKU、拦截渠道、仓租 SKU。各项以账单金额为准，缺明细的金额保留待补，底表保留业务单号、依据与原表行。
 
-发布前使用本地 Edge、Playwright 和私有样本配置执行 `node release-check.cjs 你的验收配置.json`。配置提供 stock 的月度文件路径（含 orders_extra）、feeFiles、prior、orderFiles、amazon 的 CSV/PDF、tiktok 的收入文件，以及 expected 的 shipment、fee、usd、amazon、tiktok、tkMonth。result 和 platformRules 可选。验收核对原币合计、快照提示、跨月出库覆盖和分摊保存。业务文件仅在本机使用。
+发布验收使用本地私有样本配置执行 `node release-check.cjs 配置.json`。配置的 evidence 是业务单据路径数组。使用 `--pivot-only --live=https://jwang0127.github.io/gucang` 可单独检查发布站上的发票识别、归属与费用工作簿下载。

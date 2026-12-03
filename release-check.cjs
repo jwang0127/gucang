@@ -16,51 +16,52 @@ const root=__dirname, expected=cfg.expected;
   try{
     browser=await chromium.launch({channel:'msedge',headless:true});const page=await browser.newPage();
     page.setDefaultTimeout(90000);page.on('pageerror',e=>console.error('page error',e.message));
-    const base='http://127.0.0.1:'+server.address().port;
+    const base=process.argv.find(a=>a.startsWith('--live='))?.slice(7)||'http://127.0.0.1:'+server.address().port;
     if(!process.argv.includes('--pivot-only')){
     await page.goto(base+'/index.html#stock');await page.locator('#month').fill(cfg.stock.month);
     for(const key of ['closing','flow','orders','orders_extra','returns','inbound','inbound_extra','fob'])
       if(cfg.stock[key])await page.locator('#'+key).setInputFiles(cfg.stock[key]);
     await page.locator('#stockRun').click();await page.locator('#stockLinks a').first().waitFor();console.log('Stock data generated.',await page.locator('#monthCards').innerText());
     await page.getByText(expected.shipment,{exact:true}).waitFor();await page.getByText('期末快照待补',{exact:true}).waitFor();console.log('Stock quantity, coverage and stale closing snapshot verified.');
-    await page.locator('#feeTab').click();await page.locator('#feeFiles').setInputFiles(cfg.feeFiles);
-    await page.locator('#feeRun').click();await page.locator('#feeLinks a').first().waitFor();
+    }
+    await page.goto(base+'/index.html?v=fee-evidence-3#analysis');
+    await page.locator('#feeEvidence').waitFor();
+    assert.equal(new URL(page.url()).hash,'#fee');
+    assert.equal(await page.locator('#analysisTab').count(),0);
+    await page.locator('#feeFiles').setInputFiles(cfg.feeFiles);
+    if(cfg.evidence)await page.locator('#feeEvidence').setInputFiles(cfg.evidence);
+    await page.locator('#feeRun').click();
+    await page.waitForFunction(()=>document.querySelector('#feeLinks a')||document.querySelector('#feeProgress')?.dataset.state==='error',null,{timeout:300000});
+    assert.equal(await page.locator('#feeLinks a').count(),1,await page.locator('#feeDetail').innerText());
     for(const c of expected.fee)assert.ok((await page.locator('#feeDetail').innerText()).includes(c));
-
-    await page.getByText('各账期原币差额为 0',{exact:true}).waitFor();console.log('Fees: six invoice scan and original currency totals verified.');
+    // Compare fresh OCR results to locally verified values without loading them into the page.
+    if(cfg.history){
+      const ref=JSON.parse(fs.readFileSync(cfg.history,'utf8'));
+      const crypto=require('node:crypto');
+      const files=cfg.feeFiles.filter(f=>f.toLowerCase().endsWith('.pdf'));
+      assert.equal(await page.locator('#review tr').count(),files.length);
+      for(const file of files){
+        const hash=crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex'),values=ref.invoices[hash];
+        for(const [i,field] of ['number','currency','amount'].entries()){
+          const result=await page.getByLabel(path.basename(file)+' '+field,{exact:true}).inputValue();
+          if(field==='amount')assert.equal(Number(result),Number(values[i]));
+          else assert.equal(result,values[i]);
+        }
+        assert.equal(await page.getByLabel(path.basename(file)+' 对应账单',{exact:true}).inputValue(),ref.billIds[hash]);
+      }
+      console.log('Verified scan fields and bill matches for',files.length,'invoices.');
     }
-    await page.goto(base+'/index.html#analysis');await page.locator('#boardFile').setInputFiles(cfg.prior);
-    await page.waitForFunction(()=>!document.querySelector('main').inert&&document.querySelector('#groupPivot table'));
-    assert.ok((await page.locator('#groupPivot').innerText()).includes(expected.usd));
-    if(cfg.orderFiles?.length){
-      await page.locator('#boardStock').setInputFiles(cfg.orderFiles);
-      await page.waitForFunction(()=>!document.querySelector('main').inert);
+    await page.locator('#feeReport section').first().waitFor();
+    if(cfg.evidence){
+      assert.equal(await page.locator('#feeReport section').count(),7);
+      const vas=await page.locator('#feeReport section').filter({hasText:'拦截费用'}).innerText();
+      assert.match(vas,/SHOPIFY/);assert.match(vas,/25.50/);assert.match(vas,/37.00/);
+      const rent=await page.locator('#feeReport section').filter({hasText:'仓租费用'}).innerText();
+      assert.match(rent,/836.21/);assert.match(rent,/26.35/);
     }
-    assert.ok((await page.locator('#returnPivot').innerText()).includes('退货单申报'));
-    await page.locator('#pivotExport').click();
-    await page.waitForFunction(()=>!document.querySelector('main').inert,null,{timeout:300000});
-    console.log('Pivot export:',await page.locator('#boardStatus').innerText());
-    assert.equal(await page.locator('#pivotLinks a').count(),1);
-    if(cfg.result){const [download]=await Promise.all([page.waitForEvent('download'),page.locator('#pivotLinks a').click()]);await download.saveAs(cfg.result);}
-    const summary=page.locator('#summaryPivot');
-    assert.deepEqual(await summary.locator('th').allTextContents(),['SKU','正向物流费 USD','正向物流费 CAD','逆向物流费 USD','逆向物流费 CAD']);
-    const totals=await summary.locator('tr.sum').innerText();
-    await page.locator('#summarySplit').uncheck();
-    await page.waitForFunction(()=>document.querySelector('#summaryPivot').innerText.includes('待分摊'));
-    assert.equal(await summary.locator('tr.sum').innerText(),totals);
-    await page.locator('#groupFilter').selectOption('Order Fees');await page.locator('#skuFilter').selectOption('待分摊');
-    await page.locator('#ledgerRows button').first().click();const orig=await page.getByLabel('分摊金额',{exact:true}).inputValue();
-    await page.getByLabel('SKU',{exact:true}).fill('QA-ONLY');await page.getByLabel('分摊依据或凭证').fill('发布验收测试');
-    await page.getByLabel('分摊金额',{exact:true}).fill(String(Number(orig)*2));
-    await page.getByRole('button',{name:'保存分摊'}).click();assert.match(await page.locator('#editError').innerText(),/不能超过/);
-    await page.getByLabel('分摊金额',{exact:true}).fill(orig);await page.getByRole('button',{name:'保存分摊'}).click();
-    await page.locator('#skuDialog').waitFor({state:'hidden'});await page.reload();
-    await page.getByRole('button',{name:'QA-ONLY',exact:true}).waitFor();
-    assert.ok((await page.locator('#skuPivot').innerText()).includes(expected.usd));
-    const manual=summary.locator('tr').filter({has:page.getByText('QA-ONLY',{exact:true})});
-    await manual.locator('button').first().click();
-    assert.equal(await page.locator('#skuFilter').inputValue(),'QA-ONLY');
-    console.log('Native pivot download, manual allocation validation, persistence and currency conservation verified.');
+    if(cfg.result){const download=page.waitForEvent('download');await page.locator('#feeLinks a').click();await(await download).saveAs(cfg.result);}
+    console.log('Fee report and download verified at',base);
+    if(process.argv.includes('--pivot-only'))return;
     for(const mode of ['amazon','tiktok']){
       await page.goto(base+'/platform/index.html#'+mode);
       if(mode==='amazon'){await page.locator('#amazon-csv').setInputFiles(cfg.amazon[0]);await page.locator('#amazon-pdf').setInputFiles(cfg.amazon[1]);}
@@ -69,7 +70,5 @@ const root=__dirname, expected=cfg.expected;
       await page.locator('#run').click();await page.locator('#result:not([hidden])').waitFor();
       assert.ok((await page.locator('#resultText').innerText()).includes(expected[mode]));console.log(mode,await page.locator('#resultText').innerText());
     }
-    await page.goto(base+'/index.html#analysis');await page.locator('#boardMonth').fill(expected.tkMonth);
-    await page.locator('#sharedOrders table').waitFor();assert.match(await page.locator('#sharedOrders').innerText(),/tiktok/);
   }finally{if(browser)await browser.close();await new Promise(r=>server.close(r));}
 })().catch(e=>{console.error(e);process.exitCode=1;});

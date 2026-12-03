@@ -153,7 +153,7 @@ $('monthly').onsubmit=async event=>{
     const downloadURL=URL.createObjectURL(new Blob([res.bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
     results.set(mode,{url:downloadURL,name:res.name,description:res.summary+' · 结算净额 '+res.total+' · 核对记录 '+res.review+' 条'});
     showResult();const stored=await MonthBook.put(mode,res.month,{description:res.summary+' · 净额 '+res.total,orders:res.orderIds});
-    $('status').textContent=stored?'生成完成。本月订单可在「费用与 SKU」查看谷仓出库依据。':'生成完成。浏览器未能保存本次月结记录，请下载 Excel。';
+    $('status').textContent=stored?'生成完成。本月订单可在「库存核对」查看谷仓出库依据。':'生成完成。浏览器未能保存本次月结记录，请下载 Excel。';
   }catch(e){$('status').dataset.kind='error';$('status').textContent='无法生成：'+e.message;}
   finally{
     if(worker)worker.terminate();if(url)URL.revokeObjectURL(url);
