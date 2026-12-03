@@ -1,0 +1,14 @@
+*{box-sizing:border-box}
+:root{color-scheme:light;font:16px/1.55 Inter,"Microsoft YaHei UI",sans-serif;color:#172f29;background:#f4f6f2}
+body{margin:0}header{background:#183d34;color:#fff}header>div,main{max-width:900px;margin:0 auto;padding:0 28px}
+header>div{display:flex;gap:16px;align-items:center;height:62px}.brand{font-size:23px;font-weight:800}.section-name{border-left:1px solid #80988b;padding-left:16px;color:#dce7df;font-size:14px}
+main{padding-top:36px;padding-bottom:44px}h1{font-size:clamp(32px,5vw,47px);letter-spacing:-.04em;line-height:1.16;margin:0}.intro,#periodHint{color:#4d6459}
+nav{display:flex;gap:5px;margin:24px 0 14px}button,input,a{font:inherit}button,a{touch-action:manipulation}button{cursor:pointer}nav button{border:1px solid #c7d4ca;padding:8px 18px;border-radius:7px;background:#fff;color:#284e40;font-weight:650}nav button[aria-pressed=true],#run,#download{background:#185740;color:white;border-color:#185740}
+section{background:white;border:1px solid #d2ddd5;border-radius:14px;padding:24px 28px;margin-bottom:14px}h2{margin:0;font-size:22px}.lead{padding-bottom:12px;border-bottom:1px solid #e1e8e2}p{margin:7px 0}
+.field{display:grid;grid-template-columns:minmax(170px,1fr) minmax(185px,1.65fr);align-items:center;gap:14px;margin:12px 0}.field label{font-size:15px;font-weight:650}.field input{max-width:100%;width:100%;font-size:14px;color:#304b3d}.field input::file-selector-button{padding:6px 10px;margin-right:10px;background:#f3f6f2;color:#274e40;border:1px solid #cbd7cd;border-radius:5px;cursor:pointer}
+details{margin-top:17px;padding:12px 0;border-top:1px solid #e1e8e2}summary{cursor:pointer;font-weight:650;color:#335c47}
+.commands{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-top:15px}.commands span{color:#576f61;font-size:13px}#run,#download{display:inline-block;border:0;border-radius:6px;font-weight:650;padding:10px 17px;text-decoration:none}button:disabled{opacity:.6;cursor:wait}:focus-visible{outline:3px solid #b07912;outline-offset:3px}#status{white-space:pre-line;color:#3b5043}#status.error{color:#9b2e20}#result p{margin:9px 0 14px}
+@media(max-width:580px){header>div,main{padding-left:17px;padding-right:17px}main{padding-top:25px}section{padding:19px}.field{grid-template-columns:1fr;gap:4px}.commands{gap:8px}nav button{flex:1}}
+
+
+.brand{color:inherit;text-decoration:none}.brand:hover{text-decoration:underline}

@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file: 'wasm-unsafe-eval'; worker-src blob:; style-src 'self' file:; connect-src 'none'; img-src 'self' data:">
+<title>谷仓 · 平台月结</title><link rel="stylesheet" href="style.css"></head>
+<body><header><div><a class="brand" href="../index.html" aria-label="返回谷仓月结首页">谷仓月结</a><span class="section-name">财务工作台</span></div></header>
+<main><h1>平台月结</h1><p class="intro">导入账单，按商品和费用核对当月结算。</p>
+<nav aria-label="选择结算平台"><button type="button" id="amazonTab" aria-pressed="true">Amazon 美国站</button><button type="button" id="tiktokTab" aria-pressed="false">TikTok 美国站</button></nav>
+<form id="monthly"><section><div class="lead"><h2 id="formTitle">Amazon 结算资料</h2><p id="periodHint">按交易 CSV 的入账日期确定月份，并核对 PDF 账期。</p></div>
+<div id="files"></div>
+<div class="commands"><button id="run" type="submit">生成月结工作簿</button><span>文件仅在本机浏览器处理</span></div>
+</section></form><section id="result" hidden aria-live="polite"><h2>本月结果</h2><p id="resultText"></p><a id="download" download>下载 Excel</a></section>
+<p id="status" role="status" aria-live="polite"></p></main>
+<script src="../app/browser/engine-data.js"></script><script src="app-data.js"></script><script src="amazon-layout.js"></script><script src="client.js"></script></body></html>

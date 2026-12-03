@@ -1,0 +1,441 @@
+{
+  "fields": [
+    "date/time",
+    "settlement id",
+    "type",
+    "order id",
+    "sku",
+    "description",
+    "quantity",
+    "marketplace",
+    "account type",
+    "fulfillment",
+    "order city",
+    "order state",
+    "order postal",
+    "tax collection model",
+    "product sales",
+    "product sales tax",
+    "shipping credits",
+    "shipping credits tax",
+    "gift wrap credits",
+    "giftwrap credits tax",
+    "Regulatory Fee",
+    "Tax On Regulatory Fee",
+    "promotional rebates",
+    "promotional rebates tax",
+    "marketplace withheld tax",
+    "selling fees",
+    "fba fees",
+    "other transaction fees",
+    "other",
+    "total",
+    "Transaction Status",
+    "Transaction Release Date"
+  ],
+  "sales_fields": [
+    "amazon-order-id",
+    "merchant-order-id",
+    "purchase-date",
+    "last-updated-date",
+    "order-status",
+    "fulfillment-channel",
+    "sales-channel",
+    "order-channel",
+    "url",
+    "ship-service-level",
+    "product-name",
+    "sku",
+    "asin",
+    "item-status",
+    "quantity",
+    "currency",
+    "item-price",
+    "item-tax",
+    "shipping-price",
+    "shipping-tax",
+    "gift-wrap-price",
+    "gift-wrap-tax",
+    "item-promotion-discount",
+    "ship-promotion-discount",
+    "ship-city",
+    "ship-state",
+    "ship-postal-code",
+    "ship-country",
+    "promotion-ids",
+    "is-business-order",
+    "purchase-order-number",
+    "price-designation",
+    "signature-confirmation-recommended",
+    "buyer-identification-number",
+    "buyer-identification-type",
+    "order-item-id"
+  ],
+  "rules": [
+    [
+      "Service Fee",
+      "Cost of Advertising",
+      "广告费"
+    ],
+    [
+      "Service Fee",
+      "Subscription",
+      "月度订阅费"
+    ],
+    [
+      "FBA Inventory Fee",
+      "FBA storage fee",
+      "FBA仓储费"
+    ],
+    [
+      "Debt",
+      null,
+      "信用卡扣款"
+    ],
+    [
+      "FBA Inventory Fee",
+      null,
+      "FBA仓储费"
+    ],
+    [
+      "FBA Inventory Fee",
+      "FBA Removal Order: Disposal Fee",
+      "FBA移除单-弃置费"
+    ],
+    [
+      "FBA Inventory Fee",
+      "FBA Removal Order: Return Fee",
+      "FBA移除单-退回"
+    ],
+    [
+      "Amazon Fees",
+      "Vine Enrollment Fee",
+      "Vine计划推广费"
+    ],
+    [
+      "Amazon Fees",
+      "Coupon Performance Based Fee",
+      "基于优惠券绩效的费用"
+    ],
+    [
+      "Amazon Fees",
+      "Coupon Participation Fee",
+      "优惠券参与费用"
+    ],
+    [
+      "Service Fee",
+      "FBA Inbound Placement Service Fee",
+      "FBA入仓配置服务费"
+    ],
+    [
+      "Adjustment",
+      "FBA Inventory Reimbursement - Lost:Warehouse",
+      "FBA费用调整-仓内丢失赔偿"
+    ],
+    [
+      "Adjustment",
+      "FBA Inventory Reimbursement - General Adjustment",
+      "FBA费用调整-一般调整"
+    ],
+    [
+      "Adjustment",
+      "FBA Inventory Reimbursement - Customer Service Issue",
+      "FBA费用调整-客户服务问题"
+    ],
+    [
+      "Adjustment",
+      "Failed disbursement",
+      "平台打款失败"
+    ],
+    [
+      "Adjustment",
+      "FBA Inventory Reimbursement - Damaged:Warehouse",
+      "FBA费用调整-仓内损坏赔偿"
+    ],
+    [
+      "Adjustment",
+      "FBA Inventory Reimbursement - Lost:Inbound",
+      "FBA费用调整-入仓丢失赔偿"
+    ],
+    [
+      "Shipping Services",
+      "ReturnPostageBilling",
+      "退货运费-FBM客户退回预付标签"
+    ],
+    [
+      "Shipping Services",
+      "Adjustment",
+      "退货运费-FBM标签费调整"
+    ],
+    [
+      "Adjustment",
+      "FBA Inventory Reimbursement - Customer Return",
+      "FBA费用调整-退货损坏赔偿"
+    ],
+    [
+      "Amazon Fees - Correction",
+      "Coupon Performance Based Fee",
+      "基于优惠券绩效的费用"
+    ],
+    [
+      "Amazon Fees - Reversal",
+      "Coupon Performance Based Fee",
+      "基于优惠券绩效的费用"
+    ],
+    [
+      "Service Fee",
+      "Refund for Advertiser",
+      "广告费"
+    ],
+    [
+      "FBA Transaction fees",
+      "FBA Removal Order: Disposal Fee",
+      "FBA移除单-弃置费"
+    ],
+    [
+      "FBA Transaction fees",
+      "FBA Inventory Storage Fee",
+      "FBA仓储费"
+    ],
+    [
+      "Amazon Fees",
+      "Deal Participation Fee",
+      "促销参与费"
+    ],
+    [
+      "Amazon Fees",
+      "Deal Performance Based Fee",
+      "促销变动费"
+    ],
+    [
+      "FBA Transaction fees",
+      "FBA Amazon-Partnered Carrier Shipment Fee",
+      "FBA亚马逊合作承运商运费"
+    ],
+    [
+      "FBA Transaction fees",
+      "FBA Inbound Placement Service Fee",
+      "FBA入仓配置服务费"
+    ],
+    [
+      "FBA Transaction fees",
+      "FBA Long Term Storage Fee",
+      "FBA长期仓储费"
+    ]
+  ],
+  "sku": {},
+  "categories": [
+    "订单",
+    "广告费",
+    "Vine计划推广费",
+    "月度订阅费",
+    "清算费用",
+    "退货运费-FBM客户退回预付标签",
+    "FBA仓储费",
+    "FBA费用调整-仓内丢失赔偿",
+    "促销变动费",
+    "促销参与费",
+    "FBA移除单-弃置费",
+    "退货运费-FBM标签费调整",
+    "FBA配送处理费",
+    "平台结算打款",
+    "优惠券参与费用",
+    "基于优惠券绩效的费用",
+    "FBA入仓配置服务费",
+    "FBA长期仓储费"
+  ],
+  "models": [
+    "T2",
+    "R1",
+    "S1",
+    "X1",
+    "C1",
+    "A2"
+  ],
+  "entries": [
+    "收入",
+    "销售税",
+    "广告监管费（DST）",
+    "代扣代缴销售税",
+    "销售费用",
+    "FBA配送处理费",
+    "FBA仓储费",
+    "FBA库内管理费",
+    "FBA费用调整",
+    "退货标签费",
+    "推广服务费",
+    "Vine计划推广费",
+    "月度订阅费",
+    "优惠券费用",
+    "促销费用",
+    "客服代理费CSBA",
+    "清算费用"
+  ],
+  "component_sets": {
+    "A1MIC1": [
+      "A1",
+      "MIC1"
+    ],
+    "A1MIC2": [
+      "A1",
+      "MIC2"
+    ]
+  },
+  "packs": {
+    "MIC1": {
+      "units": 1,
+      "model": "麦克风"
+    },
+    "MIC2": {
+      "units": 2,
+      "model": "麦克风"
+    }
+  },
+  "bundles": [],
+  "expense_dimensions": {
+    "销售佣金": [
+      "平台费用",
+      "销售交易",
+      "交易相关",
+      "平台佣金"
+    ],
+    "佣金返还（净额）": [
+      "平台费用",
+      "销售交易",
+      "交易相关",
+      "平台佣金"
+    ],
+    "广告费": [
+      "营销费用",
+      "广告投放",
+      "投放相关",
+      "广告投放"
+    ],
+    "月度订阅费": [
+      "平台费用",
+      "店铺运营",
+      "月度服务",
+      "平台服务费"
+    ],
+    "促销变动费": [
+      "营销费用",
+      "促销活动",
+      "活动相关",
+      "促销活动"
+    ],
+    "促销参与费": [
+      "营销费用",
+      "促销活动",
+      "活动相关",
+      "促销活动"
+    ],
+    "优惠券参与费用": [
+      "营销费用",
+      "促销活动",
+      "活动相关",
+      "促销活动"
+    ],
+    "基于优惠券绩效的费用": [
+      "营销费用",
+      "促销活动",
+      "活动相关",
+      "促销活动"
+    ],
+    "Vine计划推广费": [
+      "营销费用",
+      "内容及口碑营销",
+      "活动相关",
+      "内容及口碑营销"
+    ],
+    "正向配送费": [
+      "物流费用",
+      "正向履约",
+      "订单履约",
+      "正向物流费"
+    ],
+    "正向配送费冲回": [
+      "物流费用",
+      "正向履约",
+      "订单履约",
+      "正向物流费"
+    ],
+    "FBA配送处理费": [
+      "物流费用",
+      "正向履约",
+      "订单履约",
+      "正向物流费"
+    ],
+    "逆向退货标签及调整": [
+      "物流费用",
+      "退货履约",
+      "退货相关",
+      "逆向物流费"
+    ],
+    "FBA仓储费": [
+      "仓储费用",
+      "在库保管",
+      "库存相关",
+      "仓储费"
+    ],
+    "FBA长期仓储费": [
+      "仓储费用",
+      "在库保管",
+      "库存相关",
+      "仓储费"
+    ],
+    "FBA移除单-弃置费": [
+      "仓储费用",
+      "库存处置",
+      "库存相关",
+      "库存处置费"
+    ],
+    "FBA移除单-退回": [
+      "仓储费用",
+      "库存处置",
+      "库存相关",
+      "库存处置费"
+    ],
+    "FBA入仓配置服务费": [
+      "仓储费用",
+      "入仓服务",
+      "库存相关",
+      "入仓服务费"
+    ],
+    "FBA费用调整-退货损坏赔偿": [
+      "物流调整",
+      "履约赔偿",
+      "调整",
+      "物流赔偿"
+    ],
+    "FBA费用调整-仓内丢失赔偿": [
+      "物流调整",
+      "履约赔偿",
+      "调整",
+      "物流赔偿"
+    ],
+    "FBA费用调整-仓内损坏赔偿": [
+      "物流调整",
+      "履约赔偿",
+      "调整",
+      "物流赔偿"
+    ],
+    "FBA费用调整-入仓丢失赔偿": [
+      "物流调整",
+      "履约赔偿",
+      "调整",
+      "物流赔偿"
+    ],
+    "FBA费用调整-客户服务问题": [
+      "物流调整",
+      "履约赔偿",
+      "调整",
+      "物流赔偿"
+    ],
+    "FBA费用调整-一般调整": [
+      "物流调整",
+      "一般调整",
+      "调整",
+      "一般调整"
+    ]
+  }
+}
