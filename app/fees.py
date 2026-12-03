@@ -71,7 +71,7 @@ def invoices(folder):
 
 def load_bills(folder):
     bills = []
-    for path in sorted(folder.rglob("*.xlsx")):
+    for path in sorted(p for p in folder.rglob("*") if p.is_file() and p.suffix.lower()==".xlsx"):
         if path.name.startswith("~$"):
             continue
         book = load_workbook(path, read_only=True, data_only=True)
@@ -123,7 +123,7 @@ def load_bills(folder):
         finally:
             book.close()
     if not bills:
-        raise ValueError("所选文件夹中没有含 Billing ID 的谷仓账单。请选择包含两个账期的月份文件夹。")
+        raise ValueError("所选文件夹中没有含 Billing ID 的谷仓账单。请选择含 Summary 工作表的谷仓原始账单 Excel。")
     bills.sort(key=lambda b:b["start"])
     if len({(b["start"].strftime("%Y-%m"),b["client"]) for b in bills}) != 1:
         raise ValueError("选入了不同月份或账户的账单，请选择一个账户的一个月份。")
@@ -208,13 +208,18 @@ def prepare(folder, inventory, reviewed):
         owners = [b for b in bills if b["path"].parent in path.parents]
         if len(bills)==1 and not owners: owners=bills
         billid = owners[0]["id"] if len(owners)==1 else None
+        review=corrections.get(pdf["digest"],{})
+        if "billId" in review:
+            billid=review["billId"] or None
+            if billid and billid not in {b["id"] for b in bills}:
+                raise ValueError(f"{path.name} 选择的账单已更改，请重新读取。")
         key = billid,pdf["currency"]
         amount = money(pdf["amount"]) if pdf["amount"] else None
         if pdf["digest"] in seen_files or pdf["number"].upper() in seen_ids:
             raise ValueError(f"重复发票 {path.name}，请移除重复文件后重试。")
         seen_files.add(pdf["digest"]);seen_ids.add(pdf["number"].upper())
         if not billid or key[1] not in currencies:
-            issues.append([path.name,"发票归属待核","检查币种，并将发票放入对应账期的子文件夹。"])
+            issues.append([path.name,"发票归属待核","请核实币种，并在发票复核表选择对应账单。"])
         if amount is None: incomplete.add(key)
         else: invoice_totals[key] += amount
         counts[key] += 1

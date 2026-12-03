@@ -142,22 +142,48 @@ function resultLinks(id,files){
 }
 let review=null,invoiceUrls=[];
 function resetScan(){review=null;el('reviewBox').hidden=true;el('review').replaceChildren();for(const u of invoiceUrls)URL.revokeObjectURL(u);invoiceUrls=[];el('feeRun').textContent='读取账单与发票';}
-function folderChanged(){
-  resetScan();el('feeLinks').replaceChildren();el('status').textContent='';
-  const files=[...el('folder').files].filter(f=>!f.name.startsWith('~$'));
-  el('folderName').textContent=files[0]?.webkitRelativePath.split('/')[0]||'选择账单文件夹';
-  el('folderCount').textContent=files.length?files.filter(f=>/\.xlsx$/i.test(f.name)).length+' 份 Excel · '+files.filter(f=>/\.pdf$/i.test(f.name)).length+' 张 PDF':'整个结算月份的 Excel 和 PDF';
-  el('fee').classList.toggle('has-files',files.length>0);
-  el('feeRun').disabled=files.length===0;
-  el('fee').classList.remove('reviewing');
+const billFiles=new Map();
+const isExcel=path=>/\.xlsx$/i.test(path);
+function refreshBills(skipped=0){
+  resetScan();resultLinks('feeLinks',[]);el('status').textContent='';
+  const paths=[...billFiles.keys()],excel=paths.filter(isExcel).length;
+  let count=paths.length?excel+' 份 Excel · '+(paths.length-excel)+' 份 PDF':'请选择至少一份谷仓原始账单（XLSX）。';
+  if(paths.length&&!excel)count+=' · 还需添加账单 Excel';
+  if(skipped)count+=' · 已忽略 '+skipped+' 个临时或不支持的文件';
+  el('folderCount').textContent=count;
+  el('selection').hidden=!paths.length;
+  el('billList').replaceChildren();
+  for(const path of paths){
+    const li=document.createElement('li'),name=document.createElement('span'),remove=document.createElement('button');
+    name.textContent=path;remove.type='button';remove.textContent='移除';remove.setAttribute('aria-label','移除 '+path);
+    remove.onclick=()=>{billFiles.delete(path);refreshBills();};li.append(name,remove);el('billList').append(li);
+  }
+  el('fee').classList.toggle('has-files',excel>0);
+  el('feeRun').disabled=!excel;el('fee').classList.remove('reviewing');
 }
-el('folder').onchange=folderChanged;
-el('importData').onchange=folderChanged;
+function addBills(event){
+  let skipped=0;
+  for(const file of event.target.files){
+    if(file.name.startsWith('~$')||!(/\.(xlsx|pdf)$/i.test(file.name))){skipped++;continue;}
+    const original=file.webkitRelativePath||file.name;
+    let path=original,version=1;
+    while(billFiles.has(path)){
+      const existing=billFiles.get(path);
+      if(existing.size===file.size&&existing.lastModified===file.lastModified)break;
+      path='同名文件 '+(++version)+'/'+original;
+    }
+    billFiles.set(path,file);
+  }
+  event.target.value='';refreshBills(skipped);
+}
+el('folder').onchange=el('feeFiles').onchange=addBills;
+el('clearBills').onclick=()=>{billFiles.clear();refreshBills();};
+el('importData').onchange=()=>refreshBills();
 for(const k of Object.keys(fields))el(k).addEventListener('change',()=>{
   const count=Object.keys(fields).filter(key=>key!=='opening'&&el(key).files.length).length;
   el('stockCount').textContent='已选 '+count+' / 5 项必需文件';
 });
-function showReview(records,files){
+function showReview(records,files,bills){
   const urlsByPath=new Map(files);
   for(const rec of records){
     const tr=document.createElement('tr'),td=document.createElement('td'),a=document.createElement('a');
@@ -165,6 +191,14 @@ function showReview(records,files){
     a.textContent=path.split('/').pop();
     if(file){a.href=URL.createObjectURL(file);invoiceUrls.push(a.href);a.target='_blank';a.rel='noopener';}
     td.append(a);tr.append(td);
+    const owner=document.createElement('td'),select=document.createElement('select');
+    select.setAttribute('aria-label',a.textContent+' 对应账单');
+    select.add(new Option('待确认',''));
+    for(const bill of bills)select.add(new Option(bill.id,bill.id));
+    const related=bills.filter(b=>rec.file.startsWith(b.directory+'/'));
+    rec.billId=related.length===1?related[0].id:bills.length===1?bills[0].id:'';
+    select.value=rec.billId;select.onchange=()=>{rec.billId=select.value;};
+    owner.append(select);tr.append(owner);
     for(const k of ['number','currency','amount']){
       const cell=document.createElement('td'),i=document.createElement('input');i.value=rec[k];i.setAttribute('aria-label',a.textContent+' '+k);
       i.oninput=()=>{rec[k]=i.value.trim();};cell.append(i);tr.append(cell);
@@ -175,12 +209,13 @@ function showReview(records,files){
   el('fee').classList.toggle('reviewing',records.length>0);
 }
 async function run(mode){
-  const ids=['feeRun','stockRun','feeTab','stockTab','folder','importData','month',...Object.keys(fields)];
+  const ids=['feeRun','stockRun','feeTab','stockTab','folder','feeFiles','clearBills','importData','month',...Object.keys(fields)];
+  el('selection').inert=true;
   document.querySelector('.month-shell nav').inert=true;
   ids.forEach(i=>el(i).disabled=true);
   const msg=s=>{const target=el('status');el(mode+'Run').parentElement.after(target);target.dataset.kind=s.startsWith('无法完成')?'error':'info';target.textContent=s;};
   try{
-    if(mode==='fee'&&!el('folder').files.length)throw Error('请先选择月度账单文件夹。');
+    if(mode==='fee'&&![...billFiles.keys()].some(isExcel))throw Error('请先添加谷仓账单 Excel。');
     const config={};
     if(mode==='stock'){
       if(!el('month').value)throw Error('请选择核对月份。');
@@ -189,10 +224,11 @@ async function run(mode){
     msg('正在加载本地计算组件…');await engine();
     if(mode==='fee'){
       if(review===null){
-        const files=[...el('folder').files].filter(f=>/\.(pdf|xlsx)$/i.test(f.name)&&!f.name.startsWith('~$')).map(f=>[f.webkitRelativePath,f]);
-        msg('正在读取发票…');
-        review=await request({cmd:{mode:'scan'},files,imports:[...el('importData').files]});
-        showReview(review,files);msg(review.length?'已读取 '+review.length+' 张发票。核对票面后，点击「生成费用工作簿」。':'未找到 PDF。可以生成工作簿，发票会列为待核。');
+        const files=[...billFiles];
+        msg('正在读取账单与发票…');
+        const scanned=await request({cmd:{mode:'scan'},files,imports:[...el('importData').files]});
+        review=scanned.invoices;
+        showReview(review,files,scanned.bills);msg(review.length?'已读取 '+review.length+' 张发票。核对票面后，点击「生成费用工作簿」。':'未找到 PDF。可以生成工作簿，发票会列为待核。');
       }else{
         for(const r of review){r.currency=r.currency.toUpperCase();r.amount=r.amount.replaceAll(',','');if(!r.number||!(/^[A-Z]{3}$/.test(r.currency))||(r.amount&&!/^-?\d+(\.\d{1,2})?$/.test(r.amount)))throw Error('请核对发票号、三位币种和票面金额。');}
         msg('正在合并费用、关联库存并生成 Excel…');
@@ -208,7 +244,7 @@ async function run(mode){
       msg(out.month+' 库存核对完成。'+(stored?'本月库存结果已可用于费用匹配。':'浏览器未保存历史，请下载 data.json 供下次导入。'));
     }
   }catch(e){msg('无法完成：'+e.message);}
-  finally{document.querySelector('.month-shell nav').inert=false;ids.forEach(i=>el(i).disabled=false);el('feeRun').disabled=!el('folder').files.length;}
+  finally{el('selection').inert=false;document.querySelector('.month-shell nav').inert=false;ids.forEach(i=>el(i).disabled=false);el('feeRun').disabled=![...billFiles.keys()].some(isExcel);}
 }
 el('feeRun').onclick=()=>run('fee');el('stockRun').onclick=()=>run('stock');
-folderChanged();
+refreshBills();

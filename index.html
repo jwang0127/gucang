@@ -15,11 +15,15 @@
     <header class="intro"><h1 id="feeTitle">谷仓费用合并</h1><p>按账期合并费用，按币种核对发票。</p></header>
     <div class="layout"><div class="work">
       <h2>导入月度账单</h2>
-      <label class="picker" for="folder"><i class="folder-icon" aria-hidden="true"></i><span><strong id="folderName">选择账单文件夹</strong><small id="folderCount">整个结算月份的 Excel 和 PDF</small></span><span class="pick-action" aria-hidden="true">选择文件夹</span><input id="folder" type="file" webkitdirectory multiple></label>
+      <div class="bill-picker"><div><strong>原始账单与发票</strong><small>可一次选择多份 XLSX 和 PDF，也可以分次添加。</small></div>
+      <div class="bill-choices"><label>选择文件<input id="feeFiles" type="file" accept=".xlsx,.pdf" multiple aria-label="选择账单或发票文件"></label>
+      <label>选择文件夹<input id="folder" type="file" webkitdirectory multiple aria-label="选择账单文件夹"></label></div></div>
+      <p id="folderCount" class="bill-count" role="status"></p>
+      <details id="selection" hidden><summary>已选文件</summary><ul id="billList"></ul><button id="clearBills" type="button">清空选择</button></details>
       <details><summary>关联历史核对资料 <em>可选</em></summary><p>可选择库存月结生成的 data.json，或以往保存的已核资料 JSON。</p><input type="file" id="importData" multiple accept=".json" aria-label="历史核对资料"></details>
-      <div id="reviewBox" hidden><h2>复核发票</h2><p>点击文件名查看原票。扫描件可填写票面金额，留空会列入待核。</p><div class="table-scroll" tabindex="0" aria-label="发票清单"><table><thead><tr><th>文件</th><th>发票号</th><th>币种</th><th>票面金额</th></tr></thead><tbody id="review"></tbody></table></div></div>
+      <div id="reviewBox" hidden><h2>复核发票</h2><p>点击文件名查看原票。扫描件可填写票面金额，留空会列入待核。</p><div class="table-scroll" tabindex="0" aria-label="发票清单"><table><thead><tr><th>文件</th><th>对应账单</th><th>发票号</th><th>币种</th><th>票面金额</th></tr></thead><tbody id="review"></tbody></table></div></div>
       <div class="actions"><button class="primary" id="feeRun">读取账单与发票</button></div><div id="feeLinks" class="outputs"></div>
-    </div><aside><h2>账单目录示例</h2><div class="filetree" aria-label="账单目录示例"><strong>月度账单</strong><ul><li>上半月账期<ul><li>原始账单 <b>XLSX</b></li><li>对应发票 <b>PDF</b></li></ul></li><li>下半月账期<ul><li>原始账单 <b>XLSX</b></li><li>对应发票 <b>PDF</b></li></ul></li></ul></div><div class="aside-note">每期账单和对应发票放在一起，整月选择一次即可。</div><div id="localFee"></div></aside></div>
+    </div><aside><h2>账单目录示例</h2><div class="filetree" aria-label="账单目录示例"><strong>月度账单</strong><ul><li>上半月账期<ul><li>原始账单 <b>XLSX</b></li><li>对应发票 <b>PDF</b></li></ul></li><li>下半月账期<ul><li>原始账单 <b>XLSX</b></li><li>对应发票 <b>PDF</b></li></ul></li></ul></div><div class="aside-note">选文件夹时保留账期目录。单独选文件时，可在发票复核表指定对应账单。</div><div id="localFee"></div></aside></div>
   </section>
   <section id="stock" hidden aria-labelledby="stockTitle">
     <header class="intro"><h1 id="stockTitle">谷仓库存核对</h1><p>逐单核对入库、发货与退货，生成月末库存透视表。</p></header>

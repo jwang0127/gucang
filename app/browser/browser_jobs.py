@@ -183,7 +183,10 @@ def stock_book(data,out):
 
 def handle(cmd):
     mode=cmd["mode"]
-    if mode=="scan":return fees.invoices(ROOT/"input")
+    if mode=="scan":
+        folder=ROOT/"input"
+        bills=[{"id":b["id"],"directory":str(b["path"].parent)} for b in fees.load_bills(folder)]
+        return {"invoices":fees.invoices(folder),"bills":bills}
     if mode=="fee":
         data=fees.prepare(ROOT/"input",HISTORY,cmd.get("review",[]))
         name=data["month"]+" 谷仓费用合并.xlsx";fee_book(data,ROOT/name)

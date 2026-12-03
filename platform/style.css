@@ -1,18 +1,18 @@
 .file-heading{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:7px;flex-wrap:wrap}
 .file-heading h2{margin:0}.file-heading span{color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
-.file-choice{display:grid;position:relative;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:14px;border:1px dashed #9ab09e;border-radius:6px;background:#f6f9f2;padding:15px 18px;margin:12px 0;cursor:pointer}
+.file-choice{display:grid;position:relative;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:14px;border:1px dashed #98a2b2;border-radius:6px;background:#f1f5fa;padding:15px 18px;margin:12px 0;cursor:pointer}
 .file-choice input{position:absolute;inset:0;width:100%;height:100%;opacity:0}
-.file-choice:focus-within{outline:3px solid #387a65;outline-offset:2px}
-.file-choice:hover{border-color:var(--green);background:#edf4e9}
+.file-choice:focus-within{outline:3px solid #314c81;outline-offset:2px}
+.file-choice:hover{border-color:var(--accent);background:#e8edf5}
 .file-choice strong,.file-choice small{display:block;overflow-wrap:anywhere;min-width:0}
 .file-choice small{margin-top:2px;font-size:13px}
-.file-choice .choose{color:var(--green);font-size:13px;font-weight:650}
-.file-choice.selected{border-style:solid;border-color:#80a18a}
-.file-choice.selected small{color:#2e634b}
+.file-choice .choose{color:var(--accent);font-size:13px;font-weight:650}
+.file-choice.selected{border-style:solid;border-color:#7d8da4}
+.file-choice.selected small{color:#293e68}
 details .file-choice{margin:8px 0;padding:10px 12px;background:white}
 details summary{min-height:36px;align-content:center}
 aside dl dt{display:block}.work+.aside{height:100%}
-#download{display:inline-flex;align-items:center;justify-content:center;padding:8px 16px;background:var(--green);border-radius:5px;color:#fff;text-decoration:none;font-weight:650;min-height:44px}
+#download{display:inline-flex;align-items:center;justify-content:center;padding:8px 16px;background:var(--accent);border-radius:5px;color:#fff;text-decoration:none;font-weight:650;min-height:44px}
 #resultText{line-height:1.75;overflow-wrap:anywhere}
 #monthly[aria-busy=true] .primary{cursor:progress}
 @media(max-width:480px){.file-choice{padding:12px}.file-heading{gap:5px}.work h2{font-size:18px}}
