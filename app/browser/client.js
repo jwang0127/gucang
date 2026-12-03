@@ -7,11 +7,19 @@ for(const [key,name] of Object.entries(fields)){
 }
 const today=new Date(),prev=new Date(today.getFullYear(),today.getMonth()-1,1);
 el('month').value=prev.getFullYear()+'-'+String(prev.getMonth()+1).padStart(2,'0');
-for(const mode of ['fee','stock'])el(mode+'Tab').onclick=()=>{
-  for(const s of ['fee','stock']){el(s).hidden=s!==mode;el(s+'Tab').setAttribute('aria-pressed',String(s===mode));}
-  document.title=(mode==='fee'?'费用合并':'总库存表与看板')+' · 谷仓月结';
+function showWarehouse(){
+  const mode=location.hash==='#stock'?'stock':'fee';
+  for(const key of ['fee','stock']){
+    el(key).hidden=key!==mode;
+    const link=el(key+'Tab');
+    if(key===mode)link.setAttribute('aria-current','page');
+    else link.removeAttribute('aria-current');
+  }
+  document.title='月结 · '+(mode==='fee'?'谷仓费用合并':'谷仓库存核对');
   el('status').textContent='';
-};
+}
+showWarehouse();
+addEventListener('hashchange',showWarehouse);
 const utf8=new TextDecoder();
 const decode=v=>Uint8Array.from(atob(v),c=>c.charCodeAt(0));
 function browserWorker(){
@@ -168,6 +176,7 @@ function showReview(records,files){
 }
 async function run(mode){
   const ids=['feeRun','stockRun','feeTab','stockTab','folder','importData','month',...Object.keys(fields)];
+  document.querySelector('.month-shell nav').inert=true;
   ids.forEach(i=>el(i).disabled=true);
   const msg=s=>{const target=el('status');el(mode+'Run').parentElement.after(target);target.dataset.kind=s.startsWith('无法完成')?'error':'info';target.textContent=s;};
   try{
@@ -199,7 +208,7 @@ async function run(mode){
       msg(out.month+' 库存核对完成。'+(stored?'本月库存结果已可用于费用匹配。':'浏览器未保存历史，请下载 data.json 供下次导入。'));
     }
   }catch(e){msg('无法完成：'+e.message);}
-  finally{ids.forEach(i=>el(i).disabled=false);el('feeRun').disabled=!el('folder').files.length;}
+  finally{document.querySelector('.month-shell nav').inert=false;ids.forEach(i=>el(i).disabled=false);el('feeRun').disabled=!el('folder').files.length;}
 }
 el('feeRun').onclick=()=>run('fee');el('stockRun').onclick=()=>run('stock');
 folderChanged();

@@ -10,34 +10,88 @@ const platforms={
     ['orders','全部订单','.csv,.xlsx,.tsv'],['returns','退货退款订单','.xlsx'],
     ['bank','网关或银行实收流水','.csv,.tsv,.xlsx'],['rules','本地商品映射与核实规则','.json']]}
 };
-let mode='amazon',downloadURL;
+const contents={
+  amazon:[['结算与费用','按商品、SKU 和费用类别汇总交易。'],['Vine 与售后','添加销售订单后，可核对 Vine、退款、补发及组合拆件。']],
+  tiktok:[['结算与 SKU 费用','按商品汇总核算件数、收入、费用和结算净额。'],['付款与实收','按付款 ID 核对平台打款。添加实收流水后可查看到账差额。']]
+};
+const results=new Map();
+let mode='amazon',busy=false;
+function showResult(){
+  const item=results.get(mode);
+  $('result').hidden=!item;$('guide').hidden=Boolean(item);
+  if(item){
+    $('resultText').textContent=item.description;
+    $('download').href=item.url;$('download').download=item.name;
+  }else $('download').removeAttribute('href');
+}
+function resetResult(){
+  const old=results.get(mode);
+  if(old)URL.revokeObjectURL(old.url);
+  results.delete(mode);showResult();
+  $('status').textContent='';delete $('status').dataset.kind;
+}
+function updateReadiness(){
+  const list=platforms[mode].required;
+  const count=list.filter(([name])=>$(mode+'-'+name).files.length).length;
+  $('fileCount').textContent='必选文件 '+count+' / '+list.length;
+  $('run').disabled=busy||count<list.length;
+}
 function showPlatform(next){
   mode=next;const cfg=platforms[mode];
-  for(const key of Object.keys(platforms)) $(key+'Tab').setAttribute('aria-pressed',String(key===mode));
+  for(const key of Object.keys(platforms)){
+    const link=$(key+'Tab');
+    if(key===mode)link.setAttribute('aria-current','page');
+    else link.removeAttribute('aria-current');
+  }
   for(const box of document.querySelectorAll('[data-platform]')){
     box.hidden=box.dataset.platform!==mode;
     for(const input of box.querySelectorAll('input'))input.disabled=box.hidden;
   }
-  $('formTitle').textContent=cfg.title+' 结算资料';$('periodHint').textContent=cfg.hint;
-  clearResult();
-}
-function clearResult(){
-  if(downloadURL)URL.revokeObjectURL(downloadURL);downloadURL=null;
-  $('result').hidden=true;$('download').removeAttribute('href');$('status').textContent='';$('status').className='';
+  document.title='月结 · '+cfg.title+' 美国站';
+  $('formTitle').textContent=cfg.title+' 月结';$('periodHint').textContent=cfg.hint;
+  $('contents').replaceChildren();
+  for(const [title,detail] of contents[mode]){
+    const dt=document.createElement('dt'),dd=document.createElement('dd');
+    dt.textContent=title;dd.textContent=detail;$('contents').append(dt,dd);
+  }
+  $('status').textContent='';delete $('status').dataset.kind;
+  showResult();updateReadiness();
 }
 for(const [key,cfg] of Object.entries(platforms)){
   const box=document.createElement('div');box.dataset.platform=key;
   const more=document.createElement('details'),summary=document.createElement('summary');
   summary.textContent='补充核对资料（可选）';more.append(summary);
   for(const [i,list] of [cfg.required,cfg.optional].entries())for(const [name,label,accept] of list){
-    const row=document.createElement('div'),input=document.createElement('input'),caption=document.createElement('label');
-    row.className='field';input.type='file';input.id=key+'-'+name;input.dataset.role=name;input.required=i===0;
-    input.accept=accept;input.onchange=clearResult;caption.htmlFor=input.id;caption.textContent=label;
-    row.append(caption,input);(i?more:box).append(row);
+    const row=document.createElement('label'),input=document.createElement('input'),info=document.createElement('span');
+    const caption=document.createElement('strong'),file=document.createElement('small'),action=document.createElement('span');
+    row.className='file-choice';row.htmlFor=input.id=key+'-'+name;input.type='file';input.dataset.role=name;
+    caption.textContent=label;caption.id=input.id+'-label';file.id=input.id+'-name';
+    input.setAttribute('aria-labelledby',caption.id);input.setAttribute('aria-describedby',file.id);
+    input.required=i===0;input.accept=accept;
+    const formats=accept.split(',').map(v=>v.slice(1).toUpperCase()).join(' / ');
+    file.textContent=formats;action.className='choose';action.textContent='选择文件';action.setAttribute('aria-hidden','true');
+    input.onchange=()=>{
+      const selected=input.files[0];row.classList.toggle('selected',Boolean(selected));file.textContent=selected?.name||formats;
+      action.textContent=selected?'更换文件':'选择文件';resetResult();updateReadiness();
+    };
+    info.append(caption,file);row.append(info,action,input);(i?more:box).append(row);
   }
-  box.append(more);$('files').append(box);$(key+'Tab').onclick=()=>{location.hash=key;showPlatform(key);};
+  box.append(more);$('files').append(box);
 }
-showPlatform(location.hash==='#tiktok'?'tiktok':'amazon');
+const platformFromHash=()=>location.hash==='#tiktok'?'tiktok':'amazon';
+showPlatform(platformFromHash());
+const scripts=new Map();
+function loadScript(path){
+  if(!scripts.has(path)){
+    const ready=new Promise((resolve,reject)=>{
+      const tag=document.createElement('script');tag.src=path;tag.onload=resolve;
+      tag.onerror=()=>{tag.remove();reject(Error('计算组件加载失败，请检查网页文件或网络后重试。'));};
+      document.head.append(tag);
+    }).catch(error=>{scripts.delete(path);throw error;});
+    scripts.set(path,ready);
+  }
+  return scripts.get(path);
+}
 async function workerMain(){
   const unpack=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
   self.onmessage=async({data})=>{
@@ -72,15 +126,19 @@ async function workerMain(){
   };
 }
 $('monthly').onsubmit=async event=>{
-  event.preventDefault();clearResult();
+  event.preventDefault();if(busy||!$('monthly').reportValidity())return;
+  busy=true;resetResult();$('monthly').setAttribute('aria-busy','true');document.querySelector('.month-shell nav').inert=true;
   const files=Object.fromEntries([...document.querySelectorAll('[data-platform="'+mode+'"] input')].filter(i=>i.files.length).map(i=>[i.dataset.role,i.files[0]]));
   const controls=[...document.querySelectorAll('input:not(:disabled), button')];controls.forEach(e=>e.disabled=true);
   $('status').textContent='正在启动本地计算组件…';
   let worker,url;
   try{
+    const dependencies=['../app/browser/engine-data.js','app-data.js'];
+    if(mode==='amazon')dependencies.push('amazon-layout.js');
+    await Promise.all(dependencies.map(loadScript));
     const assets={...globalThis.gcAssets,platform:globalThis.platformArchive};
     const decode=k=>new TextDecoder().decode(Uint8Array.from(atob(assets[k]),c=>c.charCodeAt(0)));
-    const code=[decode('pyodide.asm.js'),decode('pyodide.js'),amazonLayout.toString(),'('+workerMain.toString()+')();'];
+    const code=[decode('pyodide.asm.js'),decode('pyodide.js'),mode==='amazon'?amazonLayout.toString():'','('+workerMain.toString()+')();'];
     delete assets['pyodide.asm.js'];delete assets['pyodide.js'];
     url=URL.createObjectURL(new Blob(code,{type:'text/javascript'}));worker=new Worker(url);
     const res=await new Promise((resolve,reject)=>{
@@ -88,13 +146,15 @@ $('monthly').onsubmit=async event=>{
       worker.onmessage=({data})=>{if(data.status)$('status').textContent=data.status;else if(data.error)reject(Error(data.error));else resolve(data);};
       worker.postMessage({assets,files,mode});
     });
-    downloadURL=URL.createObjectURL(new Blob([res.bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
-    $('download').href=downloadURL;$('download').download=res.name;
-    $('resultText').textContent=res.summary+' · 结算净额 '+res.total+' · 核对记录 '+res.review+' 条';
-    $('result').hidden=false;$('status').textContent='';
-  }catch(e){$('status').className='error';$('status').textContent='无法生成：'+e.message;}
-  finally{if(worker)worker.terminate();if(url)URL.revokeObjectURL(url);controls.forEach(e=>e.disabled=false);}
+    const downloadURL=URL.createObjectURL(new Blob([res.bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+    results.set(mode,{url:downloadURL,name:res.name,description:res.summary+' · 结算净额 '+res.total+' · 核对记录 '+res.review+' 条'});
+    showResult();$('status').textContent='生成完成，可下载 Excel。';
+  }catch(e){$('status').dataset.kind='error';$('status').textContent='无法生成：'+e.message;}
+  finally{
+    if(worker)worker.terminate();if(url)URL.revokeObjectURL(url);
+    busy=false;$('monthly').removeAttribute('aria-busy');document.querySelector('.month-shell nav').inert=false;
+    controls.forEach(e=>e.disabled=false);updateReadiness();
+    if(platformFromHash()!==mode)showPlatform(platformFromHash());
+  }
 };
-
-
-addEventListener('hashchange',()=>{const next=location.hash==='#tiktok'?'tiktok':'amazon';if(next!==mode&&!$('run').disabled)showPlatform(next);});
+addEventListener('hashchange',()=>{if(!busy&&platformFromHash()!==mode)showPlatform(platformFromHash());});

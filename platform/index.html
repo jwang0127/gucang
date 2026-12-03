@@ -1,13 +1,17 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file: 'wasm-unsafe-eval'; worker-src blob:; style-src 'self' file:; connect-src 'none'; img-src 'self' data:">
-<title>谷仓 · 平台月结</title><link rel="stylesheet" href="style.css"></head>
-<body><header><div><a class="brand" href="../index.html" aria-label="返回谷仓月结首页">谷仓月结</a><span class="section-name">财务工作台</span></div></header>
-<main><h1>平台月结</h1><p class="intro">导入账单，按商品和费用核对当月结算。</p>
-<nav aria-label="选择结算平台"><button type="button" id="amazonTab" aria-pressed="true">Amazon 美国站</button><button type="button" id="tiktokTab" aria-pressed="false">TikTok 美国站</button></nav>
-<form id="monthly"><section><div class="lead"><h2 id="formTitle">Amazon 结算资料</h2><p id="periodHint">按交易 CSV 的入账日期确定月份，并核对 PDF 账期。</p></div>
-<div id="files"></div>
-<div class="commands"><button id="run" type="submit">生成月结工作簿</button><span>文件仅在本机浏览器处理</span></div>
-</section></form><section id="result" hidden aria-live="polite"><h2>本月结果</h2><p id="resultText"></p><a id="download" download>下载 Excel</a></section>
-<p id="status" role="status" aria-live="polite"></p></main>
-<script src="../app/browser/engine-data.js"></script><script src="app-data.js"></script><script src="amazon-layout.js"></script><script src="client.js"></script></body></html>
+<title>月结 · Amazon 美国站</title>
+<link rel="stylesheet" href="../app/browser/workspace.css"><link rel="stylesheet" href="../app/browser/navigation.css"><link rel="stylesheet" href="style.css"></head>
+<body><header class="month-shell"><a class="month-brand" href="../index.html" aria-label="月结首页"><i class="mark" aria-hidden="true"><b></b><b></b><b></b></i>月结</a>
+<nav aria-label="月结业务"><div class="month-group" role="group" aria-labelledby="warehouse-group"><span id="warehouse-group">谷仓</span><a id="feeTab" href="../index.html#fee">费用合并</a><a id="stockTab" href="../index.html#stock">库存核对</a></div>
+<div class="month-group" role="group" aria-labelledby="platform-group"><span id="platform-group">平台</span><a id="amazonTab" href="#amazon" aria-current="page">Amazon 月结</a><a id="tiktokTab" href="#tiktok">TikTok 月结</a></div></nav>
+<a class="month-source" href="https://github.com/jwang0127/gucang" target="_blank" rel="noopener">项目仓库 ↗</a></header>
+<main class="rail"><header class="intro"><h1 id="formTitle">Amazon 月结</h1><p id="periodHint"></p></header>
+<div class="layout"><form class="work" id="monthly"><div class="file-heading"><h2>导入结算资料</h2><span id="fileCount" aria-live="polite"></span></div>
+<div id="files"></div><div class="actions"><button class="primary" id="run" type="submit">生成月结工作簿</button></div>
+<p id="status" role="status" aria-live="polite"></p></form>
+<aside><div id="guide"><h2>工作簿内容</h2><dl id="contents"></dl></div>
+<div id="result" hidden aria-live="polite"><h2>已生成工作簿</h2><p id="resultText"></p><a id="download" download>下载 Excel</a></div></aside></div></main>
+<footer class="rail"><span>月结</span><span>文件仅在当前浏览器中处理</span></footer>
+<script src="client.js"></script></body></html>

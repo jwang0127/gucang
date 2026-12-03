@@ -1,0 +1,34 @@
+.month-shell{background:var(--dark);color:#f4f6ec;padding:16px clamp(18px,3vw,40px);display:flex;align-items:center;gap:clamp(24px,4vw,64px)}
+.month-brand{display:inline-flex;align-items:center;gap:12px;font-size:24px;line-height:1.15;font-weight:720;letter-spacing:.01em;color:inherit;text-decoration:none;white-space:nowrap}
+.month-shell nav,.month-group{display:flex;align-items:center;gap:4px}
+.month-shell nav{gap:28px}
+.month-group>span{color:#b8c9bd;font-size:13px;font-weight:600;margin-right:8px}
+.month-group a{color:#e7eee6;font-size:15px;line-height:1.4;text-decoration:none;padding:11px 12px;border-radius:5px;white-space:nowrap}
+.month-group a:hover{background:#305347}
+.month-group a[aria-current=page]{color:#17392d;background:#dbe9c8;font-weight:700}
+.month-source{margin-left:auto;color:#d4e2d6;font-size:13px;white-space:nowrap;text-decoration:none}
+.month-source:hover{text-decoration:underline}
+.month-shell :focus-visible{outline:2px solid #d9e9af;outline-offset:3px}
+@media(min-width:1120px){
+  body{padding-left:216px}
+  .month-shell{position:fixed;inset:0 auto 0 0;width:216px;padding:36px 18px 25px;flex-direction:column;align-items:stretch;gap:26px;overflow:auto}
+  .month-brand{padding:0 12px 28px;border-bottom:1px solid #496153}
+  .month-shell nav,.month-group{align-items:stretch;flex-direction:column}
+  .month-shell nav{gap:24px}
+  .month-group>span{margin:0 12px 3px;letter-spacing:.08em}
+  .month-group a{min-height:44px;display:flex;align-items:center}
+  .month-source{margin:auto 0 0;padding:16px 12px 0;border-top:1px solid #496153}
+}
+@media(max-width:840px){
+  .month-shell{display:grid;grid-template-columns:1fr auto;gap:12px;padding:14px 18px 12px}
+  .month-brand{font-size:22px}.month-source{grid-area:1/2}
+  .month-shell nav{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .month-group{display:grid;grid-template-columns:auto auto;gap:2px;align-content:start;justify-content:start}
+  .month-group>span{grid-column:1/-1;margin:0 0 2px;font-size:12px}
+  .month-group a{font-size:14px;padding:10px 8px;min-height:40px}
+}
+@media(max-width:480px){
+  .month-shell nav{display:flex;flex-direction:column;gap:3px;align-items:stretch}
+  .month-group{display:grid;grid-template-columns:44px 1fr 1fr}
+  .month-group>span{grid-column:auto;align-self:center}.month-group a{text-align:center;min-height:42px}
+}

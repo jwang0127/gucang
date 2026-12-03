@@ -3,12 +3,13 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file: 'wasm-unsafe-eval'; worker-src blob:; style-src 'self' file:; connect-src 'none'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
-  <title>费用合并 · 谷仓月结</title><link rel="stylesheet" href="app/browser/workspace.css">
-</head>
+  <title>月结 · 谷仓费用合并</title><link rel="stylesheet" href="app/browser/workspace.css">
+<link rel="stylesheet" href="app/browser/navigation.css"></head>
 <body>
-<header class="top"><div class="bar"><div class="brand"><i class="mark" aria-hidden="true"><b></b><b></b><b></b></i>谷仓月结</div>
-  <nav class="switch" aria-label="业务入口"><button type="button" id="feeTab" aria-pressed="true"><i class="nav-doc" aria-hidden="true"></i>费用合并</button><button type="button" id="stockTab" aria-pressed="false"><i class="nav-grid" aria-hidden="true"></i>总库存表与看板</button><a class="platform-link" href="platform/index.html#amazon">Amazon 月结</a><a class="platform-link" href="platform/index.html#tiktok">TikTok 月结</a></nav>
-  <a class="source" href="https://github.com/jwang0127/gucang" target="_blank" rel="noopener">项目仓库</a></div></header>
+<header class="month-shell"><a class="month-brand" href="index.html" aria-label="月结首页"><i class="mark" aria-hidden="true"><b></b><b></b><b></b></i>月结</a>
+<nav aria-label="月结业务"><div class="month-group" role="group" aria-labelledby="warehouse-group"><span id="warehouse-group">谷仓</span><a id="feeTab" href="#fee" aria-current="page">费用合并</a><a id="stockTab" href="#stock">库存核对</a></div>
+<div class="month-group" role="group" aria-labelledby="platform-group"><span id="platform-group">平台</span><a id="amazonTab" href="platform/index.html#amazon">Amazon 月结</a><a id="tiktokTab" href="platform/index.html#tiktok">TikTok 月结</a></div></nav>
+<a class="month-source" href="https://github.com/jwang0127/gucang" target="_blank" rel="noopener">项目仓库 ↗</a></header>
 <main class="rail">
   <section id="fee" aria-labelledby="feeTitle">
     <header class="intro"><h1 id="feeTitle">谷仓费用合并</h1><p>按账期合并费用，按币种核对发票。</p></header>
@@ -21,12 +22,12 @@
     </div><aside><h2>账单目录示例</h2><div class="filetree" aria-label="账单目录示例"><strong>月度账单</strong><ul><li>上半月账期<ul><li>原始账单 <b>XLSX</b></li><li>对应发票 <b>PDF</b></li></ul></li><li>下半月账期<ul><li>原始账单 <b>XLSX</b></li><li>对应发票 <b>PDF</b></li></ul></li></ul></div><div class="aside-note">每期账单和对应发票放在一起，整月选择一次即可。</div><div id="localFee"></div></aside></div>
   </section>
   <section id="stock" hidden aria-labelledby="stockTitle">
-    <header class="intro"><h1 id="stockTitle">总库存表与看板</h1><p>逐单核对入库、发货与退货，生成月末库存透视表。</p></header>
+    <header class="intro"><h1 id="stockTitle">谷仓库存核对</h1><p>逐单核对入库、发货与退货，生成月末库存透视表。</p></header>
     <div class="layout"><div class="work"><div class="month-row"><label for="month">核对月份</label><input id="month" type="month"></div>
     <div class="stock-head"><h2>库存原始文件</h2><span id="stockCount">已选 0 / 5 项必需文件</span></div><div class="inputs" id="stockInputs"></div><div class="actions"><button class="primary" id="stockRun">开始库存核对</button></div><div id="stockLinks" class="outputs"></div></div>
     <aside><h2>核对结果</h2><dl><dt>库存透视看板 <b>XLSX</b></dt><dd>按物理仓、平台和商品查看期末库存、发货与退货。</dd><dt>逐单对照报告 <b>HTML</b></dt><dd>按单号追踪数量差、商品编码差和原表行号。</dd></dl><div class="aside-note">首次核对可补充上月末快照，用于验证期初余额。</div><div id="localStock"></div></aside></div>
   </section>
   <p id="status" role="status" aria-live="polite" aria-atomic="true"></p>
 </main>
-<footer class="rail"><span>谷仓月结</span><span>文件仅在当前浏览器中处理</span></footer>
+<footer class="rail"><span>月结</span><span>文件仅在当前浏览器中处理</span></footer>
 <script src="app/browser/client.js"></script></body></html>
