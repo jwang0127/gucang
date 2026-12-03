@@ -654,3 +654,13 @@ input {
   #feeProgress { padding:12px; }
   #feeProgress li { font-size:12px; }
 }
+
+#feeProgress {border-radius:10px;background:#f6f9fc}
+#feeProgress header strong {font-size:17px}
+#feeProgress progress {display:block;width:100%;height:7px;margin:4px 0 12px;accent-color:var(--accent)}
+#feeProgress [hidden] {display:none}
+#feeProgress #feeElapsed {display:block;margin-top:4px}
+#feeProgress #feeElapsed[hidden] {display:none}
+#feeProgress button {margin:10px 6px 0 0;min-height:36px;padding:5px 12px}
+#feeProgress[data-state=done] {background:#f3f9f6}
+#feeProgress[data-state=paused] {background:#faf8f1}

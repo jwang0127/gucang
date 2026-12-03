@@ -61,12 +61,15 @@ const root=__dirname, expected=cfg.expected;
     }
     if(cfg.result){const download=page.waitForEvent('download');await page.locator('#feeLinks a').click();await(await download).saveAs(cfg.result);}
     if(cfg.approved){
+      await page.getByText('打开已生成的费用底表',{exact:true}).click();
       await page.locator('#savedFeeReport').setInputFiles(cfg.approved);
       await page.waitForFunction(()=>/已读取|无法读取/.test(document.querySelector('#savedFeeStatus').textContent));
       assert.match(await page.locator('#savedFeeStatus').innerText(),/已读取/);
       const total=await page.locator('#feeReport section').first().locator('tr.sum').innerText();
       assert.ok(total.includes(expected.usd));
     }
+    await page.reload();await page.locator('#lastFeeLinks a').waitFor();
+    assert.match(await page.locator('#feeProgressTitle').innerText(),/上次处理/);
     console.log('Fee report and download verified at',base);
     if(process.argv.includes('--pivot-only'))return;
     for(const mode of ['amazon','tiktok']){

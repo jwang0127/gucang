@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file: 'wasm-unsafe-eval'; worker-src blob:; style-src 'self' file:; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
-  <title>月结 · 谷仓费用合并</title><link rel="stylesheet" href="app/browser/workspace.css?v=fee-progress-1">
+  <title>月结 · 谷仓费用合并</title><link rel="stylesheet" href="app/browser/workspace.css?v=progress-history-1">
 <link rel="stylesheet" href="app/browser/navigation.css?v=issue-links-1"><link rel="stylesheet" href="app/browser/cost-board.css?v=2"></head>
 <body>
 <header class="month-shell"><a class="month-brand" href="index.html" aria-label="月结首页"><i class="mark" aria-hidden="true"><b></b><b></b><b></b></i>月结</a>
@@ -28,11 +28,14 @@
       <div class="inputs"><label for="feeEvidence"><strong>按 SKU 拆分的业务单据</strong> · 可多选</label><input id="feeEvidence" type="file" accept=".xlsx" multiple><small>选择订单列表、退货列表、入库单列表和仓租 SKU 明细，可分次从不同文件夹添加，支持跨期导出。缺少依据的金额在底表标为待补。</small><details id="evidenceList" hidden><summary id="evidenceCount"></summary><ul id="evidenceNames"></ul><button id="clearEvidence" type="button">清空业务单据</button></details></div>
       <details><summary>关联历史核对资料 <em>可选</em></summary><p>可选择库存月结生成的 data.json，或以往保存的已核资料 JSON。</p><input type="file" id="importData" multiple accept=".json" aria-label="历史核对资料"></details>
       <section id="feeProgress" aria-label="费用合并进度" hidden>
-        <header><strong>处理进度</strong><span id="feePhase" role="status"></span></header>
-        <ol><li data-step="engine">加载组件</li><li data-step="scan">读取文件</li><li data-step="review">复核发票</li><li data-step="merge">合并费用</li><li data-step="export">生成 Excel</li></ol>
+        <header><strong id="feeProgressTitle">本次处理进度</strong><span id="feePhase" role="status"></span></header>
+        <ol><li data-step="engine">准备工具</li><li data-step="scan">读取文件</li><li data-step="review">复核发票</li><li data-step="merge">合并费用</li><li data-step="export">生成 Excel</li></ol>
+        <progress id="feeBytes" max="100" hidden aria-label="计算工具下载进度"></progress>
         <p id="feeDetail"></p><small id="feeElapsed" hidden></small>
+        <button type="button" id="retryFee" hidden>重新尝试</button>
         <button type="button" id="skipOcr" hidden>跳过本次发票识别，直接生成待核工作簿</button>
       </section>
+      <div id="lastFeeLinks" class="outputs" aria-label="上次生成的费用工作簿"></div>
       <div id="reviewBox" hidden><h2>发票识别结果</h2><p>系统读取票面并匹配账单。点击文件名可对照原票；留空的字段会在工作簿中标为待核。</p><div class="table-scroll" tabindex="0" aria-label="发票清单"><table><thead><tr><th>文件</th><th>对应账单</th><th>发票号</th><th>币种</th><th>票面金额</th></tr></thead><tbody id="review"></tbody></table></div></div>
       <div class="actions"><button class="primary" id="feeRun">生成费用工作簿</button></div><div id="feeLinks" class="outputs"></div>
     </div><aside><h2>谷仓原始资料</h2><p class="source-shortcuts"><a href="https://oms.goodcang.com/finance/billing" target="_blank" rel="noopener noreferrer">下载账单 ↗</a> · <a href="https://oms.goodcang.com/finance/invoice" target="_blank" rel="noopener noreferrer">下载发票 ↗</a> · <a href="https://oms.goodcang.com/finance/warehouse_rent" target="_blank" rel="noopener noreferrer">仓租 SKU 明细 ↗</a></p><div class="filetree" aria-label="账单目录示例"><strong>月度账单</strong><ul><li>上半月账期<ul><li>原始账单 <b>XLSX</b></li><li>对应发票 <b>PDF</b></li></ul></li><li>下半月账期<ul><li>原始账单 <b>XLSX</b></li><li>对应发票 <b>PDF</b></li></ul></li></ul></div><div class="aside-note">ZIP 可直接导入。多期发票可一起导入。系统会按申请单和各币种票面合计匹配对应账单。</div><div id="localFee"></div></aside></div>
@@ -56,6 +59,6 @@
 <footer class="rail"><span>月结</span><span>按业务单据汇总 v2</span><span>文件仅在当前浏览器中处理</span></footer>
 <script src="app/browser/month-book.js?v=1"></script>
 <script src="app/browser/engine/manifest.js?v=fee-evidence-5"></script>
-<script src="app/browser/engine-loader.js?v=1"></script>
-<script src="app/browser/invoice-ocr.js?v=2"></script>
-<script src="app/browser/client.js?v=fee-evidence-5"></script><script src="app/browser/cost-model.js?v=evidence-3"></script><script src="app/browser/cost-board.js?v=evidence-4"></script></body></html>
+<script src="app/browser/engine-loader.js?v=retry-2"></script>
+<script src="app/browser/invoice-ocr.js?v=cache-3"></script>
+<script src="app/browser/client.js?v=progress-history-1"></script><script src="app/browser/cost-model.js?v=evidence-3"></script><script src="app/browser/cost-board.js?v=evidence-4"></script></body></html>

@@ -195,20 +195,66 @@ function localInvoices(){
 }
 const canScan=()=>[...billFiles.keys()].some(path=>isExcel(path)||isArchive(path));
 const steps=[...el('feeProgress').querySelectorAll('[data-step]')];
-let feeStep='engine';
-function updateProgress(step,message,state='running'){
+let feeStep='engine',lastCheckpoint='',checkpointAt=0,feeStarted=0;
+const progressKey='gucang-fee-progress-v1';
+function checkpoint(step,state){
+  const now=Date.now(),key=step+'/'+state;
+  if(lastCheckpoint===key && now-checkpointAt<3000)return;
+  lastCheckpoint=key;checkpointAt=now;
+  try{localStorage.setItem(progressKey,JSON.stringify({step,state,at:now,started:feeStarted}));}catch{}
+}
+function restoreFeeProgress(){
+  let last;
+  try{last=JSON.parse(localStorage.getItem(progressKey));}catch{}
+  if(!last||!steps.some(s=>s.dataset.step===last.step))return;
+  const date=new Date(last.at).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
+  const done=last.state==='done',title=steps.find(s=>s.dataset.step===last.step).textContent;
+  updateProgress(last.step,done?'上次费用工作簿已生成。可查看页面下方的费用汇总，或选择文件开始新一期。':'上次停在「'+title+'」。重新选择账单和业务单据后即可再试，已缓存的工具会自动复用。',done?'done':'paused',false);
+  el('feeProgressTitle').textContent='上次处理 · '+date;
+}
+function storeLastOutput(mode,callback){
+  return new Promise((resolve,reject)=>{
+    const open=indexedDB.open('gucang-last-fee-output',1);
+    open.onupgradeneeded=()=>open.result.createObjectStore('result');
+    open.onerror=()=>reject(open.error);
+    open.onsuccess=()=>{
+      const db=open.result,tx=db.transaction('result',mode);
+      const req=callback(tx.objectStore('result'));
+      tx.oncomplete=()=>{db.close();resolve(req.result);};
+      tx.onerror=tx.onabort=()=>{db.close();reject(tx.error);};
+    };
+  });
+}
+async function restoreLastOutput(){
+  try{
+    const item=await storeLastOutput('readonly',s=>s.get('last'));
+    if(item){
+      resultLinks('lastFeeLinks',[[item.name,item.bytes]]);
+      el('lastFeeLinks').firstElementChild.textContent='下载上次生成的 '+item.name;
+    }
+  }catch{}
+}
+
+function updateProgress(step,message,state='running',remember=true){
   const index=steps.findIndex(item=>item.dataset.step===step);
   if(index<0)return;
   feeStep=step;
   const panel=el('feeProgress');
   panel.hidden=false;panel.dataset.state=state;
+  el('feeProgressTitle').textContent='本次处理进度';
+  const downloaded=state==='running'&&step==='engine'&&message.match(/([0-9.]+)\s*\/\s*([0-9.]+) MB/);
+  const meter=el('feeBytes');meter.hidden=!downloaded;
+  if(downloaded){meter.max=Number(downloaded[2]);meter.value=Number(downloaded[1]);}
+  el('retryFee').hidden=state!=='error' || !canScan();
+  if(remember)checkpoint(step,state);
+
   el('feeElapsed').hidden=state!=='running';
   steps.forEach((item,i)=>{
     item.dataset.state=state==='done'||i<index?'done':i===index?state:'pending';
     if(i===index&&state!=='done')item.setAttribute('aria-current','step');
     else item.removeAttribute('aria-current');
   });
-  const labels={running:'进行中',waiting:'等你确认',error:'需处理',done:'全部完成'};
+  const labels={running:'进行中',waiting:'等你确认',error:'需处理',done:'全部完成',paused:'已暂停'};
   const phase=state==='done'?labels.done:(index+1)+' / '+steps.length+' · '+steps[index].textContent+' · '+labels[state];
   if(el('feePhase').textContent!==phase)el('feePhase').textContent=phase;
   el('feeDetail').textContent=message;
@@ -348,11 +394,12 @@ async function run(mode){
   const started=Date.now();
   let clock;
   if(mode==='fee'){
+    feeStarted=started;
     const tick=()=>{
       const seconds=Math.floor((Date.now()-started)/1000);
-      let label='已用时 '+seconds+' 秒';
+      let label='已用时 '+(seconds>=60?Math.floor(seconds/60)+' 分 '+seconds%60+' 秒':seconds+' 秒');
       if(seconds>=20&&feeStep==='engine'&&!globalThis.gcAssets&&location.protocol!=='file:'){
-        label+=' · 网络较慢。已保存本机版时，可直接打开它并重新选文件。';
+        label+=' · 首次打开需要下载，已完成的组件会保存在这个浏览器。';
       }
       el('feeElapsed').textContent=label;
     };
@@ -398,6 +445,8 @@ async function run(mode){
       const out=await request({cmd:{mode:'finish-fee',parts:split},evidence:[...evidenceFiles.values()]},updateProgress);
       el('feeRun').textContent='重新生成费用工作簿';
       resultLinks('feeLinks',out.files);
+      try{const [name,bytes]=out.files[0];await storeLastOutput('readwrite',s=>s.put({name,bytes},'last'));resultLinks('lastFeeLinks',[]);}catch{}
+
       await saveFeeBoard(prepared.board,out.blocks);
       updateProgress('export',out.totals+'。待确认 '+out.issues+' 行。请下载费用工作簿。','done');
     }else{
@@ -436,7 +485,8 @@ el('feeEvidence').onchange=e=>{
   e.target.value='';updateEvidenceSelection();
 };
 el('clearEvidence').onclick=()=>{evidenceFiles.clear();updateEvidenceSelection();};
-refreshBills();
+el('retryFee').onclick=()=>run('fee');
+refreshBills();restoreFeeProgress();restoreLastOutput();
 async function showSavedStock(){
   const month=el('month').value;el('lastStock').replaceChildren();
   let key;try{key=localStorage.getItem('last-stock-'+month)}catch{}

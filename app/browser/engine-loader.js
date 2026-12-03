@@ -54,7 +54,12 @@ async function loadEngineParts(){
         }
       }
     }catch{}
-    const blob=await fetchPart(url,n=>progress(name,Math.min(n,part.size)));
+    let blob;
+    try{blob=await fetchPart(url,n=>progress(name,Math.min(n,part.size)));}
+    catch{
+      progressListener?.('下载暂时中断，正在重新连接。已完成的组件会保留。');
+      blob=await fetchPart(url,n=>progress(name,Math.min(n,part.size)));
+    }
     if(blob.size!==part.size)throw Error('计算组件下载不完整，请重试。');
     const data=await unpack(blob);
     progress(name,part.size);
