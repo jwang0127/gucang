@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN" data-engine="app/browser/engine-data.js?v=zip-1">
+<html lang="zh-CN" data-engine="app/browser/engine-data.js?v=invoice-review-1">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file: 'wasm-unsafe-eval'; worker-src blob:; style-src 'self' file:; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
@@ -30,7 +30,7 @@
         <ol><li data-step="engine">加载组件</li><li data-step="scan">读取文件</li><li data-step="review">复核发票</li><li data-step="merge">合并费用</li><li data-step="export">生成 Excel</li></ol>
         <p id="feeDetail"></p><small id="feeElapsed" hidden></small>
       </section>
-      <div id="reviewBox" hidden><h2>复核发票</h2><p>点击文件名查看原票。扫描件可填写票面金额，留空会列入待核。</p><div class="table-scroll" tabindex="0" aria-label="发票清单"><table><thead><tr><th>文件</th><th>对应账单</th><th>发票号</th><th>币种</th><th>票面金额</th></tr></thead><tbody id="review"></tbody></table></div></div>
+      <div id="reviewBox" hidden><h2>复核发票</h2><p>已核实的原票可自动回填。空白项可留待核对，直接点击「生成费用工作簿」。点击文件名可查看票面。</p><div class="table-scroll" tabindex="0" aria-label="发票清单"><table><thead><tr><th>文件</th><th>对应账单</th><th>发票号</th><th>币种</th><th>票面金额</th></tr></thead><tbody id="review"></tbody></table></div></div>
       <div class="actions"><button class="primary" id="feeRun">读取账单与发票</button></div><div id="feeLinks" class="outputs"></div>
     </div><aside><h2>谷仓原始资料</h2><p class="source-shortcuts"><a href="https://oms.goodcang.com/finance/billing" target="_blank" rel="noopener noreferrer">下载账单 ↗</a> · <a href="https://oms.goodcang.com/finance/invoice" target="_blank" rel="noopener noreferrer">下载发票 ↗</a></p><div class="filetree" aria-label="账单目录示例"><strong>月度账单</strong><ul><li>上半月账期<ul><li>原始账单 <b>XLSX</b></li><li>对应发票 <b>PDF</b></li></ul></li><li>下半月账期<ul><li>原始账单 <b>XLSX</b></li><li>对应发票 <b>PDF</b></li></ul></li></ul></div><div class="aside-note">ZIP 可直接导入。多期发票混放时，在复核表里选择对应账单。</div><div id="localFee"></div></aside></div>
   </section>
@@ -48,5 +48,5 @@
   <p id="status" role="status" aria-live="polite" aria-atomic="true"></p>
 </main>
 <footer class="rail"><span>月结</span><span>文件仅在当前浏览器中处理</span></footer>
-<script src="app/browser/engine/manifest.js?v=zip-1"></script>
-<script src="app/browser/client.js?v=zip-1"></script></body></html>
+<script src="app/browser/engine/manifest.js?v=invoice-review-1"></script>
+<script src="app/browser/client.js?v=invoice-review-1"></script></body></html>

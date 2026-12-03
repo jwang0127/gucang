@@ -8,7 +8,7 @@ from decimal import Decimal
 from pathlib import Path
 from zipfile import BadZipFile, ZipFile, ZIP_DEFLATED
 
-from openpyxl import Workbook
+from openpyxl import Workbook, load_workbook
 from openpyxl.chart import BarChart, Reference
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter as col
@@ -242,7 +242,32 @@ def handle(cmd,progress=None):
             if progress:
                 progress("scan","正在读取 · "+name)
         bills=[{"id":b["id"],"directory":str(b["path"].parent)} for b in fees.load_bills(folder,read_details=False,on_file=scan_file)]
-        return {"invoices":fees.invoices(folder,scan_file),"bills":bills}
+        records=fees.invoices(folder,scan_file)
+        # 谷仓扫描票文件名是申请单号，拆票共用同一申请单。
+        owners=defaultdict(set)
+        for listing in folder.rglob("*.xlsx"):
+            if not listing.name.startswith("对账单发票"):
+                continue
+            wb=load_workbook(listing,read_only=True,data_only=True)
+            try:
+                for sheet in wb:
+                    sheet.reset_dimensions()
+                    rows=iter(sheet.values)
+                    headers=next(rows,())
+                    if not {"发票申请单号","账单号"}.issubset(headers):
+                        continue
+                    app_col,bill_col=headers.index("发票申请单号"),headers.index("账单号")
+                    for row in rows:
+                        if len(row)>max(app_col,bill_col) and row[app_col] and row[bill_col]:
+                            owners[str(row[app_col]).strip()].add(str(row[bill_col]).strip())
+            finally:
+                wb.close()
+        for rec in records:
+            application=re.sub(r"_\d+$","",Path(rec["file"]).stem)
+            candidates=owners.get(application,set())
+            if not rec["verifiedBill"] and len(candidates)==1:
+                rec["verifiedBill"]=next(iter(candidates))
+        return {"invoices":records,"bills":bills}
     if mode=="fee":
         def merge_file(name):
             if progress:

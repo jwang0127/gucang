@@ -67,6 +67,10 @@ function browserWorker(){
           put('/history/'+d.month+'/手动导入'+(++i)+'/data.json',s);
         }
       }
+      if(req.localInvoices){
+        py.globals.set('_local_invoices',JSON.stringify(req.localInvoices));
+        await py.runPythonAsync("local_ref=json.loads(_local_invoices)\njobs.fees.KNOWN={**jobs.fees.KNOWN, **{key:{**local_ref.get(key,{}), **jobs.fees.KNOWN.get(key,{})} for key in ('invoices','billIds')}}");
+      }
       py.globals.set('_request',JSON.stringify(req.cmd));
       py.globals.set('_progress',(step,message)=>postMessage({step,message}));
       const result=JSON.parse(await py.runPythonAsync("json.dumps(jobs.handle(json.loads(_request),_progress),ensure_ascii=False,default=str)"));
@@ -91,11 +95,21 @@ function fetchPart(url,onBytes){
     const xhr=new XMLHttpRequest();
     xhr.open('GET',url);
     xhr.responseType='blob';
-    xhr.onprogress=e=>onBytes(e.loaded);
+    let timer,lastBytes=0;
+    const watch=()=>{
+      clearTimeout(timer);
+      timer=setTimeout(()=>xhr.abort(),30000);
+    };
+    xhr.onprogress=e=>{
+      if(e.loaded>lastBytes){lastBytes=e.loaded;watch();}
+      onBytes(e.loaded);
+    };
     const fail=()=>reject(Error('计算组件下载中断，请再次点击重试。'));
     xhr.onerror=fail;
+    xhr.onabort=()=>reject(Error('连续 30 秒未收到组件数据。可再次点击重试，已缓存的组件会复用；已保存本机版时，也可直接打开本机版。'));
+    xhr.onloadend=()=>clearTimeout(timer);
     xhr.onload=()=>xhr.status===200?resolve(xhr.response):fail();
-    xhr.send();
+    xhr.send();watch();
   });
 }
 const canLoadParts=()=>location.protocol!=='file:'&&globalThis.gcEngineParts&&typeof DecompressionStream==='function';
@@ -227,6 +241,18 @@ function resetScan(){review=null;el('reviewBox').hidden=true;el('review').replac
 const billFiles=new Map();
 const isExcel=path=>/\.xlsx$/i.test(path);
 const isArchive=path=>/\.zip$/i.test(path);
+let localReference;
+function localInvoices(){
+  if(location.protocol!=='file:')return;
+  if(!localReference)localReference=new Promise(resolve=>{
+    const tag=document.createElement('script');
+    tag.src='app/browser/invoice-reference.local.js';
+    tag.onload=()=>resolve(globalThis.gcLocalInvoices);
+    tag.onerror=()=>resolve(undefined);
+    document.head.append(tag);
+  });
+  return localReference;
+}
 const canScan=()=>[...billFiles.keys()].some(path=>isExcel(path)||isArchive(path));
 const steps=[...el('feeProgress').querySelectorAll('[data-step]')];
 let feeStep='engine';
@@ -365,7 +391,8 @@ function showReview(records,files,bills){
     select.add(new Option('待确认',''));
     for(const bill of bills)select.add(new Option(bill.id,bill.id));
     const related=bills.filter(b=>rec.file.startsWith(b.directory+'/'));
-    rec.billId=related.length===1?related[0].id:bills.length===1?bills[0].id:'';
+    rec.billId=rec.verifiedBill?(bills.some(b=>b.id===rec.verifiedBill)?rec.verifiedBill:'')
+      :related.length===1?related[0].id:bills.length===1?bills[0].id:'';
     select.value=rec.billId;select.onchange=()=>{rec.billId=select.value;};
     owner.append(select);tr.append(owner);
     for(const k of ['number','currency','amount']){
@@ -381,7 +408,14 @@ async function run(mode){
   const started=Date.now();
   let clock;
   if(mode==='fee'){
-    const tick=()=>{el('feeElapsed').textContent='已用时 '+Math.floor((Date.now()-started)/1000)+' 秒';};
+    const tick=()=>{
+      const seconds=Math.floor((Date.now()-started)/1000);
+      let label='已用时 '+seconds+' 秒';
+      if(seconds>=20&&feeStep==='engine'&&!globalThis.gcAssets&&location.protocol!=='file:'){
+        label+=' · 网络较慢。已保存本机版时，可直接打开它并重新选文件。';
+      }
+      el('feeElapsed').textContent=label;
+    };
     tick();clock=setInterval(tick,1000);
   }
   const ids=['feeRun','stockRun','feeTab','stockTab','folder','feeFiles','clearBills','importData','month','stockBatch','stockFolder',...Object.keys(fields)];
@@ -406,16 +440,18 @@ async function run(mode){
       if(review===null){
         const files=[...billFiles];
         updateProgress('scan','正在打开 '+files.length+' 份文件…');
-        const scanned=await request({cmd:{mode:'scan'},files,imports:[...el('importData').files]},updateProgress);
+        const scanned=await request({cmd:{mode:'scan'},files,imports:[...el('importData').files],localInvoices:await localInvoices()},updateProgress);
         review=scanned.invoices;
         showReview(review,[...files,...scanned.previews],scanned.bills);
-        updateProgress('review',review.length?'已读取 '+scanned.bills.length+' 份账单、'+review.length+' 张发票。请核对下方票面信息，再点击「生成费用工作簿」。':'未选 PDF，发票将列为待核。点击「生成费用工作簿」继续。','waiting');
+        const missing=review.filter(r=>!r.billId||!r.number||!r.currency||!r.amount).length;
+        const summary='已读取 '+scanned.bills.length+' 份账单、'+review.length+' 张发票。';
+        updateProgress('review',summary+(missing?missing+' 张有待核字段，可直接生成，稍后补核。':review.length?'发票字段已齐，可以生成费用工作簿。':'可直接生成，发票将列为待核。'),'waiting');
       }else{
         updateProgress('review','正在检查发票信息…');
         resultLinks('feeLinks',[]);
-        for(const r of review){r.currency=r.currency.toUpperCase();r.amount=r.amount.replaceAll(',','');if(!r.number||!(/^[A-Z]{3}$/.test(r.currency))||(r.amount&&!/^-?\d+(\.\d{1,2})?$/.test(r.amount)))throw Error('请核对发票号、三位币种和票面金额。');}
+        for(const r of review){r.currency=r.currency.toUpperCase();r.amount=r.amount.replaceAll(',','');if((r.currency&&!/^[A-Z]{3}$/.test(r.currency))||(r.amount&&!/^-?\d+(\.\d{1,2})?$/.test(r.amount)))throw Error('已填写的币种须为三位字母，金额保留至多两位小数。未知项可留空。');}
         updateProgress('merge','正在读取库存关联资料…');
-        const out=await request({cmd:{mode:'fee',review},history:await saved(),imports:[...el('importData').files]},updateProgress);
+        const out=await request({cmd:{mode:'fee',review},history:await saved(),imports:[...el('importData').files],localInvoices:await localInvoices()},updateProgress);
         resultLinks('feeLinks',out.files);updateProgress('export',out.totals+'。待确认 '+out.issues+' 行。请下载费用工作簿。','done');
       }
     }else{

@@ -55,6 +55,8 @@ def invoices(folder, on_file=None):
         digest = hashlib.sha256(path.read_bytes()).hexdigest()
         name = re.fullmatch(r"(?:INVOICE-)?([\w]+)-([A-Z]{3})", path.stem, re.I)
         number, currency = (name[1], name[2].upper()) if name else (path.stem, "")
+        if re.fullmatch(r"FPG\d+(?:_\d+)?",path.stem,re.I):
+            number = ""
         amount, basis = "", "扫描件，请核对票面 TOTAL"
         if digest in KNOWN["invoices"]:
             number, currency, amount = KNOWN["invoices"][digest]
@@ -69,6 +71,7 @@ def invoices(folder, on_file=None):
             except Exception:
                 basis = "PDF 无法提取，请打开核实"
         records.append(dict(file=str(path), digest=digest, number=number, currency=currency.upper(),
+                            verifiedBill=KNOWN.get("billIds",{}).get(digest,""),
                             amount=amount.replace(",", ""), basis=basis))
     return records
 
@@ -231,15 +234,19 @@ def prepare(folder, inventory, reviewed, on_file=None):
                 raise ValueError(f"{path.name} 选择的账单已更改，请重新读取。")
         key = billid,pdf["currency"]
         amount = money(pdf["amount"]) if pdf["amount"] else None
-        if pdf["digest"] in seen_files or pdf["number"].upper() in seen_ids:
+        if pdf["digest"] in seen_files or (pdf["number"] and pdf["number"].upper() in seen_ids):
             raise ValueError(f"重复发票 {path.name}，请移除重复文件后重试。")
         seen_files.add(pdf["digest"]);seen_ids.add(pdf["number"].upper())
-        if not billid or key[1] not in currencies:
-            issues.append([path.name,"发票归属待核","请核实币种，并在发票复核表选择对应账单。"])
-        if amount is None: incomplete.add(key)
-        else: invoice_totals[key] += amount
+        missing = [label for label,ok in (("对应账单",billid),("票面发票号",pdf["number"]),
+                   ("币种",key[1] in currencies),("票面金额",amount is not None)) if not ok]
+        if missing:
+            issues.append([path.name,"发票待核","待核字段："+"、".join(missing)])
+            for bid in ([billid] if billid else [b["id"] for b in bills]):
+                for cur in ([key[1]] if key[1] in currencies else currencies):
+                    incomplete.add((bid,cur))
+        if amount is not None: invoice_totals[key] += amount
         counts[key] += 1
-        pdfrows.append([billid or PENDING, pdf["number"],pdf["currency"],amount,pdf["basis"],str(path)])
+        pdfrows.append([billid or PENDING, pdf["number"] or PENDING,pdf["currency"] or PENDING,amount,pdf["basis"],str(path)])
     raw = defaultdict(list)
     detail, summary, catalog = [],[],[]
     totals,bytype = defaultdict(Decimal),defaultdict(Decimal)
