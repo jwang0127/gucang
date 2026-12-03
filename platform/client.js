@@ -93,7 +93,7 @@ function loadScript(path){
   return scripts.get(path);
 }
 async function workerMain(){
-  const unpack=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+  const unpack=s=>typeof s==='string'?Uint8Array.from(atob(s),c=>c.charCodeAt(0)):s;
   self.onmessage=async({data})=>{
     try{
       const {assets,files,mode}=data;
@@ -133,11 +133,15 @@ $('monthly').onsubmit=async event=>{
   $('status').textContent='正在启动本地计算组件…';
   let worker,url;
   try{
-    const dependencies=['../app/browser/engine-data.js','app-data.js'];
+    const dependencies=['app-data.js'];
     if(mode==='amazon')dependencies.push('amazon-layout.js');
-    await Promise.all(dependencies.map(loadScript));
+    const engine=globalThis.gcAssets?Promise.resolve():canLoadParts()?prepareParts():loadScript('../app/browser/engine-data.js?v=invoice-ocr-2');
+    progressListener=message=>{$('status').textContent=message;};
+    if(partsMessage)progressListener(partsMessage);
+    try{await Promise.all([engine,...dependencies.map(loadScript)]);}finally{progressListener=null;}
+    $('status').textContent='计算组件已加载，正在启动本地计算…';
     const assets={...globalThis.gcAssets,platform:globalThis.platformArchive};
-    const decode=k=>new TextDecoder().decode(Uint8Array.from(atob(assets[k]),c=>c.charCodeAt(0)));
+    const decode=k=>new TextDecoder().decode(typeof assets[k]==='string'?Uint8Array.from(atob(assets[k]),c=>c.charCodeAt(0)):assets[k]);
     const code=[decode('pyodide.asm.js'),decode('pyodide.js'),mode==='amazon'?amazonLayout.toString():'','('+workerMain.toString()+')();'];
     delete assets['pyodide.asm.js'];delete assets['pyodide.js'];
     url=URL.createObjectURL(new Blob(code,{type:'text/javascript'}));worker=new Worker(url);

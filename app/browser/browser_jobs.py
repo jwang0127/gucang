@@ -241,8 +241,12 @@ def handle(cmd,progress=None):
         def scan_file(name):
             if progress:
                 progress("scan","正在读取 · "+name)
-        bills=[{"id":b["id"],"directory":str(b["path"].parent)} for b in fees.load_bills(folder,read_details=False,on_file=scan_file)]
-        records=fees.invoices(folder,scan_file)
+        bills=[]
+        for bill in fees.load_bills(folder,read_details=False,on_file=scan_file):
+            _,_,net,tax=bill["summary"][-1]
+            gross={cur:str(net[cur]+tax.get(cur,0)) for cur in net}
+            bills.append({"id":bill["id"],"directory":str(bill["path"].parent),"gross":gross})
+        records=fees.invoices(folder,scan_file,ROOT/"scans")
         # 谷仓扫描票文件名是申请单号，拆票共用同一申请单。
         owners=defaultdict(set)
         for listing in folder.rglob("*.xlsx"):

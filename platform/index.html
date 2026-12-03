@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file: 'wasm-unsafe-eval'; worker-src blob:; style-src 'self' file:; connect-src 'none'; img-src 'self' data:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file: 'wasm-unsafe-eval'; worker-src blob:; style-src 'self' file:; connect-src 'self'; img-src 'self' data:">
 <title>月结 · Amazon 美国站</title>
 <link rel="stylesheet" href="../app/browser/workspace.css"><link rel="stylesheet" href="../app/browser/navigation.css?v=issue-links-1"><link rel="stylesheet" href="style.css"></head>
 <body><header class="month-shell"><a class="month-brand" href="../index.html" aria-label="月结首页"><i class="mark" aria-hidden="true"><b></b><b></b><b></b></i>月结</a>
@@ -18,4 +18,6 @@
 <aside><div id="guide"><h2>工作簿内容</h2><dl id="contents"></dl></div>
 <div id="result" hidden aria-live="polite"><h2>已生成工作簿</h2><p id="resultText"></p><a id="download" download>下载 Excel</a></div></aside></div></main>
 <footer class="rail"><span>月结</span><span>文件仅在当前浏览器中处理</span></footer>
-<script src="client.js"></script></body></html>
+<script src="../app/browser/engine/manifest.js?v=invoice-ocr-2"></script>
+<script src="../app/browser/engine-loader.js?v=1"></script>
+<script src="client.js?v=shared-engine-1"></script></body></html>

@@ -45,7 +45,7 @@ def field(row, index):
     return row[index] if index < len(row) else None
 
 
-def invoices(folder, on_file=None):
+def invoices(folder, on_file=None, scan_dir=None):
     records = []
     for path in sorted(folder.rglob("*")):
         if not path.is_file() or path.suffix.lower() != ".pdf":
@@ -54,23 +54,39 @@ def invoices(folder, on_file=None):
             on_file(path.name)
         digest = hashlib.sha256(path.read_bytes()).hexdigest()
         name = re.fullmatch(r"(?:INVOICE-)?([\w]+)-([A-Z]{3})", path.stem, re.I)
-        number, currency = (name[1], name[2].upper()) if name else (path.stem, "")
+        number, currency = (name[1], name[2].upper()) if name else ("", "")
         if re.fullmatch(r"FPG\d+(?:_\d+)?",path.stem,re.I):
             number = ""
         amount, basis = "", "扫描件，请核对票面 TOTAL"
+        scan = {}
         if digest in KNOWN["invoices"]:
             number, currency, amount = KNOWN["invoices"][digest]
             basis = "与导入的已核发票完全一致"
         else:
             try:
-                body = "\n".join(page.extract_text() or "" for page in PdfReader(path).pages)
+                pages = PdfReader(path).pages
+                body = "\n".join(page.extract_text() or "" for page in pages)
+                numbers = set(re.findall(r"\bINVOICE\s*(?:#|NO\.?)\s*[: ]*\s*([A-Z0-9-]*\d[A-Z0-9-]*)\b", body, re.I))
+                if len(numbers)==1:
+                    number = numbers.pop()
                 hits = re.findall(r"\bTOTAL\s*:\s*\(([A-Z]{3})\)\s*(?:[A-Z]*\$)?\s*([\d,]+\.\d{2})\b", body, re.I)
                 if len(hits) == 1:
                     currency, amount = hits[0]
                     basis = "PDF 票面 TOTAL"
+                if scan_dir and len(pages)==1 and not (number and currency and amount):
+                    page=pages[0]
+                    objects=page["/Resources"].get("/XObject",{})
+                    if hasattr(objects,"get_object"):
+                        objects=objects.get_object()
+                    images=[obj.get_object() for obj in objects.values() if obj.get_object().get("/Subtype")=="/Image"]
+                    if len(images)==1 and images[0].get("/Filter") in ("/DCTDecode", ["/DCTDecode"]):
+                        scan_dir.mkdir(exist_ok=True)
+                        picture=scan_dir/(digest+".jpg")
+                        picture.write_bytes(images[0].get_data())
+                        scan=dict(scanImage=str(picture),rotation=page.rotation)
             except Exception:
                 basis = "PDF 无法提取，请打开核实"
-        records.append(dict(file=str(path), digest=digest, number=number, currency=currency.upper(),
+        records.append(dict(file=str(path), digest=digest, number=number, currency=currency.upper(), **scan,
                             verifiedBill=KNOWN.get("billIds",{}).get(digest,""),
                             amount=amount.replace(",", ""), basis=basis))
     return records
@@ -222,7 +238,9 @@ def prepare(folder, inventory, reviewed, on_file=None):
         if pdf["digest"] in corrections:
             review = corrections[pdf["digest"]]
             if any(str(pdf[k]) != str(review[k]) for k in ("amount","currency","number")):
-                pdf.update({k:str(review[k]).strip() for k in ("amount","currency","number")},basis="人工核对票面")
+                fields={k:str(review[k]).strip() for k in ("amount","currency","number")}
+                basis="扫描票面识别" if review.get("ocrFields")==fields else "人工核对票面"
+                pdf.update(fields,basis=basis)
         path = Path(pdf["file"])
         owners = [b for b in bills if b["path"].parent in path.parents]
         if len(bills)==1 and not owners: owners=bills
