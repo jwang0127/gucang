@@ -11,6 +11,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from openpyxl import load_workbook
 from openpyxl.utils.datetime import from_excel
+from containers import Freight
 
 APP = Path(__file__).resolve().parent
 FLOW = "库存动态"
@@ -202,7 +203,7 @@ def run(config):
             key = op,doc,w,sku
             flow_sum[key]+=n; flow_ref[key].append(source(r)); flow_qual[(*key,q)]+=n
             stock_delta[w,sku,q]+=n
-            moves.append({"日期":d,"物理仓":w,"SKU":sku,"操作":op,"单号":doc,"品质":q,"变动量":n,"备注":txt(r.get("备注")),"来源":source(r)})
+            moves.append({"操作时间":str(r.get("操作时间")),"日期":d,"物理仓":w,"SKU":sku,"操作":op,"单号":doc,"品质":q,"变动量":n,"备注":txt(r.get("备注")),"来源":source(r)})
 
         docs_sum, doc_refs, doc_quality = defaultdict(int),defaultdict(list),defaultdict(int)
         doc_dates = defaultdict(set)
@@ -243,21 +244,47 @@ def run(config):
                 docs_sum[key]+=signed;doc_refs[key].append(source(r))
             if quality and not historical:
                 for q,n in quality.items():doc_quality[(*key,q)]+=n
-            (prior_returns if historical else business).append({"月份":d[:7],"日期":d,"操作":op,"物理仓":w,"单号":doc,"SKU":sku,"数量":qty,
+            extra={}
+            if op==IN:
+                container,basis_fob,tracking=freight.identify(h,r)
+                extra={"上架时间":str(dt),"海柜号":container,"柜号依据":basis_fob,"原跟踪号":tracking}
+            (prior_returns if historical else business).append({**extra,"月份":d[:7],"日期":d,"操作":op,"物理仓":w,"单号":doc,"SKU":sku,"数量":qty,
                              "分类":category,"平台":platform or "未列平台","原出库单":orig,"仓库依据":basis,
                              "申报SKU":reported,"商品行":source(r),"单头":source(h) if h else ""})
 
         ot=table("orders")
         oh=ot.get(["订单列表","出库单列表"],[(SHIP_ID,),("出库时间",),("销售平台",)])
         om=heads(oh,SHIP_ID,["出库时间","物理仓","销售平台","订单类型","订单金额","实付金额","支付金额"])
-        order_profiles={k:(usage(v),txt(v.get("销售平台")).upper()) for k,v in om.items()}
         items=ot.get(["商品信息","订单商品信息"],[(SHIP_ID,),SKU,("实发数量",)],True)
         if items is None:
             items=ot.get(["订单列表","出库单列表"],[(SHIP_ID,),SKU,("实发数量",)])
+        if config.get("orders_extra"):
+            extra=table("orders_extra")
+            extra_heads=extra.get(["订单列表","出库单列表"],[(SHIP_ID,),("出库时间",),("销售平台",)])
+            carry=heads([r for r in extra_heads if txt(r.get(SHIP_ID)) not in om and day(r.get("出库时间"))[:7]==month],
+                        SHIP_ID,["出库时间","物理仓","销售平台","订单类型"])
+            lines=extra.get(["商品信息","订单商品信息","订单列表","出库单列表"],[(SHIP_ID,),SKU,("实发数量",)])
+            items.extend(r for r in lines if txt(r.get(SHIP_ID)) in carry)
+            om.update(carry)
+        order_profiles={k:(usage(v),txt(v.get("销售平台")).upper()) for k,v in om.items()}
+        item_counts=defaultdict(int)
         for r in items:
             doc=txt(r.get(SHIP_ID));h=om.get(doc,{})
+            item_counts[doc]+=1
             cat,p=order_profiles.get(doc,("用途待核",""))
             add(OUT,h,r,h.get("出库时间"),num(r.get("实发数量")),cat,p)
+        order_audit=[]
+        for doc,h in om.items():
+            shipped=day(h.get("出库时间"))
+            order_audit.append({"单号":doc,"创建日期":day(h.get("创建时间")),"出库日期":shipped,
+                                "出库归属":shipped[:7] or "无有效出库日期","订单状态":txt(h.get("订单状态")),
+                                "物理仓":wh(pick(h,*WH)) or UNKNOWN,"商品行数":item_counts[doc],"来源":source(h)})
+        signed=[r for r in moves if r["操作"]==OUT]
+        missing_orders=[r for r in signed if r["单号"] not in om]
+        def order_count(rows):return len({r["单号"] for r in rows})
+        order_scope=(f"导入合计 {len(om)} 单、{len(items)} 商品行；按出库日期归入本月 {sum(r['出库归属']==month for r in order_audit)} 单。"
+                     f"本月动态签出 {order_count(signed)} 单、{-sum(r['变动量'] for r in signed)} 件，其中原表缺 {order_count(missing_orders)} 单、{-sum(r['变动量'] for r in missing_orders)} 件。")
+        if missing_orders:warn("发货订单覆盖不足",ot.path.name,order_scope)
 
         rt=table("returns")
         rh=rt.get(["退货列表"],[(RET_ID,),("完成时间","上架时间")])
@@ -282,10 +309,24 @@ def run(config):
             add(RET,h,r,pick(r,"上架时间") or pick(h,"上架时间","完成时间"),n,rc,p,orig,quality,txt(r.get("商品编码")))
 
         it=table("inbound")
+        freight=Freight()
+        freight.read(it,embedded=True)
+        if config.get("fob"):freight.read(table("fob"))
         ih=it.get(["海外仓储入库信息","入库单列表","入库单信息"],[(IN_ID,),("上架时间","实际上架时间")])
         im=heads(ih,IN_ID,["上架时间","物理仓-仓库名称"])
         detail=it.get(["商品信息","入库商品信息","入库单列表"],[(IN_ID,),SKU,("商品上架总数",)])
         boxes=it.get(["海外签收信息"],[(IN_ID,),SKU,("上架数",),("上架更新时间",)],True)
+        if config.get("inbound_extra"):
+            earlier=table("inbound_extra")
+            freight.read(earlier,embedded=True)
+            older=earlier.get(["海外仓储入库信息","入库单列表","入库单信息"],[(IN_ID,),("上架时间","实际上架时间")])
+            needed={r["单号"] for r in moves if r["操作"]==IN}-set(im)
+            added=heads([r for r in older if txt(r.get(IN_ID)) in needed],IN_ID,["上架时间","物理仓-仓库名称"])
+            im.update(added)
+            parts=earlier.get(["商品信息","入库商品信息","入库单列表"],[(IN_ID,),SKU,("商品上架总数",)])
+            detail.extend(r for r in parts if txt(r.get(IN_ID)) in added)
+            cartons=earlier.get(["海外签收信息"],[(IN_ID,),SKU,("上架数",),("上架更新时间",)],True)
+            boxes=(boxes or [])+[r for r in cartons or [] if txt(r.get(IN_ID)) in added]
         receipt=defaultdict(list)
         for r in boxes or []:receipt[txt(r.get(IN_ID)),txt(pick(r,*SKU))].append(r)
         totals=defaultdict(list)
@@ -306,6 +347,14 @@ def run(config):
                 if br and any(ns) and day(h.get("上架时间")).startswith(month):
                     warn("入库使用整单上架月",source(rs[0]),"箱明细与商品总数或日期未能齐核；跨月拆批待复核。")
 
+    inbound_view=[dict(r,数量依据="入库单上架",入库单上架=r["数量"],仅动态上架=0) for r in business if r["操作"]==IN and r["数量"]]
+    for r in moves:
+        if r["操作"]!=IN or (IN,r["单号"],r["物理仓"],r["SKU"]) in docs_sum:continue
+        h=im.get(r["单号"],{})
+        container,basis,tracking=freight.identify(h,{})
+        inbound_view.append({"SKU":r["SKU"],"上架时间":r["操作时间"],"日期":r["日期"],"海柜号":container,"物理仓":r["物理仓"],
+                             "数量":r["变动量"],"入库单上架":0,"仅动态上架":r["变动量"],"单号":r["单号"],"分类":"发货来源待确认",
+                             "数量依据":"库存动态；入库单数量待核","原跟踪号":tracking,"柜号依据":basis,"商品行":r["来源"],"单头":source(h) if h else ""})
     same_f,same_b=defaultdict(list),defaultdict(list)
     for (op,doc,w,sku),n in flow_sum.items():same_f[op,doc,w].append((sku,n,shortrefs(flow_ref[op,doc,w,sku])))
     for (op,doc,w,sku),n in docs_sum.items():same_b[op,doc,w].append((sku,n,shortrefs(doc_refs[op,doc,w,sku])))
@@ -345,8 +394,8 @@ def run(config):
             history.extend(json.loads(f.read_text("utf-8")))
     history.extend(r for r in prior_returns if r["月份"] not in archived)
     current_returns=[r for r in business if r["操作"]==RET]
-    payload={"month":month,"快照提示":snapshot_notes,"余额":balances,"单据":checks,"流水":moves,"业务":business,"提示":issues,
-             "退货历史":history+current_returns,"文件":{k:Path(config[k]).name for k in ("closing","opening","flow","orders","returns","inbound") if config.get(k)}}
+    payload={"month":month,"入库展示":inbound_view,"订单范围说明":order_scope,"订单导入明细":order_audit,"快照提示":snapshot_notes,"余额":balances,"单据":checks,"流水":moves,"业务":business,"提示":issues,
+             "退货历史":history+current_returns,"文件":{k:Path(config[k]).name for k in ("closing","opening","flow","orders","returns","inbound","fob","orders_extra","inbound_extra") if config.get(k)}}
     if not any([moves,business]):warn("当月无流水及业务","所选月份","请检查导出期间与筛选条件。")
     # Each run has its own files; earlier results and accounting entries remain available.
     dest=Path(tempfile.mkdtemp(prefix=datetime.now().strftime("核对_%H%M%S_"),dir=out))

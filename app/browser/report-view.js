@@ -6,13 +6,20 @@ window.addEventListener('message',function receive(event){
 if(window.opener)window.opener.postMessage({type:'stock-ready'},'*');
 function renderReport(payload){
 
+
 const D=payload;
 const $=id=>document.getElementById(id), esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=n=>n==null?'—':Number(n).toLocaleString('zh-CN');
 const sum=(rows,col)=>rows.reduce((n,r)=>n+(r[col]??0),0);
 const by=(rows,field,col)=>{const m=new Map;for(const r of rows)m.set(r[field],(m.get(r[field])||0)+(col?r[col]:1));return [...m].sort((a,b)=>b[1]-a[1])};
-const tabs=['月结差异','平台发货与收入','退货与KOL','入库与调拨','库存流水'];
-let tab=tabs[0],only=true,view=[],cols=[],page=0,months=new Set([D.month]),account={};
+const tabs=['月结差异','平台发货与收入','退货与KOL','调拨与来源','库存流水','入库汇总'];
+function grouped(rows,fields,measure){
+  const m=new Map();
+  for(const r of rows){const keys=fields.map(f=>r[f]??'');const id=JSON.stringify(keys);if(!m.has(id))m.set(id,Object.fromEntries(fields.map((f,i)=>[f,keys[i]])));const g=m.get(id);g[measure]=(g[measure]??0)+r[measure]}
+  return [...m.values()].sort((a,b)=>fields.reduce((order,k)=>order||String(a[k]).localeCompare(String(b[k]),'zh-CN',{numeric:true}),0));
+}
+function skuTable(rows,fields,measure){return '<article><h2>按 SKU 汇总</h2>'+table(grouped(search(rows),fields,measure),[...fields,measure])+'</article>'}
+let tab=location.hash==='#inbound'?tabs[5]:tabs[0],only=true,view=[],cols=[],page=0,months=new Set([D.month]),account={};
 const mem='谷仓月结账面数量-'+D.month;
 try{account=JSON.parse(localStorage.getItem(mem)||'{}')??{}}catch{}
 function stat(title,n){return '<div class="card"><small>'+esc(title)+'</small><b>'+fmt(n)+'</b></div>'}
@@ -25,7 +32,7 @@ function download(name,blob){const a=document.createElement('a');a.href=URL.crea
 function csv(){const quote=v=>{let s=String(v??'');if(typeof v==='string'&&/^[\s]*[=+@-]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"'};download(D.month+'_'+tab+'.csv',new Blob(['\ufeff'+[cols,...view.map(r=>cols.map(k=>r[k]))].map(r=>r.map(quote).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}))}
 const revenueKey=(w,p)=>JSON.stringify([w,p]);
 function render(){
-  $('nav').innerHTML=tabs.map(x=>'<button aria-current="'+(x===tab)+'">'+esc(x)+'</button>').join('');
+  $('nav').innerHTML=[tabs[0],tabs[5],tabs[1],tabs[2],tabs[3],tabs[4]].map(x=>'<button aria-current="'+(x===tab)+'">'+esc(x)+'</button>').join('');
   for(const b of $('nav').children)b.onclick=()=>{tab=b.textContent;page=0;$('find').value='';render()};
   const bal=scope(D.余额),ck=scope(D.单据),biz=scope(D.业务),mv=scope(D.流水);
   let html='',after=()=>{};
@@ -42,7 +49,8 @@ function render(){
   }else if(tab===tabs[1]){
     const sent=biz.filter(r=>r.操作==='出库单签出');const groups=new Map;
     for(const r of sent){const key=revenueKey(r.物理仓,r.平台);if(!groups.has(key))groups.set(key,{仓:r.物理仓,平台:r.平台,实发:0,销售:0,待核:0});const g=groups.get(key);g.实发+=r.数量;if(r.分类==='销售候选')g.销售+=r.数量;else if(r.分类.includes('待核'))g.待核+=r.数量}
-    html=bars('平台实际发货 · 含各用途',by(sent,'平台','数量'))+'<article><h2>账面数量二次核对</h2><p class="note">待确认数量 = 销售候选实发 − 已确认数量。按仓、平台填入本月件数；空白表示未填。用途待核单独列示。换电脑或重新生成报告前可导出录入值。</p><button id="saveAcct">导出账面录入</button> <label>恢复录入 <input type="file" id="loadAcct" accept=".json"></label><div class="scroll"><table><thead><tr>'+['物理仓','平台','实发','销售候选','用途待核','账面已确认','待确认数量'].map(v=>'<th>'+v+'</th>').join('')+'</tr></thead><tbody>'+[...groups].map(([k,g])=>'<tr>'+[g.仓,g.平台,g.实发,g.销售,g.待核].map(v=>'<td>'+esc(v)+'</td>').join('')+'<td><input class="amt" type="number" min="0" step="1" data-k="'+esc(k)+'" data-n="'+g.销售+'" value="'+esc(account[k]??'')+'"></td><td>'+fmt(account[k]==null?null:g.销售-account[k])+'</td></tr>').join('')+'</tbody></table></div></article>'+listing('逐笔发货',search(sent),['单号','日期','物理仓','平台','SKU','数量','分类','仓库依据','商品行']);
+    const summary=by(D.订单导入明细,'出库归属').map(([m,n])=>({出库归属:m,订单数:n,商品行数:sum(D.订单导入明细.filter(r=>r.出库归属===m),'商品行数')}));
+    html='<article><h2>订单文件覆盖情况 · 全文件</h2><p>'+esc(D.订单范围说明)+'</p>'+table(summary,['出库归属','订单数','商品行数'])+'<details><summary>查看原表订单、创建日期和出库日期</summary>'+table(search(scope(D.订单导入明细)),['单号','创建日期','出库日期','订单状态','物理仓','商品行数','来源'])+'</details></article>'+bars('本月订单表已覆盖的实发件数 · 分平台',by(sent,'平台','数量'))+'<article><h2>账面数量二次核对</h2><p class="note">待确认数量 = 销售候选实发 − 已确认数量。按仓、平台填入本月件数；空白表示未填。用途待核单独列示。换电脑或重新生成报告前可导出录入值。</p><button id="saveAcct">导出账面录入</button> <label>恢复录入 <input type="file" id="loadAcct" accept=".json"></label><div class="scroll"><table><thead><tr>'+['物理仓','平台','实发','销售候选','用途待核','账面已确认','待确认数量'].map(v=>'<th>'+v+'</th>').join('')+'</tr></thead><tbody>'+[...groups].map(([k,g])=>'<tr>'+[g.仓,g.平台,g.实发,g.销售,g.待核].map(v=>'<td>'+esc(v)+'</td>').join('')+'<td><input class="amt" type="number" min="0" step="1" data-k="'+esc(k)+'" data-n="'+g.销售+'" value="'+esc(account[k]??'')+'"></td><td>'+fmt(account[k]==null?null:g.销售-account[k])+'</td></tr>').join('')+'</tbody></table></div></article>'+listing('逐笔发货',search(sent),['单号','日期','物理仓','平台','SKU','数量','分类','仓库依据','商品行']);
     after=()=>{const save=()=>{try{localStorage.setItem(mem,JSON.stringify(account))}catch{}};for(const input of document.querySelectorAll('.amt'))input.onchange=()=>{if(!input.validity.valid){input.reportValidity();return}const k=input.dataset.k;if(input.value==='')delete account[k];else account[k]=Number(input.value);input.parentElement.nextElementSibling.textContent=fmt(account[k]==null?null:Number(input.dataset.n)-account[k]);save()};$('saveAcct').onclick=()=>download('账面件数_'+D.month+'.json',new Blob([JSON.stringify({month:D.month,account})]));$('loadAcct').onchange=async e=>{try{const a=JSON.parse(await e.target.files[0].text());if(a.month!==D.month||!a.account||typeof a.account!=='object'||Object.values(a.account).some(n=>!Number.isInteger(n)||n<0))throw Error();account=a.account;save();render()}catch{alert('请选择本月从本页导出的账面录入文件。')}}};
   }else if(tab===tabs[2]){
     const available=[...new Set([D.month,...D.退货历史.map(r=>r.月份)])].sort();
@@ -58,15 +66,22 @@ function render(){
   }else if(tab===tabs[3]){
     const rows=biz.filter(r=>r.操作==='入库上架'||['FBA补货','调拨用途待核','用途待核'].includes(r.分类));
     html=bars('分仓实际上架 · 件',by(rows.filter(r=>r.操作==='入库上架'),'物理仓','数量'))+'<p>「常规入库」只说明仓库操作。美转加调拨请用已完成询价单的订单号核对出库单，再核对目的仓入库单与 SKU。跨仓路线和 FOB 来源需另有对应记录。</p>'+listing('入库来源与发货用途',search(rows),['操作','日期','单号','物理仓','SKU','数量','分类','商品行','单头']);
+  }else if(tab===tabs[5]){
+    const rows=search(scope(D.入库展示));
+    const fields=['SKU','上架时间','海柜号','物理仓','数量依据'];
+    html='<div class="cards">'+stat('入库单上架 · 件',sum(rows,'入库单上架'))+stat('仅动态上架 · 件',sum(rows,'仅动态上架'))+stat('入库单数',new Set(rows.map(r=>r.单号)).size)+stat('SKU 数',new Set(rows.map(r=>r.SKU)).size)+'</div><article><h2>按 SKU、上架时间和海柜号汇总</h2>'+table(grouped(rows,fields,'数量'),[...fields,'数量'])+'</article>'+listing('入库单与 FOB 柜号依据',rows,['SKU','上架时间','海柜号','物理仓','数量','数量依据','单号','原跟踪号','柜号依据','商品行']);
   }else{
     html=bars('动态净变动 · 保留原始方向',by(mv,'操作','变动量'))+listing('库存流水 · 含品质转换和调整',search(mv),['日期','物理仓','SKU','操作','单号','品质','变动量','备注','来源']);
   }
+  if(tab===tabs[1])html+=skuTable(biz.filter(r=>r.操作==='出库单签出'),['SKU','平台','物理仓'],'数量');
+  if(tab===tabs[2])html+=skuTable(scope(D.退货历史).filter(r=>months.has(r.月份)),['SKU','分类','物理仓'],'数量');
+  if(tab===tabs[3])html+=skuTable(biz.filter(r=>r.操作==='入库上架'||['FBA补货','调拨用途待核','用途待核'].includes(r.分类)),['SKU','操作','分类','物理仓'],'数量');
+  if(tab===tabs[4])html+=skuTable(mv,['SKU','物理仓','操作'],'变动量');
   $('body').innerHTML=html;after();$('prev').onclick=()=>{page--;render()};$('next').onclick=()=>{page++;render()};
 }
 $('period').textContent=D.month+' 月结　 /　数量单位为件，整机与配件可按 SKU 追查';
 const warehouses=[...new Set([...D.余额,...D.业务,...D.退货历史].map(r=>r.物理仓))].sort();
 $('wh').innerHTML='<option value="">全部物理仓</option>'+warehouses.map(w=>'<option>'+esc(w)+'</option>').join('');
 $('wh').onchange=()=>{page=0;render()};$('find').oninput=()=>{page=0;render()};$('csv').onclick=csv;
-$('sources').innerHTML=Object.entries(D.文件).map(([k,v])=>'<p>'+({closing:'期末快照',opening:'期初快照',flow:'库存动态',orders:'订单列表',returns:'退货列表',inbound:'入库单列表'}[k])+' · '+esc(v)+'</p>').join('')+'<p>库存取良品可售与预占、不良品可售与预占。品质转换仅按实际有记录的一侧计算。退货以上架或完成日期归月，跨月线索见单据对照。</p>';render();
-
+$('sources').innerHTML=Object.entries(D.文件).map(([k,v])=>'<p>'+({closing:'期末快照',opening:'期初快照',flow:'库存动态',orders:'订单列表',returns:'退货列表',inbound:'入库单列表',fob:'莫若 FOB',orders_extra:'跨月订单补充',inbound_extra:'跨月入库补充'}[k])+' · '+esc(v)+'</p>').join('')+'<p>库存取良品可售与预占、不良品可售与预占。品质转换仅按实际有记录的一侧计算。退货以上架或完成日期归月，跨月线索见单据对照。</p>';render();
 }

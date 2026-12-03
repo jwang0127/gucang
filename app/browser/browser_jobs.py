@@ -47,8 +47,10 @@ def pivot(wb,target,title,source,key,measures,filters=(),selected=None,chart=Fal
     allrows=iter(source.values);names=list(next(allrows));data=list(allrows)
     if not data:
         target.append(["本期无记录"]);return
-    k=names.index(key);fields=[names.index(m) for m in measures];pages=[names.index(m) for m in filters]
-    dims={k,*pages};maps=[{} for _ in names]
+    row_names=[key] if isinstance(key,str) else list(key)
+    keys=[names.index(name) for name in row_names]
+    fields=[names.index(m) for m in measures];pages=[names.index(m) for m in filters]
+    dims={*keys,*pages};maps=[{} for _ in names]
     cachefields=[];pivotfields=[]
     for i,name in enumerate(names):
         if i in dims:
@@ -58,7 +60,7 @@ def pivot(wb,target,title,source,key,measures,filters=(),selected=None,chart=Fal
                 if val not in m:m[val]=len(m)
             items=[pc.Missing() if v is None else pc.Text(v=str(v)) for v in m]
             shared=pc.SharedItems(_fields=items,containsBlank=True if None in m else None)
-            pf=pt.PivotField(axis="axisRow" if i==k else "axisPage",
+            pf=pt.PivotField(axis="axisRow" if i in keys else "axisPage",outline=False,compact=False,
                           items=[pt.FieldItem(x=j) for j in range(len(m))],
                           showAll=False,defaultSubtotal=False)
         else:
@@ -77,26 +79,26 @@ def pivot(wb,target,title,source,key,measures,filters=(),selected=None,chart=Fal
     totals=defaultdict(lambda:[0]*len(fields))
     for row in data:
         if all(row[names.index(f)]==v for f,v in selected.items()):
-            for j,i in enumerate(fields):totals[row[k]][j]+=row[i] or 0
+            for j,i in enumerate(fields):totals[tuple(row[k] for k in keys)][j]+=row[i] or 0
     target["A1"]=title;target["A1"].font=Font(size=16,bold=True,color="184D52")
     for j,p in enumerate(pages,3):
         target.cell(j,1,names[p]);target.cell(j,2,selected.get(names[p],"(全部)"))
     start=4+len(pages)
-    for j,name in enumerate([key,*measures],1):target.cell(start,j,name)
+    for j,name in enumerate([*row_names,*measures],1):target.cell(start,j,name)
     header(target,start)
     for i,(label,vals) in enumerate(totals.items(),start+1):
-        target.cell(i,1,label)
-        for j,v in enumerate(vals,2):target.cell(i,j,v)
+        for j,v in enumerate((*label,*vals),1):target.cell(i,j,v)
     end=start+len(totals)+1
     target.cell(end,1,"总计")
-    for j in range(len(fields)):target.cell(end,2+j,sum(r[j] for r in totals.values()))
+    offset=len(keys)+1
+    for j in range(len(fields)):target.cell(end,offset+j,sum(r[j] for r in totals.values()))
     target.column_dimensions["A"].width=39
-    for j in range(len(fields)):target.column_dimensions[col(2+j)].width=24
+    for j in range(2,len(keys)+len(fields)+1):target.column_dimensions[col(j)].width=24
     table=pt.TableDefinition(name="Analysis"+str(wb.index(target)+1),cacheId=wb.index(target)+1,dataCaption="值",createdVersion=6,updatedVersion=6,
-        location=pt.Location(ref=f"A{start}:{col(1+len(fields))}{end}",firstHeaderRow=1,firstDataRow=1,firstDataCol=1,
+        compact=False,outline=False,compactData=False,location=pt.Location(ref=f"A{start}:{col(len(keys)+len(fields))}{end}",firstHeaderRow=1,firstDataRow=1,firstDataCol=len(keys),
                              rowPageCount=len(pages),colPageCount=1 if pages else 0),
-        pivotFields=pivotfields,rowFields=[pt.RowColField(x=k)],
-        rowItems=[pt.RowColItem(x=[pt.Index(v=maps[k][v])]) for v in totals]+[pt.RowColItem(t="grand",x=[pt.Index()])],
+        pivotFields=pivotfields,rowFields=[pt.RowColField(x=k) for k in keys],
+        rowItems=[pt.RowColItem(x=[pt.Index(v=maps[k][v]) for k,v in zip(keys,group)]) for group in totals]+[pt.RowColItem(t="grand",x=[pt.Index()])],
         colFields=[pt.RowColField(x=-2)] if len(fields)>1 else [],
         colItems=[pt.RowColItem(i=j,x=[pt.Index()]) for j in range(len(fields))],
         pageFields=[pt.PageField(fld=p,item=maps[p].get(selected.get(names[p])) if names[p] in selected else None,hier=-1) for p in pages],
@@ -104,7 +106,7 @@ def pivot(wb,target,title,source,key,measures,filters=(),selected=None,chart=Fal
         pivotTableStyleInfo=pt.PivotTableStyle(name="PivotStyleMedium9",showRowHeaders=True,showColHeaders=True))
     table.cache=cache;target.add_pivot(table)
     if chart and totals:
-        ch=BarChart();ch.title=title;ch.add_data(Reference(target,min_col=2,max_col=1+len(fields),min_row=start,max_row=end-1),titles_from_data=True)
+        ch=BarChart();ch.title=title;ch.add_data(Reference(target,min_col=offset,max_col=len(keys)+len(fields),min_row=start,max_row=end-1),titles_from_data=True)
         ch.set_categories(Reference(target,min_col=1,min_row=start+1,max_row=end-1));target.add_chart(ch,"G3")
 
 
@@ -164,20 +166,25 @@ def fee_book(data,out):
 
 def stock_book(data,out):
     wb=Workbook();wb.remove(wb.active)
-    overview,ship,ret=[wb.create_sheet(n) for n in ("库存总览","发货","退货")]
+    overview,received,ship,ret=[wb.create_sheet(n) for n in ("库存总览","入库汇总","发货","退货")]
     def source(name,rows,fallback):
         cols=list(rows[0]) if rows else fallback
         return sheet(wb,name,cols,([r.get(k) for k in cols] for r in rows))
     balances=source("余额底表",data["余额"],["物理仓","SKU","期末良品","期末不良","状态"])
     sent=source("发货底表",[r for r in data["业务"] if r["操作"]==reconcile.OUT],["月份","物理仓","平台","分类","SKU","数量"])
     returns=source("退货底表",data["退货历史"],["月份","物理仓","平台","分类","SKU","数量"])
-    for name,rows in [("单据对照",data["单据"]),("当月流水",data["流水"]),("入库底表",[r for r in data["业务"] if r["操作"]==reconcile.IN]),("导入提示",data["提示"])]:
+    receipts=source("入库底表",data["入库展示"],["SKU","上架时间","海柜号","物理仓","入库单上架","仅动态上架","数量依据"])
+    for name,rows in [("单据对照",data["单据"]),("当月流水",data["流水"]),("导入提示",data["提示"])]:
         source(name,rows,["说明"])
     amounts=["良品净变动","不良净变动"] if data.get("快照提示",{}).get("期末") else ["期末良品","期末不良"]
     pivot(wb,overview,"库存总览 / "+data["month"],balances,"物理仓",amounts,["SKU","状态"],chart=True)
-    pivot(wb,ship,"各平台发货",sent,"平台",["数量"],["物理仓","分类","SKU"],chart=True)
+    pivot(wb,received,"入库汇总",receipts,["SKU","上架时间","海柜号","物理仓"],["入库单上架","仅动态上架"],["数量依据"],chart=True)
+    pivot(wb,ship,"各平台发货",sent,["SKU","平台"],["数量"],["物理仓","分类"],chart=True)
+    ship["A2"]=data["订单范围说明"]
     sel={"月份":data["month"]} if any(r["月份"]==data["month"] for r in data["退货历史"]) else {}
-    pivot(wb,ret,"各渠道退货",returns,"分类",["数量"],["月份","物理仓","SKU"],sel,chart=True)
+    pivot(wb,ret,"各渠道退货",returns,["SKU","分类"],["数量"],["月份","物理仓"],sel,chart=True)
+    for ws in wb:
+        if ws.title not in ("库存总览","入库汇总","发货","退货","单据对照"):ws.sheet_state="hidden"
     wb.save(out)
 
 

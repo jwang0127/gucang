@@ -1,9 +1,10 @@
 'use strict';
 const el=id=>document.getElementById(id);
-const fields={closing:'本月末物理仓库存',flow:'库存动态列表',orders:'订单列表',returns:'退货列表',inbound:'入库单列表',opening:'上月末快照（可选）'};
+const fields={closing:'本月末物理仓库存',flow:'库存动态列表',orders:'订单列表',returns:'退货列表',inbound:'入库单列表',opening:'上月末库存快照',fob:'莫若 FOB / 报关明细',orders_extra:'跨月订单补充',inbound_extra:'跨月入库补充'};
+const required=['closing','flow','orders','returns','inbound'];
 for(const [key,name] of Object.entries(fields)){
   const wrap=document.createElement('div'),label=document.createElement('label'),input=document.createElement('input');
-  label.htmlFor=input.id=key;label.textContent=name;input.type='file';input.accept='.xlsx';wrap.append(label,input);el('stockInputs').append(wrap);
+  label.htmlFor=input.id=key;label.textContent=name;input.type='file';input.accept='.xlsx';wrap.append(label,input);el(required.includes(key)?'stockInputs':'stockOptional').append(wrap);
 }
 const today=new Date(),prev=new Date(today.getFullYear(),today.getMonth()-1,1);
 el('month').value=prev.getFullYear()+'-'+String(prev.getMonth()+1).padStart(2,'0');
@@ -125,16 +126,8 @@ let transient={};
 async function saved(){try{return {...await historyStore('readonly',(s,out)=>{const c=s.openCursor();c.onsuccess=()=>{if(c.result){out[c.result.key]=c.result.value;c.result.continue();}};}),...transient};}catch{return transient;}}
 async function retain(h){Object.assign(transient,h);try{await historyStore('readwrite',s=>{for(const [k,v] of Object.entries(h))s.put(v,k);});return true;}catch{return false;}}
 const urls=new Map();
-function resultLinks(id,files){
-  const div=el(id);div.replaceChildren();
-  for(const url of urls.get(id)||[])URL.revokeObjectURL(url);
-  const fresh=[];
-  for(const [name,bytes] of files){
-    const html=name.endsWith('.html'),url=URL.createObjectURL(new Blob([bytes],{type:html?'text/html;charset=utf-8':name.endsWith('.json')?'application/json':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
-    fresh.push(url);const a=document.createElement('a');a.href=url;a.download=name;a.textContent='下载 '+name;div.append(a);
-    if(html){
-      const payload=JSON.parse(utf8.decode(files.find(([key])=>key==='data.json')[1]));
-      const view=document.createElement('a');view.href='app/browser/report-view.html';view.textContent='打开逐单报告';
+function reportLink(payload,title,hash){
+      const view=document.createElement('a');view.href='app/browser/report-view.html'+hash;view.textContent=title;
       view.onclick=event=>{
         event.preventDefault();const popup=window.open(view.href,'_blank');
         if(!popup){el('status').textContent='请下载月结对照.html，双击即可查看报告。';return;}
@@ -144,7 +137,18 @@ function resultLinks(id,files){
         }};
         window.addEventListener('message',send);
       };
-      div.append(view);
+      return view;
+}
+function resultLinks(id,files){
+  const div=el(id);div.replaceChildren();
+  for(const url of urls.get(id)||[])URL.revokeObjectURL(url);
+  const fresh=[];
+  for(const [name,bytes] of files){
+    const html=name.endsWith('.html'),url=URL.createObjectURL(new Blob([bytes],{type:html?'text/html;charset=utf-8':name.endsWith('.json')?'application/json':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+    fresh.push(url);const a=document.createElement('a');a.href=url;a.download=name;a.textContent='下载 '+name;div.append(a);
+    if(html){
+      const payload=JSON.parse(utf8.decode(files.find(([key])=>key==='data.json')[1]));
+      div.prepend(reportLink(payload,'查看本月差异',''),reportLink(payload,'查看入库与柜号','#inbound'));
     }
   }
   urls.set(id,fresh);
@@ -188,10 +192,55 @@ function addBills(event){
 el('folder').onchange=el('feeFiles').onchange=addBills;
 el('clearBills').onclick=()=>{billFiles.clear();refreshBills();};
 el('importData').onchange=()=>refreshBills();
-for(const k of Object.keys(fields))el(k).addEventListener('change',()=>{
-  const count=Object.keys(fields).filter(key=>key!=='opening'&&el(key).files.length).length;
-  el('stockCount').textContent='已选 '+count+' / 5 项必需文件';
-});
+function refreshStock(){
+  const missing=required.filter(k=>!el(k).files.length);
+  el('stockCount').textContent=missing.length?'还缺 '+missing.map(k=>fields[k]).join('、'):'五类文件已齐';
+  el('stockRun').disabled=!!missing.length;
+}
+function setStockFile(key,file){const dt=new DataTransfer();dt.items.add(file);el(key).files=dt.files}
+function role(name){
+  const explicit=/^(closing|flow|orders|returns|inbound|opening|fob|orders_extra|inbound_extra)__/.exec(name);
+  if(explicit)return explicit[1];
+  if(/FOB|报关单.*出口/i.test(name))return 'fob';
+  if(/物理仓库存/.test(name)){
+    const stamp=name.match(/(20\d{6})(?!\d)/)?.[1];
+    const start=new Date(el('month').value+'-01T12:00:00');start.setDate(0);
+    const previous=start.getFullYear()+String(start.getMonth()+1).padStart(2,'0')+String(start.getDate()).padStart(2,'0');
+    return stamp===previous?'opening':'closing';
+  }
+  if(/库存动态/.test(name))return 'flow';
+  if(/退货列表|谷仓退货汇总/.test(name))return 'returns';
+  if(/海外仓储入库信息|入库单列表/.test(name))return 'inbound';
+  if(/订单列表/.test(name)&&!/平台订单/.test(name))return 'orders';
+}
+function acceptStock(files){
+  const groups=new Map(),unknown=[];
+  for(const f of files){if(!/\.xlsx$/i.test(f.name)||f.name.startsWith('~$'))continue;
+    const k=role(f.name);if(!k){unknown.push(f.name);continue}
+    if(!groups.has(k))groups.set(k,[]);groups.get(k).push(f)}
+  const choices=el('stockChoices');choices.replaceChildren();
+  for(const [k,group] of groups){
+    if(group.length===1){setStockFile(k,group[0]);continue}
+    el(k).value='';
+    const label=document.createElement('label'),select=document.createElement('select');
+    const supplement=group.length===2&&['orders','inbound'].includes(k)&&!groups.has(k+'_extra')?k+'_extra':null;
+    label.textContent=fields[k]+'有多份，请指定主文件'+(supplement?'（另一份用于补跨月记录）':'')+' ';select.add(new Option('请选择',''));
+    for(const [i,f] of group.entries())select.add(new Option(f.webkitRelativePath||f.name,String(i)));
+    select.onchange=()=>{
+      if(select.value===''){el(k).value='';if(supplement)el(supplement).value=''}
+      else{const i=Number(select.value);setStockFile(k,group[i]);if(supplement){setStockFile(supplement,group[1-i]);el('extraRoles').open=true}}
+      refreshStock();
+    };
+    label.append(select);choices.append(label);
+  }
+  if(unknown.length){const p=document.createElement('p');p.textContent='未识别，可在下方手动指定：'+unknown.join('、');choices.append(p)}
+  if(groups.size)el('stockRoles').open=required.some(k=>!el(k).files.length);
+  if(Object.keys(fields).some(k=>!required.includes(k)&&el(k).files.length))el('extraRoles').open=true;
+  refreshStock();
+}
+for(const id of ['stockBatch','stockFolder'])el(id).onchange=e=>{acceptStock(e.target.files);e.target.value=''};
+for(const k of Object.keys(fields))el(k).onchange=refreshStock;
+refreshStock();
 function showReview(records,files,bills){
   const urlsByPath=new Map(files);
   for(const rec of records){
@@ -218,7 +267,7 @@ function showReview(records,files,bills){
   el('fee').classList.toggle('reviewing',records.length>0);
 }
 async function run(mode){
-  const ids=['feeRun','stockRun','feeTab','stockTab','folder','feeFiles','clearBills','importData','month',...Object.keys(fields)];
+  const ids=['feeRun','stockRun','feeTab','stockTab','folder','feeFiles','clearBills','importData','month','stockBatch','stockFolder',...Object.keys(fields)];
   el('selection').inert=true;
   document.querySelector('.month-shell nav').inert=true;
   ids.forEach(i=>el(i).disabled=true);
@@ -228,7 +277,7 @@ async function run(mode){
     const config={};
     if(mode==='stock'){
       if(!el('month').value)throw Error('请选择核对月份。');
-      for(const key of Object.keys(fields)){const f=el(key).files[0];if(f)config[key]=f.name;else if(key!=='opening')throw Error('请选择'+fields[key]+'。');}
+      for(const key of Object.keys(fields)){const f=el(key).files[0];if(f)config[key]=f.name;else if(required.includes(key))throw Error('请选择'+fields[key]+'。');}
     }
     await engine(msg);
     if(mode==='fee'){
@@ -249,11 +298,22 @@ async function run(mode){
       msg('正在核对库存单据并生成看板…');
       const files=Object.entries(config).map(([k,name])=>[k+'/'+name,el(k).files[0]]);
       const out=await request({cmd:{mode:'stock',month:el('month').value,inputs:config},files,history:await saved()});
-      const stored=await retain(out.history);resultLinks('stockLinks',out.files);
+      const stored=await retain(out.history);
+      const latest=Object.keys(out.history).find(k=>k.endsWith('/data.json'));
+      if(latest){try{localStorage.setItem('last-stock-'+out.month,latest)}catch{}}
+      el('lastStock').replaceChildren();resultLinks('stockLinks',out.files);
       msg(out.month+' 库存核对完成。'+(stored?'本月库存结果已可用于费用匹配。':'浏览器未保存历史，请下载 data.json 供下次导入。'));
     }
   }catch(e){msg('无法完成：'+e.message);}
-  finally{el('selection').inert=false;document.querySelector('.month-shell nav').inert=false;ids.forEach(i=>el(i).disabled=false);el('feeRun').disabled=![...billFiles.keys()].some(isExcel);}
+  finally{el('selection').inert=false;document.querySelector('.month-shell nav').inert=false;ids.forEach(i=>el(i).disabled=false);el('feeRun').disabled=![...billFiles.keys()].some(isExcel);refreshStock();}
 }
 el('feeRun').onclick=()=>run('fee');el('stockRun').onclick=()=>run('stock');
 refreshBills();
+async function showSavedStock(){
+  const month=el('month').value;el('lastStock').replaceChildren();
+  let key;try{key=localStorage.getItem('last-stock-'+month)}catch{}
+  if(!key)return;
+  try{const data=JSON.parse((await saved())[key]);if(el('month').value===month)el('lastStock').append(reportLink(data,'打开本月上次核对',''))}catch{}
+}
+el('month').addEventListener('change',()=>{resultLinks('stockLinks',[]);showSavedStock()});
+showSavedStock();

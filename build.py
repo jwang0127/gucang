@@ -39,7 +39,7 @@ with ZipFile(buffer, "w", ZIP_DEFLATED) as archive:
             for path in sorted(info.rglob("*")):
                 if path.is_file() and ("license" in str(path.relative_to(info)).lower() or path.name == "METADATA"):
                     archive.write(path, "lib/" + path.relative_to(directory.parent).as_posix())
-    for rel in ("app/fees.py", "app/reconcile.py", "app/report.html", "app/browser/browser_jobs.py"):
+    for rel in ("app/fees.py", "app/reconcile.py", "app/containers.py", "app/report.html", "app/browser/browser_jobs.py"):
         archive.write(root / rel, "app/" + Path(rel).name)
 assets["app.zip"] = base64.b64encode(buffer.getvalue()).decode("ascii")
 (root / "app/browser/engine-data.js").write_text("globalThis.gcAssets=" + json.dumps(assets) + ";", encoding="utf-8")
