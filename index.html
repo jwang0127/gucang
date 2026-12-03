@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="zh-CN" data-engine="app/browser/engine-data.js?v=fee-pivot-1">
+<html lang="zh-CN" data-engine="app/browser/engine-data.js?v=fee-summary-2">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file: 'wasm-unsafe-eval'; worker-src blob:; style-src 'self' file:; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
   <title>月结 · 谷仓费用合并</title><link rel="stylesheet" href="app/browser/workspace.css?v=fee-progress-1">
-<link rel="stylesheet" href="app/browser/navigation.css?v=issue-links-1"><link rel="stylesheet" href="app/browser/cost-board.css?v=1"></head>
+<link rel="stylesheet" href="app/browser/navigation.css?v=issue-links-1"><link rel="stylesheet" href="app/browser/cost-board.css?v=2"></head>
 <body>
 <header class="month-shell"><a class="month-brand" href="index.html" aria-label="月结首页"><i class="mark" aria-hidden="true"><b></b><b></b><b></b></i>月结</a>
 <nav aria-label="月结业务"><div class="month-group" role="group" aria-labelledby="warehouse-group"><span id="warehouse-group">谷仓</span><a id="feeTab" href="#fee" aria-current="page">费用合并</a><a id="analysisTab" href="index.html#analysis">费用与 SKU</a><a id="stockTab" href="#stock">库存核对</a></div>
@@ -16,6 +16,12 @@
 <a href="https://pcn11co6xis9.feishu.cn/wiki/TsmdweK4Li7Y9NkTa97ci4JAnJy" target="_blank" rel="noopener noreferrer">月结各平台问题汇总 ↗</a></div>
 
   <section class="month-overview" aria-labelledby="monthBoardTitle"><header><h2 id="monthBoardTitle">月结进度</h2><input type="month" id="boardMonth" aria-label="查看核对月份"></header><div id="monthCards"></div></section>
+  <section class="board-section" id="skuSummary" hidden aria-labelledby="skuSummaryTitle">
+    <h2 id="skuSummaryTitle">SKU 费用汇总</h2>
+    <div class="board-tools"><label><input id="summarySplit" type="checkbox" checked> 多 SKU 物流费按件数分摊</label><label>费用范围<select id="summaryScope"><option value="logistics">正向与逆向物流费</option><option value="all">全部费用</option></select></label></div>
+    <p>正向取 Order Fees，逆向取 Return Fees。多品发货按出库件数，退货优先按退单申报件数；人工补录优先。金额为原币未税净额。</p>
+    <div id="summaryPivot"></div><div class="board-tools"><button id="pivotExport" class="primary" disabled>导出当前 SKU 汇总透视表</button><span id="summaryStatus" role="status"></span></div><div class="outputs" id="pivotLinks"></div>
+  </section>
   <section id="fee" aria-labelledby="feeTitle">
     <header class="intro"><h1 id="feeTitle">谷仓费用合并</h1><p>按账期合并费用，按币种核对发票。</p></header>
     <div class="layout"><div class="work">
@@ -38,15 +44,15 @@
   </section>
   <section id="analysis" hidden aria-labelledby="analysisTitle">
     <header class="intro"><h1 id="analysisTitle">费用与 SKU</h1><p>从账单费用下钻到单据，补录 SKU 分摊后导出原生 Excel 透视表。</p></header>
-    <div class="board-tools"><label>费用合并工作簿 <input id="boardFile" type="file" accept=".xlsx"></label><label>库存结果或谷仓订单、退货明细 <input id="boardStock" type="file" accept=".json,.xlsx" multiple></label><button id="pivotExport" class="primary" disabled>导出 Excel 数据透视表</button></div>
-    <p id="boardStatus" role="status"></p><div class="outputs" id="pivotLinks"></div>
+    <div class="board-tools"><label>费用合并工作簿 <input id="boardFile" type="file" accept=".xlsx"></label><label>库存结果或谷仓订单、退货明细 <input id="boardStock" type="file" accept=".json,.xlsx" multiple></label></div>
+    <p id="boardStatus" role="status"></p>
     <div id="boardContent" hidden>
       <div class="pivot-grid"><section><h2>费用大类</h2><div id="groupPivot"></div><h2>平台与记账归属</h2><div id="channelPivot"></div></section>
       <section><h2>收费子项</h2><div id="servicePivot"></div></section></div>
       <section class="board-section"><h2>SKU 费用透视</h2><p>金额按原币、未税统计。选择费用大类、平台或 SKU 可查看对应的底表行。</p><div id="skuPivot"></div></section>
       <section class="board-section"><h2>退货费用按 SKU</h2><div id="returnPivot"></div></section>
       <section class="board-section" id="ledgerPanel"><h2>费用底表与 SKU 补录</h2><p>选 SKU 可查到它参与的多品订单。整票金额和该 SKU 已分金额分列展示。</p>
-      <div class="board-tools"><label>费用大类<select id="groupFilter"></select></label><label>记账归属<select id="channelFilter"></select></label><label>SKU<select id="skuFilter"></select></label><label>搜索单号或原表行<input type="search" id="ledgerSearch"></label><button id="clearFilter">清除筛选</button></div>
+      <div class="board-tools"><label>费用大类<select id="groupFilter"></select></label><label>记账归属<select id="channelFilter"></select></label><label>SKU<select id="skuFilter"></select></label><label>币种<select id="currencyFilter"></select></label><label>搜索单号或原表行<input type="search" id="ledgerSearch"></label><button id="clearFilter">清除筛选</button></div>
       <div id="ledgerRows"></div><div class="board-tools"><button id="ledgerPrev">上一页</button><span id="ledgerCount"></span><button id="ledgerNext">下一页</button></div></section>
     </div>
     <section class="board-section"><h2>平台结算订单与谷仓出库</h2><div id="sharedOrders"></div></section>
@@ -65,9 +71,9 @@
   </section>
   <p id="status" role="status" aria-live="polite" aria-atomic="true"></p>
 </main>
-<footer class="rail"><span>月结</span><span>2026.12.03 · 费用透视 v1.0</span><span>文件仅在当前浏览器中处理</span></footer>
+<footer class="rail"><span>月结</span><span>2026.12.03 · SKU 费用汇总 v1.1</span><span>文件仅在当前浏览器中处理</span></footer>
 <script src="app/browser/month-book.js?v=1"></script>
-<script src="app/browser/engine/manifest.js?v=fee-pivot-1"></script>
+<script src="app/browser/engine/manifest.js?v=fee-summary-2"></script>
 <script src="app/browser/engine-loader.js?v=1"></script>
 <script src="app/browser/invoice-ocr.js?v=2"></script>
-<script src="app/browser/client.js?v=fee-pivot-1"></script><script src="app/browser/cost-model.js?v=1"></script><script src="app/browser/cost-board.js?v=1"></script></body></html>
+<script src="app/browser/client.js?v=fee-summary-2"></script><script src="app/browser/cost-model.js?v=2"></script><script src="app/browser/cost-board.js?v=2"></script></body></html>

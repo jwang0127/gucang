@@ -18,54 +18,86 @@ def records(book, name):
     return [dict(zip(rows[0], row)) for row in rows[1:] if any(v is not None for v in row)]
 
 
+LEDGER_FIELDS=["账单号","费用类别","业务单号","关联单号","仓库","计费时间","费用类型","费用明细","平台或SKU","记账归属","未税净额","币种","来源文件","源表行"]
+
+
+def make_board(month, currencies, lines, raw, summary, invoice, partial):
+    rows=[]
+    for r in lines:
+        bill, group, line = r["账单号"], r["费用类别"], r["源表行"]
+        source = raw.get((bill,group,line), {})
+        rows.append(dict(bill=bill,group=group,line=line,file=r["来源文件"],
+                         doc=str(r["业务单号"] or ""),related=str(r["关联单号"] or ""),
+                         ref=str(source.get("Reference No.") or ""),rawSku=str(source.get("SKU") or ""),
+                         label=r["平台或SKU"] or "",channel=r["记账归属"] or "",item=r["费用类型"] or "",
+                         warehouse=r["仓库"] or "",currency=r["币种"],cents=cents(r["未税净额"])))
+    services=defaultdict(lambda:[0]*len(currencies))
+    sources=[]
+    for i,(bill,group,item,*amounts) in enumerate(summary,2):
+        vals=[cents(v) for v in amounts[:len(currencies)]]
+        sources.append([bill,group,item,i,*vals])
+        for j,v in enumerate(vals):services[group,item][j]+=v
+    return dict(month=month,currencies=currencies,rows=rows,sourceSummary=sources,
+                services=[[g,k,*v] for (g,k),v in services.items()],names=fees.NAMES,channels=fees.CHANNEL,
+                invoice=invoice,partial=partial)
+
+
+def from_prepared(data):
+    raw={(r["账单号"],g,r["源表行"]):r for g in fees.GROUPS for r in data["raw"].get(g,())}
+    return make_board(data["month"],data["currencies"],(dict(zip(LEDGER_FIELDS,r)) for r in data["detail"]),
+                      raw,data["summary"],[r[6] for r in data["checks"] if r[1]=="发票 / 账单含税小计"],
+                      any(r[1]=="账期未覆盖整月" for r in data["issues"]))
+
+
 def read(path):
-    book = load_workbook(path, read_only=True, data_only=True)
+    book=load_workbook(path,read_only=True,data_only=True)
     try:
-        required = {"账单基础数据", "汇总", "summary", "账期核对", "待确认"}
-        if not required.issubset(book.sheetnames):
+        if not {"账单基础数据","汇总","summary","账期核对","待确认"}.issubset(book.sheetnames):
             raise ValueError("请选择本工具生成的谷仓费用合并 Excel。原始账单请从「费用合并」导入。")
-        catalog = records(book, "账单基础数据")
-        months = {str(r["账期开始"])[:7] for r in catalog}
-        if len(months) != 1:
-            raise ValueError("工作簿需要包含同一月份的账单。")
-        summary = records(book, "summary")
-        currencies = [k.split()[0] for k in summary[0] if isinstance(k, str) and k.endswith(" total charges")]
-        services = defaultdict(lambda: [0] * len(currencies))
-        for r in summary:
-            amounts = services[r["上级类别"], r["收费项目"]]
-            for i, currency in enumerate(currencies):
-                amounts[i] += cents(r[currency + " total charges"])
-        raw = {}
-        for name in fees.GROUPS:
-            if name in book:
-                for r in records(book, name):
-                    raw[r["账单号"], name, r["源表行"]] = r
-        rows = []
-        for r in records(book, "汇总"):
-            bill, group, line = r["账单号"], r["费用类别"], r["源表行"]
-            source = raw.get((bill, group, line), {})
-            rows.append(dict(bill=bill, group=group, line=line, file=r["来源文件"],
-                             doc=str(r["业务单号"] or ""), related=str(r["关联单号"] or ""),
-                             ref=str(source.get("Reference No.") or ""), rawSku=str(source.get("SKU") or ""),
-                             label=r["平台或SKU"] or "", channel=r["记账归属"] or "",
-                             item=r["费用类型"] or "", warehouse=r["仓库"] or "",
-                             currency=r["币种"], cents=cents(r["未税净额"])))
-        issues = records(book, "待确认")
-        return dict(month=months.pop(), currencies=currencies, rows=rows,
-                    sourceSummary=[[r["账单号"],r["上级类别"],r["收费项目"],i,*[cents(r[c+" total charges"]) for c in currencies]] for i,r in enumerate(summary,2)],
-                    services=[[parent, item, *vals] for (parent, item), vals in services.items()],
-                    names=fees.NAMES, channels=fees.CHANNEL,
-                    invoice=[r["状态"] for r in records(book, "账期核对") if r["核对项目"] == "发票 / 账单含税小计"],
-                    partial=any(r["事项或单号"] == "账期未覆盖整月" for r in issues))
+        months={str(r["账期开始"])[:7] for r in records(book,"账单基础数据")}
+        if len(months)!=1:raise ValueError("工作簿需要包含同一月份的账单。")
+        summary=records(book,"summary")
+        currencies=[k.split()[0] for k in summary[0] if isinstance(k,str) and k.endswith(" total charges")]
+        raw={(r["账单号"],g,r["源表行"]):r for g in fees.GROUPS if g in book for r in records(book,g)}
+        return make_board(months.pop(),currencies,records(book,"汇总"),raw,
+                          ([r["账单号"],r["上级类别"],r["收费项目"],*[r[c+" total charges"] for c in currencies]] for r in summary),
+                          [r["状态"] for r in records(book,"账期核对") if r["核对项目"]=="发票 / 账单含税小计"],
+                          any(r["事项或单号"]=="账期未覆盖整月" for r in records(book,"待确认")))
     finally:
         book.close()
+
+
+def sku_summary(wb,front,board,parts,sheet,pivot):
+    groups=list(dict.fromkeys([fees.ORDER,fees.RETURN,*[r["group"] for r in board["rows"]]]))
+    measures=[(g,c) for g in groups for c in board["currencies"]]
+    names=[board["names"].get(g,g)+" "+c for g,c in measures]
+    if len(board["rows"])!=len(parts):raise ValueError("分摊与原账单行数不一致")
+    rows=[]
+    for r,split in zip(board["rows"],parts):
+        if not split or any(type(p["amount"])!=int or p["amount"]*r["cents"]<0 for p in split) or sum(p["amount"] for p in split)!=r["cents"]:
+            raise ValueError(f'{r["bill"]} / {r["group"]}!{r["line"]} 分摊与原账单不符')
+        j=measures.index((r["group"],r["currency"]))
+        for p in split:
+            amounts=[None]*len(names)
+            amounts[j]=p["amount"]/100
+            rows.append([p["sku"],r["group"],r["currency"],r["doc"],r["related"],r["bill"],r["file"],r["line"],
+                         p["channel"],p["method"],p["basis"],*amounts])
+    rows.sort(key=lambda r:(r[0]=="待分摊",r[0]))
+    source=sheet(wb,"汇总分摊底表",["SKU","费用大类","币种","业务单号","关联单号","账单号","原文件","原表行","渠道","归属方式","分摊依据",*names],rows)
+    pivot(wb,front,board["month"]+"  SKU 费用汇总",source,"SKU",names,cache_id=107)
+    front["A2"]="未税原币金额。正向取 Order Fees，逆向取 Return Fees。双击金额可查来源单据。"
+    front.freeze_panes="B5"
+    for row in front.iter_rows(min_row=5,min_col=2,max_col=len(names)+1):
+        for cell in row:cell.number_format='#,##0.00;[Red](#,##0.00);0.00'
+    return front.max_row+5
 
 
 def export(board, parts, out, sheet, pivot):
     from openpyxl import Workbook
     wb = Workbook()
     front = wb.active
-    front.title = "费用透视"
+    front.title = "summary 汇总"
+    next_row=sku_summary(wb,front,board,parts,sheet,pivot)
     skus = wb.create_sheet("SKU透视")
     currencies = board["currencies"]
     ledger, allocations = [], []
@@ -94,11 +126,11 @@ def export(board, parts, out, sheet, pivot):
                 for bill,group,item,line,*amounts in summary
                 if group != "Subtotal" and (item != group or (bill,group) not in with_children)]
     service = sheet(wb,"收费子项底表",["账单号","费用大类","收费项目","合并表summary行",*currencies],children)
-    pivot(wb,front,"费用大类 · 未税",source,"费用大类",currencies,cache_id=101)
+    pivot(wb,front,"费用大类 · 未税",source,"费用大类",currencies,origin=(next_row,1),cache_id=101)
     pivot(wb,front,"收费子项 · 账单 Summary",service,["费用大类","收费项目"],currencies,
-          origin=(1, len(currencies)+5),cache_id=102)
+          origin=(next_row, len(currencies)+5),cache_id=102)
     pivot(wb,front,"平台及记账归属",source,["费用大类","原平台或商品","记账归属"],currencies,
-          origin=(10+len({r[1] for r in ledger}),1),cache_id=103)
+          origin=(next_row+10+len({r[1] for r in ledger}),1),cache_id=103)
     pivot(wb,skus,"SKU 费用归属",sku_source,["SKU","费用大类","记账归属"],currencies,["仓库","归属方式"],cache_id=104)
     skus.freeze_panes="B6"
     checks=[]

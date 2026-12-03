@@ -42,6 +42,12 @@ const root=__dirname, expected=cfg.expected;
     console.log('Pivot export:',await page.locator('#boardStatus').innerText());
     assert.equal(await page.locator('#pivotLinks a').count(),1);
     if(cfg.result){const [download]=await Promise.all([page.waitForEvent('download'),page.locator('#pivotLinks a').click()]);await download.saveAs(cfg.result);}
+    const summary=page.locator('#summaryPivot');
+    assert.deepEqual(await summary.locator('th').allTextContents(),['SKU','正向物流费 USD','正向物流费 CAD','逆向物流费 USD','逆向物流费 CAD']);
+    const totals=await summary.locator('tr.sum').innerText();
+    await page.locator('#summarySplit').uncheck();
+    await page.waitForFunction(()=>document.querySelector('#summaryPivot').innerText.includes('待分摊'));
+    assert.equal(await summary.locator('tr.sum').innerText(),totals);
     await page.locator('#groupFilter').selectOption('Order Fees');await page.locator('#skuFilter').selectOption('待分摊');
     await page.locator('#ledgerRows button').first().click();const orig=await page.getByLabel('分摊金额',{exact:true}).inputValue();
     await page.getByLabel('SKU',{exact:true}).fill('QA-ONLY');await page.getByLabel('分摊依据或凭证').fill('发布验收测试');
@@ -51,6 +57,9 @@ const root=__dirname, expected=cfg.expected;
     await page.locator('#skuDialog').waitFor({state:'hidden'});await page.reload();
     await page.getByRole('button',{name:'QA-ONLY',exact:true}).waitFor();
     assert.ok((await page.locator('#skuPivot').innerText()).includes(expected.usd));
+    const manual=summary.locator('tr').filter({has:page.getByText('QA-ONLY',{exact:true})});
+    await manual.locator('button').first().click();
+    assert.equal(await page.locator('#skuFilter').inputValue(),'QA-ONLY');
     console.log('Native pivot download, manual allocation validation, persistence and currency conservation verified.');
     for(const mode of ['amazon','tiktok']){
       await page.goto(base+'/platform/index.html#'+mode);

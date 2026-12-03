@@ -4,7 +4,7 @@ let records=new Map(), feeBoard, parts=[], editedRow, ledgerPage=0, loadToken=0;
 const formatCents=n=>formatMoney.format(n/100);
 function setBoardMonth(month){boardMonth.value=month;try{localStorage.setItem('cost-view-month',month);}catch{}}
 try{boardMonth.value=localStorage.getItem('cost-view-month')||el('month').value;}catch{boardMonth.value=el('month').value;}
-function stat(message){el('boardStatus').textContent=message;}
+function stat(message){el('boardStatus').textContent=message;el('summaryStatus').textContent=el('analysis').hidden?message:'';}
 function node(tag,content){const e=document.createElement(tag);if(content!==undefined)e.textContent=content;return e;}
 function button(label,fn){const b=node('button',label);b.type='button';b.className='pivot-pick';b.onclick=fn;return b;}
 function showTable(id,headers,rows){
@@ -25,7 +25,9 @@ function choices(id,values){
   const select=el(id),old=select.value;select.replaceChildren(new Option('全部',''));
   for(const v of new Set(values))if(v)select.add(new Option(v,v));select.value=old;if(select.selectedIndex<0)select.selectedIndex=0;
 }
-function drill(group='',channel='',sku=''){
+let allocatedOnly=false;
+function drill(group='',channel='',sku='',currency='',exact=false){
+  allocatedOnly=exact;el('currencyFilter').value=currency;
   el('groupFilter').value=group;el('channelFilter').value=channel;el('skuFilter').value=sku;el('ledgerSearch').value='';
   ledgerPage=0;renderLedger();el('ledgerPanel').scrollIntoView({block:'start'});
 }
@@ -34,7 +36,8 @@ function renderLedger(){
   const group=el('groupFilter').value,channel=el('channelFilter').value,sku=el('skuFilter').value,search=el('ledgerSearch').value.trim().toUpperCase();
   const hits=[];
   feeBoard.rows.forEach((r,i)=>{
-    if(group&&r.group!==group||channel&&parts[i][0].channel!==channel||sku&&!parts[i].some(p=>p.sku===sku||p.products.some(([code])=>code===sku)))return;
+    if(el('currencyFilter').value&&el('currencyFilter').value!==r.currency)return;
+    if(group&&r.group!==group||channel&&parts[i][0].channel!==channel||sku&&!parts[i].some(p=>p.sku===sku||!allocatedOnly&&p.products.some(([code])=>code===sku)))return;
     if(search&&![r.bill,r.doc,r.related,r.ref,r.file,String(r.line)].some(t=>t.toUpperCase().includes(search)))return;
     hits.push(i);
   });
@@ -52,9 +55,42 @@ function displayPivot(id,headers,rows,action){
   const totals=cur.map(c=>rows.reduce((n,[,cc,v])=>n+(cc===c?v:0),0));
   showTable(id,[...headers,...cur],[...out,['合计',...headers.slice(1).map(()=>''),...totals]]);
 }
+function renderSummary(){
+  const b=feeBoard;
+  const groups=['Order Fees','Return Fees'];
+  if(el('summaryScope').value==='all'){
+    for(const r of b.rows)if(!groups.includes(r.group))groups.push(r.group);
+  }
+  const cols=groups.flatMap(group=>b.currencies.map(cur=>({group,cur,label:(b.names[group]||group)+' '+cur})));
+  const summary=new Map(),totals=cols.map(()=>0);
+  b.rows.forEach((r,i)=>{
+    const j=cols.findIndex(c=>c.group===r.group&&c.cur===r.currency);
+    if(j<0)return;
+    for(const p of parts[i]){
+      if(!summary.has(p.sku))summary.set(p.sku,cols.map(()=>0));
+      summary.get(p.sku)[j]+=p.amount;totals[j]+=p.amount;
+    }
+  });
+  const skus=[...summary.keys()].sort((a,b)=>Number(a===CostModel.pending)-Number(b===CostModel.pending)||a.localeCompare(b));
+  const body=skus.map(sku=>[sku,...summary.get(sku).map((n,j)=>{
+    if(!n)return n;
+    const c=cols[j],pick=button(formatCents(n),()=>{
+      if(location.hash!=='#analysis'){location.hash='analysis';showWarehouse();}
+      drill(c.group,'',sku,c.cur,true);
+    });
+    pick.setAttribute('aria-label',sku+' '+c.label+' '+formatCents(n));return pick;
+  })]);
+  showTable('summaryPivot',['SKU',...cols.map(c=>c.label)],[...body,['合计',...totals]]);
+}
+el('summaryScope').onchange=()=>{if(feeBoard)renderSummary();};
+el('summarySplit').onchange=async()=>{
+  const month=boardMonth.value;
+  await MonthBook.put('quantity',month,el('summarySplit').checked);
+  await refreshBoard();
+};
 function renderCosts(){
   const b=feeBoard;
-  choices('groupFilter',b.rows.map(r=>r.group));choices('channelFilter',parts.map(p=>p[0].channel));choices('skuFilter',parts.flat().flatMap(p=>[p.sku,...p.products.map(([s])=>s)]));
+  choices('currencyFilter',b.currencies);choices('groupFilter',b.rows.map(r=>r.group));choices('channelFilter',parts.map(p=>p[0].channel));choices('skuFilter',parts.flat().flatMap(p=>[p.sku,...p.products.map(([s])=>s)]));
   displayPivot('groupPivot',['费用大类'],b.rows.map(r=>[[r.group],r.currency,r.cents]),group=>drill(group));
   displayPivot('channelPivot',['费用大类','原平台或商品','记账归属'],b.rows.map((r,i)=>[[r.group,r.label,parts[i][0].channel],r.currency,r.cents]),(g,l,c)=>drill(g,c));
   const children=b.services.filter(([group,item])=>group!==item);
@@ -77,10 +113,15 @@ function renderOrders(month,lookup){
   if(result.length)showTable('sharedOrders',['平台','结算订单号','谷仓单号','实发 SKU','件数','库存原表行'],result);
   else el('sharedOrders').textContent='本月还没有平台结算订单。生成 Amazon 或 TikTok 月结后会在这里关联库存出库记录。';
 }
+function resolveBoard(board,data,lookup=CostModel.index(data)){
+  const byQuantity=data.get('quantity/'+board.month)!==false;
+  return board.rows.map(r=>CostModel.resolve(r,lookup,board.channels,data.get('edit/'+CostModel.rowId(r)),byQuantity));
+}
 function paint(){
   const month=boardMonth.value,stock=records.get('stock/'+month),lookup=CostModel.index(records);
   feeBoard=records.get('fee/'+month);
-  parts=feeBoard?feeBoard.rows.map(r=>CostModel.resolve(r,lookup,feeBoard.channels,records.get('edit/'+CostModel.rowId(r)))):[];
+  el('summarySplit').checked=records.get('quantity/'+month)!==false;
+  parts=feeBoard?resolveBoard(feeBoard,records,lookup):[];
   const invoices=feeBoard?.invoice||[],labels=[
     ['账票核对',!feeBoard?'待导入费用':invoices.length&&invoices.every(v=>v==='相符')?'各账期原币差额为 0':'待复核发票'],
     ['费用归属',feeBoard?parts.filter(p=>p[0].channel==='待确认').length+' 行待归属 · '+parts.filter(p=>p.some(x=>x.sku===CostModel.pending)).length+' 行 SKU 待分摊':'待导入费用'],
@@ -91,7 +132,8 @@ function paint(){
   ];
   el('monthCards').replaceChildren(...labels.map(([k,v])=>{const div=node('div');div.append(node('strong',k),node('small',v));return div;}));
   el('boardContent').hidden=!feeBoard;el('pivotExport').disabled=!feeBoard;
-  if(feeBoard){renderCosts();if(feeBoard.partial)stat('当前资料仅覆盖部分账期。');}
+  el('skuSummary').hidden=!feeBoard||location.hash==='#stock';
+  if(feeBoard){renderSummary();renderCosts();if(feeBoard.partial)stat('当前资料仅覆盖部分账期。');}
   renderOrders(month,lookup);
 }
 async function refreshBoard(clear=true){
@@ -115,13 +157,10 @@ function openEdit(i){
   el('editProducts').textContent=(linked.productText||'尚未关联商品')+' · '+linked.evidence;
   el('splitByQty').hidden=linked.conflict||linked.products.length<2||linked.products.some(([,n])=>!n);
   el('splitByQty').onclick=()=>{
-    const units=linked.products.reduce((n,p)=>n+p[1],0);
-    const total=Math.abs(editedRow.cents), sign=Math.sign(editedRow.cents);
-    const shares=linked.products.map(([sku,n],i)=>({sku,n,i,amount:Math.floor(total*n/units),remainder:(total*n)%units}));
-    const rest=total-shares.reduce((n,p)=>n+p.amount,0);
-    [...shares].sort((a,b)=>b.remainder-a.remainder||a.i-b.i).slice(0,rest).forEach(p=>p.amount++);
     el('splitInputs').replaceChildren();
-    for(const p of shares)if(p.amount)splitRow(p.sku,(sign*p.amount/100).toFixed(2),'按关联件数 '+p.n+'/'+units+' 分摊 · '+linked.evidence);
+    for(const p of CostModel.splitQuantity(linked.products,editedRow.cents)){
+      if(p.amount)splitRow(p.sku,(p.amount/100).toFixed(2),'按关联件数 '+p.ratio+' 分摊 · '+linked.evidence);
+    }
   };
   const current=records.get('edit/'+CostModel.rowId(editedRow));el('splitInputs').replaceChildren();
   if(current?.length)for(const p of current)splitRow(p.sku,(p.amount/100).toFixed(2),p.basis);
@@ -148,7 +187,7 @@ el('skuForm').onsubmit=async e=>{
   }catch(error){el('editError').textContent=error.message;}
 };
 el('addSplit').onclick=()=>splitRow();el('closeSplit').onclick=()=>el('skuDialog').close();el('restoreSplit').onclick=()=>saveEdit([]);
-for(const id of ['groupFilter','channelFilter','skuFilter','ledgerSearch'])el(id).addEventListener('input',()=>{ledgerPage=0;renderLedger();});
+for(const id of ['groupFilter','channelFilter','skuFilter','currencyFilter','ledgerSearch'])el(id).addEventListener('input',()=>{ledgerPage=0;renderLedger();});
 el('clearFilter').onclick=()=>drill();el('ledgerPrev').onclick=()=>{ledgerPage--;renderLedger();};el('ledgerNext').onclick=()=>{ledgerPage++;renderLedger();};
 async function boardJob(fn){
   document.querySelector('main').inert=true;document.querySelector('.month-shell nav').inert=true;

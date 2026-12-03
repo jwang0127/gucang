@@ -116,11 +116,14 @@ def pivot(wb,target,title,source,key,measures,filters=(),selected=None,chart=Fal
         ch.set_categories(Reference(target,min_col=1,min_row=start+1,max_row=end-1));target.add_chart(ch,"G3")
 
 
-def fee_book(data,out,progress=None):
+def fee_book(data,out,progress=None,*,board=None,parts=None):
     wb=Workbook();front=wb.active;front.title="summary 汇总"
     cur=data["currencies"];groups=data["groups"]
-    front.append([data["month"]+"  谷仓费用合并"]);front["A1"].font=Font(size=19,bold=True,color="184D52")
-    front.append([]);front.append(["费用类别","记账用途",None,*cur]);header(front,3)
+    top=fee_board.sku_summary(wb,front,board,parts,sheet,pivot) if board is not None else 1
+    front.cell(top,1,data["month"]+"  谷仓费用合并").font=Font(size=19,bold=True,color="184D52")
+    heading=top+2
+    for j,k in enumerate(["费用类别","记账用途",None,*cur],1):front.cell(heading,j,k)
+    header(front,heading)
     detail=data["detail"];size=max(2,len(detail)+1)
     cached={}
     def formula(r,j,criteria,cc,value):
@@ -128,13 +131,13 @@ def fee_book(data,out,progress=None):
         tests=",".join(f"'汇总'!${c}$2:${c}${size},{val}" for c,val in [*criteria,("L",cc)])
         front[ref]=f"=ROUND(SUMIFS('汇总'!$K$2:$K${size},{tests}),2)"
         cached[ref]=value;front[ref].number_format=NUM
-    for r,(g,name,*amts) in enumerate(groups,4):
+    for r,(g,name,*amts) in enumerate(groups,heading+1):
         front.cell(r,1,g);front.cell(r,2,name)
-        for i,a in enumerate(amts):formula(r,i+4,[("B","$A"+str(r))],col(i+4)+"$3",a)
-    end=4+len(groups)
+        for i,a in enumerate(amts):formula(r,i+4,[("B","$A"+str(r))],col(i+4)+"$"+str(heading),a)
+    end=heading+1+len(groups)
     front.cell(end,1,"费用合计")
     for i,c in enumerate(cur):
-        cc=col(i+4);ref=cc+str(end);front[ref]=f"=SUM({cc}4:{cc}{end-1})";cached[ref]=sum(r[2+i] for r in groups);front[ref].number_format=NUM
+        cc=col(i+4);ref=cc+str(end);front[ref]=f"=SUM({cc}{heading+1}:{cc}{end-1})";cached[ref]=sum(r[2+i] for r in groups);front[ref].number_format=NUM
     b=end+3
     for j,k in enumerate(["费用类别","平台或商品编码","记账归属",*cur,"记账摘要","核对备注"],1):front.cell(b,j,k)
     header(front,b)
@@ -143,8 +146,8 @@ def fee_book(data,out,progress=None):
         for i in range(len(cur)):
             formula(r,i+4,[("B",f"$A{r}"),("I",f"$B{r}"),("J",f"$C{r}")],col(i+4)+"$"+str(b),row[3+i])
     for i,w in enumerate([38,30,22,*([16]*len(cur)),44,62],1):front.column_dimensions[col(i)].width=w
-    front.freeze_panes="D4"
-    hdr=["账单号","费用类别","业务单号","关联单号","仓库","计费时间","费用类型","费用明细","平台或SKU","记账归属","未税净额","币种","来源文件","源表行"]
+    if board is None:front.freeze_panes="D4"
+    hdr=fee_board.LEDGER_FIELDS
     ledger=sheet(wb,"汇总",hdr+cur,[r+[r[10] if r[11]==c else 0 for c in cur] for r in detail])
     sheet(wb,"summary",["账单号","上级类别","收费项目",*[c+" total charges" for c in cur],*[c+" VAT" for c in cur]],data["summary"])
     for name in [*(row[0] for row in groups),"Transaction"]:
@@ -238,7 +241,11 @@ def unpack_fee_archives(folder, progress):
             raise ValueError(f"{path.name} 无法解压，请重新下载。") from exc
 
 
+_prepared=None
+
+
 def handle(cmd,progress=None):
+    global _prepared
     mode=cmd["mode"]
     if mode=="pivot-board":
         name=cmd["board"]["month"]+" 谷仓费用与SKU透视.xlsx"
@@ -286,15 +293,27 @@ def handle(cmd,progress=None):
             if not rec["verifiedBill"] and len(candidates)==1:
                 rec["verifiedBill"]=next(iter(candidates))
         return {"invoices":records,"bills":bills}
-    if mode=="fee":
+    if mode in ("fee","prepare-fee"):
         def merge_file(name):
             if progress:
                 progress("merge","正在核对 · "+name)
         data=fees.prepare(ROOT/"input",HISTORY,cmd.get("review",[]),on_file=merge_file)
+        if mode=="prepare-fee":
+            board=fee_board.from_prepared(data)
+            _prepared=(data,board)
+            return {"board":board}
+    if mode in ("fee","finish-fee"):
+        if mode=="finish-fee":
+            if _prepared is None:raise ValueError("请重新读取费用账单。")
+            data,board=_prepared
         if progress:
             progress("export","正在生成汇总和费用明细…")
-        name=data["month"]+" 谷仓费用合并.xlsx";fee_book(data,ROOT/name,progress)
-        return {"board":fee_board.read(ROOT/name),"files":[[str(ROOT/name),name]],"totals":" · ".join(c+" "+format(sum(r[j+2] for r in data["groups"]),",.2f") for j,c in enumerate(data["currencies"])),"issues":len(data["issues"])}
+        name=data["month"]+" 谷仓费用合并.xlsx"
+        if mode=="finish-fee":
+            fee_book(data,ROOT/name,progress,board=board,parts=cmd["parts"])
+            _prepared=None
+        else:fee_book(data,ROOT/name,progress)
+        return {**({"board":fee_board.from_prepared(data)} if mode=="fee" else {}),"files":[[str(ROOT/name),name]],"totals":" · ".join(c+" "+format(sum(r[j+2] for r in data["groups"]),",.2f") for j,c in enumerate(data["currencies"])),"issues":len(data["issues"])}
     cfg={k:str(ROOT/"input"/k/file) for k,file in cmd["inputs"].items()}
     cfg.update(month=cmd["month"],output=str(HISTORY))
     dest=reconcile.run(cfg);data=json.loads((dest/"data.json").read_text())

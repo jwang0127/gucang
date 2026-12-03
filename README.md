@@ -19,6 +19,6 @@
 
 ## 费用与 SKU
 
-在「费用与 SKU」导入已生成的费用合并工作簿，可追加谷仓订单列表、退货明细或库存核对的 data.json。费用行保存账单号、单号、原表行及原币金额。多 SKU 整票可按凭证拆分或确认按件数拆分。未分摊余额保留在待分摊。Excel 含原生费用大类、收费子项、平台、SKU 和单件发货费透视表。
+在「费用与 SKU」导入已生成的费用合并工作簿，可追加谷仓订单列表、退货明细或库存核对的 data.json。费用行保存账单号、单号、原表行及原币金额。多 SKU 整票可按凭证拆分或确认按件数拆分。未分摊余额保留在待分摊。网页和 Excel 的第一页「summary 汇总」并列各 SKU 的正向物流费（Order Fees）、逆向物流费（Return Fees），原币分列。多品物流明细默认按件数分摊，关闭后未确认的整票金额回到待分摊。人工补录优先。
 
 发布前使用本地 Edge、Playwright 和私有样本配置执行 `node release-check.cjs 你的验收配置.json`。配置提供 stock 的月度文件路径（含 orders_extra）、feeFiles、prior、orderFiles、amazon 的 CSV/PDF、tiktok 的收入文件，以及 expected 的 shipment、fee、usd、amazon、tiktok、tkMonth。result 和 platformRules 可选。验收核对原币合计、快照提示、跨月出库覆盖和分摊保存。业务文件仅在本机使用。

@@ -59,7 +59,14 @@ const CostModel=(()=>{
     const result=new Map();for(const r of rows)result.set(r.SKU,(result.get(r.SKU)||0)+Number(r['数量']));return result;
   }
   function rowId(r){return JSON.stringify([r.bill,r.group,r.line,r.doc,r.item,r.currency,r.cents,r.rawSku]);}
-  function resolve(r,lookup,channels,edit){
+  function splitQuantity(products,cents){
+    const units=products.reduce((n,[,qty])=>n+qty,0), total=Math.abs(cents);
+    const shares=products.map(([sku,qty],i)=>({sku,qty,i,amount:Math.floor(total*qty/units),remainder:total*qty%units}));
+    const rest=total-shares.reduce((n,p)=>n+p.amount,0);
+    [...shares].sort((a,b)=>b.remainder-a.remainder||a.i-b.i).slice(0,rest).forEach(p=>p.amount++);
+    return shares.map(p=>({sku:p.sku,amount:Math.sign(cents)*p.amount,ratio:p.qty+'/'+units}));
+  }
+  function resolve(r,lookup,channels,edit,byQuantity=false){
     let id=r.doc,evidence=(lookup.docs.get(id)||[]).filter(x=>x['操作']===operation[r.group]);
     if(!evidence.length&&r.related){id=r.related;evidence=(lookup.docs.get(id)||[]).filter(x=>x['操作']==='出库单签出');}
     if(!evidence.length&&r.ref&&lookup.refs.get(r.ref)?.size===1){
@@ -103,6 +110,11 @@ const CostModel=(()=>{
     const sku=items.size===1&&!conflict?products[0][0]:pending;
     if(items.size>1)basis+='；多 SKU 整票计费';
     const context={channel,claims,returnLevel,products,productText,conflict:Boolean(conflict),evidence:basis};
+    if(byQuantity&&!edit?.length&&!conflict&&products.length>1&&products.every(([,n])=>Number.isSafeInteger(n)&&n>0)
+       &&(r.group==='Order Fees'||(ret&&returnLevel!=='仅原发货单'))){
+      return splitQuantity(products,r.cents).map(p=>({...context,sku:p.sku,amount:p.amount,method:'按件数分摊',
+        basis:'按关联件数 '+p.ratio+' 分摊 · '+basis}));
+    }
     if(!edit?.length)return [{...context,sku,basis,method:sku===pending?'待分摊':raw.size?'账单直接归属':'单据关联归属',amount:r.cents}];
     const parts=edit.map(p=>({...context,...p,method:p.basis.startsWith('按关联件数 ')?'按件数分摊':'人工凭据分摊'})),rest=r.cents-parts.reduce((n,p)=>n+p.amount,0);
     if(rest)parts.push({...context,sku:pending,method:'待分摊',amount:rest,basis:'尚未分摊的余额'});
@@ -126,5 +138,5 @@ const CostModel=(()=>{
     for(const row of issues)available.delete(row['单号']);
     return [...docs].filter(id=>available.has(id)).length+' / '+docs.size+' 单 · '+(-flow.reduce((a,r)=>a+r['变动量'],0))+' 件签出';
   }
-  return {index,rowId,resolve,allocations,shipment,pending};
+  return {index,rowId,resolve,splitQuantity,allocations,shipment,pending};
 })();

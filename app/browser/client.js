@@ -385,10 +385,15 @@ async function run(mode){
       resultLinks('feeLinks',[]);
       for(const r of review){r.currency=r.currency.toUpperCase();r.amount=r.amount.replaceAll(',','');if((r.currency&&!/^[A-Z]{3}$/.test(r.currency))||(r.amount&&!/^-?\d+(\.\d{1,2})?$/.test(r.amount)))throw Error('已填写的币种须为三位字母，金额保留至多两位小数。未知项可留空。');}
       updateProgress('merge','正在读取库存关联资料…');
-      const out=await request({cmd:{mode:'fee',review},history:await saved(),imports:[...el('importData').files],localInvoices:await localInvoices()},updateProgress);
+      const prepared=await request({cmd:{mode:'prepare-fee',review},history:await saved(),imports:[...el('importData').files],localInvoices:await localInvoices()},updateProgress);
+      for(const file of el('importData').files){
+        const data=JSON.parse(await file.text());if(data.month&&Array.isArray(data['业务']))await MonthBook.put('stock',data.month,data);
+      }
+      await saveFeeBoard(prepared.board);
+      const split=resolveBoard(prepared.board,await MonthBook.all());
+      const out=await request({cmd:{mode:'finish-fee',parts:split}},updateProgress);
       el('feeRun').textContent='重新生成费用工作簿';
       resultLinks('feeLinks',out.files);
-      await saveFeeBoard(out.board);
       const view=document.createElement('a');view.href='#analysis';view.textContent='查看费用汇总与补充 SKU';el('feeLinks').prepend(view);
       updateProgress('export',out.totals+'。待确认 '+out.issues+' 行。请下载费用工作簿。','done');
     }else{
