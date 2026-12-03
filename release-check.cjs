@@ -24,7 +24,7 @@ const root=__dirname, expected=cfg.expected;
     await page.locator('#stockRun').click();await page.locator('#stockLinks a').first().waitFor();console.log('Stock data generated.',await page.locator('#monthCards').innerText());
     await page.getByText(expected.shipment,{exact:true}).waitFor();await page.getByText('期末快照待补',{exact:true}).waitFor();console.log('Stock quantity, coverage and stale closing snapshot verified.');
     }
-    await page.goto(base+'/index.html?v=fee-attribution-6#analysis');
+    await page.goto(base+'/index.html?v=fee-summary-7#analysis');
     await page.locator('#feeEvidence').waitFor();
     assert.equal(new URL(page.url()).hash,'#fee');
     assert.equal(await page.locator('#analysisTab').count(),0);

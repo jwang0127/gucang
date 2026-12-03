@@ -45,7 +45,7 @@ def sheet(wb,title,headers,rows):
     return ws
 
 
-def pivot(wb,target,title,source,key,measures,filters=(),selected=None,chart=False, origin=(1,1), cache_id=None):
+def pivot(wb,target,title,source,key,measures,filters=(),selected=None,chart=False, origin=(1,1), cache_id=None, compact=None):
     """Create a native Excel pivot with source records and cached visible totals."""
     top,left=origin
     def cell(r,c,value):
@@ -86,6 +86,8 @@ def pivot(wb,target,title,source,key,measures,filters=(),selected=None,chart=Fal
     for row in data:
         if all(row[names.index(f)]==v for f,v in selected.items()):
             for j,i in enumerate(fields):totals[tuple(row[k] for k in keys)][j]+=row[i] or 0
+    if compact:
+        return fee_evidence.compact_pivot(target,source,top,left,compact,title,row_names,measures,keys,fields,maps,cache,pivotfields,totals,cache_id)
     cell(1,1,title).font=Font(size=16,bold=True,color="184D52")
     for j,p in enumerate(pages,3):
         cell(j,1,names[p]);cell(j,2,selected.get(names[p],"(全部)"))
@@ -189,6 +191,13 @@ def fee_book(data,out,progress=None,*,board=None,parts=None,sources=()):
                     for ref,value in cached.items():
                         s=re.sub(r'(<c r="'+ref+r'"[^>]*><f>[^<]*</f>)(?:<v\s*/>|<v></v>)',lambda m:m[1]+"<v>"+str(value)+"</v>",s)
                     content=s.encode()
+                elif entry.filename.startswith("xl/pivotTables/pivotTable") and entry.filename.endswith(".xml"):
+                    # Excel uses this extension to retain a single currency header on refresh.
+                    if any(f'name="{name}"'.encode() in content.split(b">",1)[0] for name,_ in fee_evidence.SUMMARY_SECTIONS):
+                        values_row=(b'<extLst><ext uri="{962EF5D1-5CA2-4c93-8EF4-DBF5C05439D2}">'
+                                    b'<x14:pivotTableDefinition xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main" hideValuesRow="1"/>'
+                                    b'</ext></extLst>')
+                        content=content.replace(b"</pivotTableDefinition>",values_row+b"</pivotTableDefinition>")
                 dest.writestr(entry,content)
         os.replace(tmp,out)
     return blocks

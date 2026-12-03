@@ -2,6 +2,10 @@
 from collections import Counter, defaultdict
 from decimal import Decimal
 from openpyxl import load_workbook
+from openpyxl.styles import Alignment, Font, PatternFill
+from openpyxl.utils import get_column_letter as col
+from openpyxl.pivot import table as pt
+from openpyxl.worksheet.table import Table
 import fee_board
 import fees
 
@@ -230,6 +234,85 @@ def reconcile(data,board,views):
     return audit
 
 
+# The approved summary has one compact row-label column and one column per currency.
+SUMMARY_SECTIONS=[
+    ("BillSummary","Fulfillment Services Fee  |  大项汇总"),
+    ("BillItems","Fulfillment Services Fee  |  大项及费用明细"),
+    ("InboundSku","Inbound Fees  |  入库费按 SKU"),
+    ("OrderSku","Order Fees  |  正向物流费按平台、SKU"),
+    ("ReturnSku","Return Fees  |  逆向物流费按平台、SKU"),
+    ("InterceptChannel","VAS and IVAS  |  拦截费按渠道"),
+    ("RentSku","Warehouse Storage Service Fees  |  仓租按 SKU"),
+]
+
+def section_bar(ws,row,start,end,title,color,height,size=11):
+    ws.merge_cells(start_row=row,start_column=start,end_row=row,end_column=end)
+    cell=ws.cell(row,start,title)
+    cell.fill=PatternFill("solid",fgColor=color)
+    cell.font=Font(name="Microsoft YaHei",bold=True,color="FFFFFF",size=size)
+    cell.alignment=Alignment(vertical="center")
+    ws.row_dimensions[row].height=height
+
+
+def compact_pivot(ws,source,top,left,section,title,labels,measures,keys,fields,maps,cache,pivotfields,totals,cache_id):
+    name,currencies=section
+    source_table=Table(displayName="Data"+name,ref=source.dimensions)
+    source.auto_filter.ref=None  # The Excel table owns its filter.
+    source.add_table(source_table)
+    cache.cacheSource.worksheetSource.ref=None
+    cache.cacheSource.worksheetSource.sheet=None
+    cache.cacheSource.worksheetSource.name=source_table.displayName
+    ordered=[]
+    for depth,k in enumerate(keys):
+        values=list(maps[k])
+        if labels[depth]!="费用大项":values.sort(key=lambda v:str(v))
+        order={v:i for i,v in enumerate(values)};ordered.append(order)
+        field=pivotfields[k];field.compact=True;field.outline=True;field.defaultSubtotal=True;field.subtotalTop=True
+        field.items=[pt.FieldItem(x=maps[k][v]) for v in values]+[pt.FieldItem(t="default")]
+    width=len(currencies)
+    section_bar(ws,top,left,left+width,title,"305668",22)
+    caption=" / ".join(labels)
+    for j,text in enumerate([caption,*currencies]):
+        h=ws.cell(top+1,left+j,text);h.fill=PatternFill("solid",fgColor="DCE9EF");h.font=Font(bold=True,color="203D4C")
+    row=top+2;rowitems=[];number_format='#,##0.00;(#,##0.00);"-"'
+    def amounts(line,vals,bold):
+        for j,v in enumerate(vals,1):
+            c=ws.cell(line,left+j,round(v,2));c.number_format=number_format
+            if bold:c.font=Font(bold=True,color="203D4C")
+    parents=defaultdict(list)
+    for path,vals in totals.items():parents[path[0]].append((path,vals))
+    for parent in ordered[0]:
+        children=parents[parent]
+        if not children:continue
+        nested=len(keys)>1
+        cell=ws.cell(row,left,parent)
+        if nested:cell.font=Font(bold=True,color="203D4C")
+        amounts(row,[sum(vals[i] for _,vals in children) for i in range(width)],nested)
+        rowitems.append(pt.RowColItem(x=[pt.Index(v=ordered[0][parent])]))
+        row+=1
+        if nested:
+            for path,vals in sorted(children,key=lambda x:ordered[1][x[0][1]]):
+                c=ws.cell(row,left,path[1]);c.alignment=Alignment(indent=1)
+                amounts(row,vals,False)
+                rowitems.append(pt.RowColItem(r=1,x=[pt.Index(v=ordered[1][path[1]])]));row+=1
+    ws.cell(row,left,"总计").font=Font(bold=True,color="203D4C")
+    amounts(row,[sum(r[i] for r in totals.values()) for i in range(width)],True)
+    for j in range(width+1):ws.cell(row,left+j).fill=PatternFill("solid",fgColor="DCE9EF")
+    rowitems.append(pt.RowColItem(t="grand",x=[pt.Index()]))
+    num_id=ws.cell(row,left+1)._style.numFmtId
+    table=pt.TableDefinition(name=name,cacheId=cache_id,dataCaption="值",compact=True,outline=True,
+        compactData=True,outlineData=True,rowHeaderCaption=caption,gridDropZones=False,
+        createdVersion=8,updatedVersion=8,minRefreshableVersion=3,indent=0,
+        location=pt.Location(ref=f"{col(left)}{top+1}:{col(left+width)}{row}",firstHeaderRow=0,firstDataRow=1,firstDataCol=1),
+        pivotFields=pivotfields,rowFields=[pt.RowColField(x=k) for k in keys],rowItems=rowitems,
+        colFields=[pt.RowColField(x=-2)] if width>1 else [],
+        colItems=[pt.RowColItem(i=i,x=[pt.Index(v=i)]) for i in range(width)],
+        dataFields=[pt.DataField(name=c,fld=f,baseField=0,baseItem=0,numFmtId=num_id) for c,f in zip(currencies,fields)],
+        pivotTableStyleInfo=pt.PivotTableStyle(name="PivotStyleMedium9",showRowHeaders=True,showColHeaders=True))
+    table.cache=cache;ws.add_pivot(table)
+    return row+2
+
+
 def layout(wb,front,board,views,catalog,rent_rows,tax_rows,sheet,pivot):
     cur=board["currencies"];src=board["sourceSummary"]
     major=[];items=[];has_children={(r[0],r[1]) for r in src if r[1]!=r[2]}
@@ -238,24 +321,40 @@ def layout(wb,front,board,views,catalog,rent_rows,tax_rows,sheet,pivot):
         row=[g,item,bill,line,*[v/100 for v in values]]
         if g==item:major.append(row)
         if g!=item or (bill,g) not in has_children:items.append(row)
-    h=["费用大项","收费子项","账单号","合并summary行",*cur]
+    h=["费用大项","费用子项","账单号","合并summary行",*cur]
     common=["费用大项","原始平台","渠道","SKU","业务单号","关联出库单","收费项目","费用性质","币种","权重","同单权重","分摊方式","业务依据","账单文件","源表行","原行净额",*cur]
     blocks=[]
     def block(name,title,fields,rows,head,left,top,i):
-        srcsheet=sheet(wb,name,head,rows)
+        currency_headers={"USD":"美元金额","CAD":"加元金额"}
+        source_measures=[currency_headers.get(c,c+"金额") for c in cur]
+        srcsheet=sheet(wb,name,head[:-len(cur)]+source_measures,rows)
+        pivot_name,section_title=SUMMARY_SECTIONS[i]
         if not rows:
-            front.cell(top,left,title+" · 本期无记录")
+            section_bar(front,top,left,left+len(cur),section_title+" · 本期无记录","305668",22)
             return top+3
-        pivot(wb,front,title,srcsheet,fields,cur,origin=(top,left),cache_id=120+i)
+        following=pivot(wb,front,section_title,srcsheet,fields,source_measures,origin=(top,left),cache_id=120+i,compact=(pivot_name,cur))
         idx=[head.index(k) for k in fields]
         sums=defaultdict(lambda:[0]*len(cur))
         for row in rows:
             for j,val in enumerate(row[-len(cur):]):sums[tuple(row[k] for k in idx)][j]+=round(val*100)
         blocks.append({"title":title,"fields":fields,"rows":[[*k,*v] for k,v in sums.items()]})
-        return top+len(sums)+7
-    l=block("大项底表","Fulfillment Services Fee · 大项汇总",["费用大项"],major,h,1,1,0)
-    right=len(cur)+4
-    rr=block("费项底表","账单收费子项",["费用大项","收费子项"],items,h,right,1,1)
+        return following
+    right=len(cur)+3
+    end=right+len(cur)
+    year,month=board["month"].split("-")
+    section_bar(front,1,1,end,f"{year}年{int(month)}月  |  谷仓履约费用","2B4551",33,17)
+    front.merge_cells(start_row=2,start_column=1,end_row=2,end_column=end)
+    count=len({r["bill"] for r in board["rows"]})
+    front["A2"]=f"{count} 期账单合并 · 原币列示 · 展开平台可查 SKU，双击金额可查底表记录"
+    front.row_dimensions[2].height=24
+    front.sheet_view.showGridLines=False;front.sheet_view.zoomScale=85
+    front.column_dimensions["A"].width=40
+    front.column_dimensions[col(right-1)].width=4
+    front.column_dimensions[col(right)].width=46
+    for i in range(1,len(cur)+1):
+        for c in (1+i,right+i):front.column_dimensions[col(c)].width=17
+    l=block("大项底表","Fulfillment Services Fee · 大项汇总",["费用大项"],major,h,1,4,0)
+    rr=block("费项底表","账单收费子项",["费用大项","费用子项"],items,h,right,4,1)
     for i,(g,name,fields,side) in enumerate([(INBOUND,"入库",["SKU"],0),(ORDER,"正向",["原始平台","SKU"],0),(RETURN,"逆向",["原始平台","SKU"],0),(VAS,"拦截",["渠道"],1),(RENT,"仓租",["SKU"],1)],2):
         nextrow=block(name+"底表",name+"费用 · "+" × ".join(fields),fields,[r for r in views if r[0]==g],common,right if side else 1,rr if side else l,i)
         if side:rr=nextrow
@@ -274,7 +373,13 @@ def layout(wb,front,board,views,catalog,rent_rows,tax_rows,sheet,pivot):
     sheet(wb,"费用合并资料",["资料类型","已选文件"],catalog or [["业务单据","本次未选择，详见底表依据"]])
     if rent_rows:sheet(wb,"仓租SKU原始行",["仓租单号","仓库","计费日期","SKU","数量","币种","基础仓租","旺季附加","超库龄附加","超尺寸附加","文件","原表行","账单范围"],rent_rows)
     if tax_rows:sheet(wb,"仓租税费依据",["仓租单号","费用名称","计税项目","税基","税率（%）","税额","文件","原表行"],tax_rows)
-    front.freeze_panes="A5"
+    missing_rent={r[4] for r in views if r[0]==RENT and review_reason(r)}
+    if missing_rent:
+        front.merge_cells(start_row=rr,start_column=right,end_row=rr+1,end_column=end)
+        note=front.cell(rr,right,f"有 {len(missing_rent)} 张仓租单尚待确认 SKU 归属。金额列在仓租透视表的待补行，单号和原因见「待确认」。")
+        note.alignment=Alignment(wrap_text=True,vertical="center")
+        note.fill=PatternFill("solid",fgColor="FFE8CF")
+    front.freeze_panes="A3"
     return blocks
 
 
@@ -302,7 +407,7 @@ def read_report(path):
         fields=[["费用大项"],["费用大项","收费子项"],["SKU"],["原始平台","SKU"],["原始平台","SKU"],["渠道"],["SKU"]]
         for name,title,keys in zip(names,titles,fields):
             rows=iter(fees.values(book[name]));header=next(rows)
-            header=[{"美元金额":"USD","加元金额":"CAD","费用子项":"收费子项"}.get(k,k) for k in header]
+            header=[{"美元金额":"USD","加元金额":"CAD","费用子项":"收费子项"}.get(k,k[:3] if isinstance(k,str) and re.fullmatch(r"[A-Z]{3}金额",k) else k) for k in header]
             if name==names[0]:
                 currencies=[k for k in header if isinstance(k,str) and re.fullmatch(r"[A-Z]{3}",k) and k!="SKU"]
                 if not currencies:raise ValueError("大项底表缺少原币金额列。")
