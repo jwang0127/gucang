@@ -9,14 +9,14 @@ for(const [key,name] of Object.entries(fields)){
 const today=new Date(),prev=new Date(today.getFullYear(),today.getMonth()-1,1);
 el('month').value=prev.getFullYear()+'-'+String(prev.getMonth()+1).padStart(2,'0');
 function showWarehouse(){
-  const mode=location.hash==='#stock'?'stock':'fee';
-  for(const key of ['fee','stock']){
+  const mode=['#stock','#analysis'].includes(location.hash)?location.hash.slice(1):'fee';
+  for(const key of ['fee','stock','analysis']){
     el(key).hidden=key!==mode;
     const link=el(key+'Tab');
     if(key===mode)link.setAttribute('aria-current','page');
     else link.removeAttribute('aria-current');
   }
-  document.title='月结 · '+(mode==='fee'?'谷仓费用合并':'谷仓库存核对');
+  document.title='月结 · '+({fee:'谷仓费用合并',stock:'谷仓库存核对',analysis:'费用与 SKU'}[mode]);
   el('status').textContent='';
 }
 showWarehouse();
@@ -49,6 +49,7 @@ function browserWorker(){
     try{
       if(req.assets){starting=start(req.assets);await starting;postMessage({ready:true});return;}
       await starting;
+      if(req.boardFile)put('/tmp/fee-board.xlsx',new Uint8Array(await req.boardFile.arrayBuffer()));
       if(req.files){
         await py.runPythonAsync("shutil.rmtree('/job',ignore_errors=True)\nPath('/job/input').mkdir(parents=True)\njobs.fees.KNOWN=_original_reference");
         for(const [path,file] of req.files)put('/job/input/'+safePath(path),new Uint8Array(await file.arrayBuffer()));
@@ -386,7 +387,10 @@ async function run(mode){
       updateProgress('merge','正在读取库存关联资料…');
       const out=await request({cmd:{mode:'fee',review},history:await saved(),imports:[...el('importData').files],localInvoices:await localInvoices()},updateProgress);
       el('feeRun').textContent='重新生成费用工作簿';
-      resultLinks('feeLinks',out.files);updateProgress('export',out.totals+'。待确认 '+out.issues+' 行。请下载费用工作簿。','done');
+      resultLinks('feeLinks',out.files);
+      await saveFeeBoard(out.board);
+      const view=document.createElement('a');view.href='#analysis';view.textContent='查看费用汇总与补充 SKU';el('feeLinks').prepend(view);
+      updateProgress('export',out.totals+'。待确认 '+out.issues+' 行。请下载费用工作簿。','done');
     }else{
       resetScan();
       el('feeProgress').hidden=true;
@@ -395,7 +399,7 @@ async function run(mode){
       const out=await request({cmd:{mode:'stock',month:el('month').value,inputs:config},files,history:await saved()});
       const stored=await retain(out.history);
       const latest=Object.keys(out.history).find(k=>k.endsWith('/data.json'));
-      if(latest){try{localStorage.setItem('last-stock-'+out.month,latest)}catch{}}
+      if(latest){await MonthBook.put('stock',out.month,JSON.parse(out.history[latest]));setBoardMonth(out.month);await refreshBoard();try{localStorage.setItem('last-stock-'+out.month,latest)}catch{}}
       el('lastStock').replaceChildren();resultLinks('stockLinks',out.files);
       const notes=latest?JSON.parse(out.history[latest])['提示']||[]:[];
       const categories=[...new Set(notes.map(n=>n['类别']).filter(Boolean))];

@@ -119,9 +119,9 @@ async function workerMain(){
         const data=JSON.parse(py.runPython("json.dumps(result,default=json_value,ensure_ascii=False)"));
         py.globals.set('layout_json',JSON.stringify(amazonLayout(data)));
         await py.runPythonAsync("dest=Path('/job')/('Amazon_US_'+result['month'][:7].replace('-','')+'_整理.xlsx')\nwrite_amazon(json.loads(layout_json),result,dest)");
-        meta={file:py.runPython('str(dest)'),summary:data.month.slice(0,7)+' · '+data.rawRows.length+' 条结算明细',total:Number(data.totals[0]).toFixed(2),review:data.notes.filter(r=>['待核对','待补资料'].includes(r[0])).length};
+        meta={month:data.month.slice(0,7),orderIds:[...new Set(data.rawRows.map(r=>r[data.fields.indexOf('order id')]).filter(Boolean).map(String))],file:py.runPython('str(dest)'),summary:data.month.slice(0,7)+' · '+data.rawRows.length+' 条结算明细',total:Number(data.totals[0]).toFixed(2),review:data.notes.filter(r=>['待核对','待补资料'].includes(r[0])).length};
       }else meta=JSON.parse(py.runPython("json.dumps(result,ensure_ascii=False)"));
-      const bytes=py.FS.readFile(meta.file);postMessage({name:meta.file.split('/').pop(),summary:meta.summary,total:meta.total,review:meta.review,bytes},[bytes.buffer]);
+      const bytes=py.FS.readFile(meta.file);postMessage({month:meta.month,orderIds:meta.orderIds,name:meta.file.split('/').pop(),summary:meta.summary,total:meta.total,review:meta.review,bytes},[bytes.buffer]);
     }catch(e){const lines=String(e.message||e).trim().split('\n');postMessage({error:lines.at(-1)||'生成失败'});}
   };
 }
@@ -133,9 +133,9 @@ $('monthly').onsubmit=async event=>{
   $('status').textContent='正在启动本地计算组件…';
   let worker,url;
   try{
-    const dependencies=['app-data.js'];
+    const dependencies=['app-data.js?v=fee-pivot-1'];
     if(mode==='amazon')dependencies.push('amazon-layout.js');
-    const engine=globalThis.gcAssets?Promise.resolve():canLoadParts()?prepareParts():loadScript('../app/browser/engine-data.js?v=invoice-ocr-2');
+    const engine=globalThis.gcAssets?Promise.resolve():canLoadParts()?prepareParts():loadScript('../app/browser/engine-data.js?v=fee-pivot-1');
     progressListener=message=>{$('status').textContent=message;};
     if(partsMessage)progressListener(partsMessage);
     try{await Promise.all([engine,...dependencies.map(loadScript)]);}finally{progressListener=null;}
@@ -152,7 +152,8 @@ $('monthly').onsubmit=async event=>{
     });
     const downloadURL=URL.createObjectURL(new Blob([res.bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
     results.set(mode,{url:downloadURL,name:res.name,description:res.summary+' · 结算净额 '+res.total+' · 核对记录 '+res.review+' 条'});
-    showResult();$('status').textContent='生成完成，可下载 Excel。';
+    showResult();const stored=await MonthBook.put(mode,res.month,{description:res.summary+' · 净额 '+res.total,orders:res.orderIds});
+    $('status').textContent=stored?'生成完成。本月订单可在「费用与 SKU」查看谷仓出库依据。':'生成完成。浏览器未能保存本次月结记录，请下载 Excel。';
   }catch(e){$('status').dataset.kind='error';$('status').textContent='无法生成：'+e.message;}
   finally{
     if(worker)worker.terminate();if(url)URL.revokeObjectURL(url);

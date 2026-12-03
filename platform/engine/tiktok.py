@@ -484,7 +484,7 @@ def generate(source,orders_path,outdir,gateway=None,returns=None):
                 if os.name!='nt':raise
                 try:os.rename(ready,output);break
                 except FileExistsError:count+=1
-    return dict(file=str(output.resolve()),rows=len(rows),review=issues.max_row-1,total=f'{grand("结算总金额"):,.2f}',sales=bool(orders_path),
+    return dict(month=month.replace('.', '-'), orderIds=sorted({item_key(r)[0] for r in rows if item_key(r)[0]}), file=str(output.resolve()),rows=len(rows),review=issues.max_row-1,total=f'{grand("结算总金额"):,.2f}',sales=bool(orders_path),
                 summary=f'{month} · {len(rows)} 条结算明细 · {currency}')
 
 def cache_sheets(raw,output,wb,cache):

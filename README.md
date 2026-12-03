@@ -16,3 +16,9 @@
 [TikTok 美国站](https://jwang0127.github.io/gucang/platform/index.html#tiktok) 使用 income 工作簿，可添加全部订单、退货退款及实收流水。没有实收流水时只核对平台付款。
 
 两种模式均可导入本机保存的商品映射与已核实规则 JSON。新增的平台计算源码在 `platform/engine/`，更新后运行 `python platform/build.py` 重建平台计算包。
+
+## 费用与 SKU
+
+在「费用与 SKU」导入已生成的费用合并工作簿，可追加谷仓订单列表、退货明细或库存核对的 data.json。费用行保存账单号、单号、原表行及原币金额。多 SKU 整票可按凭证拆分或确认按件数拆分。未分摊余额保留在待分摊。Excel 含原生费用大类、收费子项、平台、SKU 和单件发货费透视表。
+
+发布前使用本地 Edge、Playwright 和私有样本配置执行 `node release-check.cjs 你的验收配置.json`。配置提供 stock 的月度文件路径（含 orders_extra）、feeFiles、prior、orderFiles、amazon 的 CSV/PDF、tiktok 的收入文件，以及 expected 的 shipment、fee、usd、amazon、tiktok、tkMonth。result 和 platformRules 可选。验收核对原币合计、快照提示、跨月出库覆盖和分摊保存。业务文件仅在本机使用。

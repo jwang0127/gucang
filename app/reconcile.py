@@ -41,6 +41,14 @@ def num(v):
         return None
 
 
+def return_item(row, head, origin):
+    return {"单号":txt(row.get(RET_ID)), "原出库单":txt(head.get(SHIP_ID)),
+            "SKU":txt(row.get("商品编码")), "实物SKU":txt(pick(row,"实际上架SKU","实际商品编码","更换商品编码","商品编码")),
+            "申报":num(row.get("退货数量")), "实收":num(row.get("实收数量")), "上架":num(row.get("上架数量")),
+            "更新":txt(head.get("更新时间")), "平台":txt(head.get("销售平台")),
+            "操作":RET, "商品行":origin}
+
+
 def day(v):
     if isinstance(v, (date, datetime)):
         return v.strftime("%Y-%m-%d")
@@ -245,6 +253,8 @@ def run(config):
             if quality and not historical:
                 for q,n in quality.items():doc_quality[(*key,q)]+=n
             extra={}
+            if op==OUT:
+                extra={"平台单号":txt(pick(h,"平台单号","平台订单号")), "参考号":txt(pick(h,"参考号","订单参考号"))}
             if op==IN:
                 container,basis_fob,tracking=freight.identify(h,r)
                 extra={"上架时间":str(dt),"海柜号":container,"柜号依据":basis_fob,"原跟踪号":tracking}
@@ -290,6 +300,7 @@ def run(config):
         rh=rt.get(["退货列表"],[(RET_ID,),("完成时间","上架时间")])
         rm=heads(rh,RET_ID,["完成时间","上架时间",SHIP_ID,"退货类型","销售平台"])
         ri=rt.get(["退货商品信息","退货列表"],[(RET_ID,),SKU,("上架数量",)])
+        return_evidence=[return_item(r,rm.get(txt(r.get(RET_ID)),{}),source(r)) for r in ri if txt(r.get(RET_ID))]
         for r in ri:
             doc=txt(r.get(RET_ID));h=rm.get(doc,{})
             orig=txt(h.get(SHIP_ID));cat,p=order_profiles.get(orig,("",""))
@@ -394,7 +405,7 @@ def run(config):
             history.extend(json.loads(f.read_text("utf-8")))
     history.extend(r for r in prior_returns if r["月份"] not in archived)
     current_returns=[r for r in business if r["操作"]==RET]
-    payload={"month":month,"入库展示":inbound_view,"订单范围说明":order_scope,"订单导入明细":order_audit,"快照提示":snapshot_notes,"余额":balances,"单据":checks,"流水":moves,"业务":business,"提示":issues,
+    payload={"month":month,"退货商品依据":return_evidence,"入库展示":inbound_view,"订单范围说明":order_scope,"订单导入明细":order_audit,"快照提示":snapshot_notes,"余额":balances,"单据":checks,"流水":moves,"业务":business,"提示":issues,
              "退货历史":history+current_returns,"文件":{k:Path(config[k]).name for k in ("closing","opening","flow","orders","returns","inbound","fob","orders_extra","inbound_extra") if config.get(k)}}
     if not any([moves,business]):warn("当月无流水及业务","所选月份","请检查导出期间与筛选条件。")
     # Each run has its own files; earlier results and accounting entries remain available.

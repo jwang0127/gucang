@@ -13,6 +13,7 @@ from openpyxl.chart import BarChart, Reference
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter as col
 from openpyxl.pivot import table as pt, cache as pc, record as pr
+import fee_board
 import fees
 import reconcile
 
@@ -43,8 +44,11 @@ def sheet(wb,title,headers,rows):
     return ws
 
 
-def pivot(wb,target,title,source,key,measures,filters=(),selected=None,chart=False):
+def pivot(wb,target,title,source,key,measures,filters=(),selected=None,chart=False, origin=(1,1), cache_id=None):
     """Create a native Excel pivot with source records and cached visible totals."""
+    top,left=origin
+    def cell(r,c,value):
+        return target.cell(top+r-1,left+c-1,value)
     allrows=iter(source.values);names=list(next(allrows));data=list(allrows)
     if not data:
         target.append(["本期无记录"]);return
@@ -81,22 +85,23 @@ def pivot(wb,target,title,source,key,measures,filters=(),selected=None,chart=Fal
     for row in data:
         if all(row[names.index(f)]==v for f,v in selected.items()):
             for j,i in enumerate(fields):totals[tuple(row[k] for k in keys)][j]+=row[i] or 0
-    target["A1"]=title;target["A1"].font=Font(size=16,bold=True,color="184D52")
+    cell(1,1,title).font=Font(size=16,bold=True,color="184D52")
     for j,p in enumerate(pages,3):
-        target.cell(j,1,names[p]);target.cell(j,2,selected.get(names[p],"(全部)"))
+        cell(j,1,names[p]);cell(j,2,selected.get(names[p],"(全部)"))
     start=4+len(pages)
-    for j,name in enumerate([*row_names,*measures],1):target.cell(start,j,name)
-    header(target,start)
+    for j,name in enumerate([*row_names,*measures],1):cell(start,j,name)
+    for j in range(len(keys)+len(fields)):
+        heading=cell(start,j+1,None);heading.fill=PatternFill("solid",fgColor="274463");heading.font=Font(color="FFFFFF",bold=True)
     for i,(label,vals) in enumerate(totals.items(),start+1):
-        for j,v in enumerate((*label,*vals),1):target.cell(i,j,v)
+        for j,v in enumerate((*label,*vals),1):cell(i,j,v)
     end=start+len(totals)+1
-    target.cell(end,1,"总计")
+    cell(end,1,"总计")
     offset=len(keys)+1
-    for j in range(len(fields)):target.cell(end,offset+j,sum(r[j] for r in totals.values()))
-    target.column_dimensions["A"].width=39
-    for j in range(2,len(keys)+len(fields)+1):target.column_dimensions[col(j)].width=24
-    table=pt.TableDefinition(name="Analysis"+str(wb.index(target)+1),cacheId=wb.index(target)+1,dataCaption="值",createdVersion=6,updatedVersion=6,
-        compact=False,outline=False,compactData=False,location=pt.Location(ref=f"A{start}:{col(len(keys)+len(fields))}{end}",firstHeaderRow=1,firstDataRow=1,firstDataCol=len(keys),
+    for j in range(len(fields)):cell(end,offset+j,sum(r[j] for r in totals.values()))
+    target.column_dimensions[col(left)].width=39
+    for j in range(2,len(keys)+len(fields)+1):target.column_dimensions[col(left+j-1)].width=24
+    table=pt.TableDefinition(name="Analysis"+str(cache_id or wb.index(target)+1),cacheId=cache_id or wb.index(target)+1,dataCaption="值",createdVersion=6,updatedVersion=6,
+        compact=False,outline=False,compactData=False,location=pt.Location(ref=f"{col(left)}{top+start-1}:{col(left+len(keys)+len(fields)-1)}{top+end-1}",firstHeaderRow=1,firstDataRow=1,firstDataCol=len(keys),
                              rowPageCount=len(pages),colPageCount=1 if pages else 0),
         pivotFields=pivotfields,rowFields=[pt.RowColField(x=k) for k in keys],
         rowItems=[pt.RowColItem(x=[pt.Index(v=maps[k][v]) for k,v in zip(keys,group)]) for group in totals]+[pt.RowColItem(t="grand",x=[pt.Index()])],
@@ -235,6 +240,15 @@ def unpack_fee_archives(folder, progress):
 
 def handle(cmd,progress=None):
     mode=cmd["mode"]
+    if mode=="pivot-board":
+        name=cmd["board"]["month"]+" 谷仓费用与SKU透视.xlsx"
+        out=Path("/tmp")/name
+        fee_board.export(cmd["board"],cmd["parts"],out,sheet,pivot)
+        return {"files":[[str(out),name]]}
+    if mode=="read-orders":
+        return {"orders":fee_board.order_rows(Path("/tmp/fee-board.xlsx"),cmd["filename"])}
+    if mode=="read-board":
+        return {"board":fee_board.read(Path("/tmp/fee-board.xlsx"))}
     if mode=="scan":
         folder=ROOT/"input"
         unpack_fee_archives(folder,progress)
@@ -254,9 +268,9 @@ def handle(cmd,progress=None):
                 continue
             wb=load_workbook(listing,read_only=True,data_only=True)
             try:
-                for sheet in wb:
-                    sheet.reset_dimensions()
-                    rows=iter(sheet.values)
+                for ws in wb:
+                    ws.reset_dimensions()
+                    rows=iter(ws.values)
                     headers=next(rows,())
                     if not {"发票申请单号","账单号"}.issubset(headers):
                         continue
@@ -280,7 +294,7 @@ def handle(cmd,progress=None):
         if progress:
             progress("export","正在生成汇总和费用明细…")
         name=data["month"]+" 谷仓费用合并.xlsx";fee_book(data,ROOT/name,progress)
-        return {"files":[[str(ROOT/name),name]],"totals":" · ".join(c+" "+format(sum(r[j+2] for r in data["groups"]),",.2f") for j,c in enumerate(data["currencies"])),"issues":len(data["issues"])}
+        return {"board":fee_board.read(ROOT/name),"files":[[str(ROOT/name),name]],"totals":" · ".join(c+" "+format(sum(r[j+2] for r in data["groups"]),",.2f") for j,c in enumerate(data["currencies"])),"issues":len(data["issues"])}
     cfg={k:str(ROOT/"input"/k/file) for k,file in cmd["inputs"].items()}
     cfg.update(month=cmd["month"],output=str(HISTORY))
     dest=reconcile.run(cfg);data=json.loads((dest/"data.json").read_text())
