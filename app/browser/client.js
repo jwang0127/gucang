@@ -18,11 +18,6 @@ function browserWorker(){
   let py,starting;
   const bytes=v=>Uint8Array.from(atob(v),c=>c.charCodeAt(0));
   async function start(assets){
-    if(!assets['pyodide.js']){
-      const origin='https://cdn.jsdelivr.net/pyodide/v0.27.7/full/';
-      importScripts(origin+'pyodide.js');
-      py=await loadPyodide({indexURL:origin,fullStdLib:false});
-    }else{
     self.fetch=async function(resource,options){
       const url=typeof resource==='string'?resource:resource.url || resource.href;
       const name=(url||'').split('/').pop();
@@ -30,7 +25,6 @@ function browserWorker(){
       return new Response(bytes(assets[name]),{headers:{'Content-Type':name.endsWith('.wasm')?'application/wasm':name.endsWith('.json')?'application/json':'application/octet-stream'}});
     };
     py=await loadPyodide({indexURL:'https://local.invalid/engine/',fullStdLib:false});
-    }
     py.unpackArchive(bytes(assets['app.zip']),'zip',{extractDir:'/'});
     await py.runPythonAsync("import sys,json,shutil\nsys.path[:0]=['/app','/lib']\nimport browser_jobs as jobs\nfrom pathlib import Path\n_original_reference=jobs.fees.KNOWN");
   }
@@ -85,7 +79,7 @@ async function engine(){
   }
   const assets=globalThis.gcAssets;
   if(!assets)throw Error('缺少本地计算组件，请将网页与旁边的 app 文件夹放在一起。');
-  const code=assets['pyodide.js']?[utf8.decode(decode(assets['pyodide.asm.js'])),utf8.decode(decode(assets['pyodide.js']))]:[];
+  const code=[utf8.decode(decode(assets['pyodide.asm.js'])),utf8.decode(decode(assets['pyodide.js']))];
   code.push('('+browserWorker.toString()+')()');
   const url=URL.createObjectURL(new Blob(code,{type:'text/javascript'}));
   worker=new Worker(url);
@@ -95,8 +89,7 @@ async function engine(){
     if(data.error)current.reject(Error(data.error));else current.resolve(data.result??true);
   };
   worker.onerror=e=>{if(pending){pending.reject(Error(e.message||'浏览器计算组件启动失败'));pending=null;}};
-  const pack={...assets};delete pack['pyodide.asm.js'];
-  if(pack['pyodide.js'])pack['pyodide.js']=true;
+  const pack={...assets};delete pack['pyodide.asm.js'];delete pack['pyodide.js'];
   ready=request({assets:pack}).catch(e=>{worker.terminate();ready=null;throw e;}).finally(()=>URL.revokeObjectURL(url));
   return ready;
 }
@@ -128,8 +121,9 @@ function resultLinks(id,files){
       view.onclick=event=>{
         event.preventDefault();const popup=window.open(view.href,'_blank');
         if(!popup){el('status').textContent='请下载月结对照.html，双击即可查看报告。';return;}
-        const send=e=>{if(e.source===popup&&e.data?.type==='stock-ready'){
-          window.removeEventListener('message',send);popup.postMessage({type:'stock-data',payload},'*');
+        const origin=window.location.origin;
+        const send=e=>{if(e.source===popup&&e.origin===origin&&e.data?.type==='stock-ready'){
+          window.removeEventListener('message',send);popup.postMessage({type:'stock-data',payload},origin==='null'?'*':origin);
         }};
         window.addEventListener('message',send);
       };
@@ -146,6 +140,7 @@ function folderChanged(){
   el('folderName').textContent=files[0]?.webkitRelativePath.split('/')[0]||'选择账单文件夹';
   el('folderCount').textContent=files.length?files.filter(f=>/\.xlsx$/i.test(f.name)).length+' 份 Excel · '+files.filter(f=>/\.pdf$/i.test(f.name)).length+' 张 PDF':'整个结算月份的 Excel 和 PDF';
   el('fee').classList.toggle('has-files',files.length>0);
+  el('feeRun').disabled=files.length===0;
   el('fee').classList.remove('reviewing');
 }
 el('folder').onchange=folderChanged;
@@ -204,6 +199,7 @@ async function run(mode){
       msg(out.month+' 库存核对完成。'+(stored?'本月库存结果已可用于费用匹配。':'浏览器未保存历史，请下载 data.json 供下次导入。'));
     }
   }catch(e){msg('无法完成：'+e.message);}
-  finally{ids.forEach(i=>el(i).disabled=false);}
+  finally{ids.forEach(i=>el(i).disabled=false);el('feeRun').disabled=!el('folder').files.length;}
 }
 el('feeRun').onclick=()=>run('fee');el('stockRun').onclick=()=>run('stock');
+folderChanged();

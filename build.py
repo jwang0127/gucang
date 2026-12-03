@@ -1,7 +1,11 @@
 """Rebuild the browser's local Python application archive from public source files."""
 import base64
+import argparse
+import hashlib
 import io
 import json
+import tarfile
+from urllib.request import urlopen
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
@@ -10,6 +14,21 @@ import openpyxl
 import pypdf
 
 root = Path(__file__).resolve().parent
+parser = argparse.ArgumentParser()
+parser.add_argument("--runtime", type=Path, help="已下载的 Pyodide 0.27.7 npm 软件包")
+args = parser.parse_args()
+if args.runtime:
+    runtime = args.runtime.read_bytes()
+else:
+    with urlopen("https://registry.npmjs.org/pyodide/-/pyodide-0.27.7.tgz", timeout=60) as response:
+        runtime = response.read()
+checksum = base64.b64encode(hashlib.sha512(runtime).digest()).decode()
+if checksum != "RUSVJlhQdfWfgO9hVHCiXoG+nVZQRS5D9FzgpLJ/VcgGBLSAKoPL8kTiOikxbHQm1kRISeWUBdulEgO26qpSRA==":
+    raise ValueError("Pyodide 运行时与发布包校验值不符")
+with tarfile.open(fileobj=io.BytesIO(runtime)) as packed:
+    assets = {}
+    for name in ("pyodide.js", "pyodide.asm.js", "pyodide.asm.wasm", "python_stdlib.zip", "pyodide-lock.json"):
+        assets[name] = base64.b64encode(packed.extractfile("package/" + name).read()).decode("ascii")
 buffer = io.BytesIO()
 with ZipFile(buffer, "w", ZIP_DEFLATED) as archive:
     for package in (et_xmlfile, openpyxl, pypdf):
@@ -22,5 +41,5 @@ with ZipFile(buffer, "w", ZIP_DEFLATED) as archive:
                     archive.write(path, "lib/" + path.relative_to(directory.parent).as_posix())
     for rel in ("app/fees.py", "app/reconcile.py", "app/report.html", "app/browser/browser_jobs.py"):
         archive.write(root / rel, "app/" + Path(rel).name)
-assets = {"app.zip": base64.b64encode(buffer.getvalue()).decode("ascii")}
+assets["app.zip"] = base64.b64encode(buffer.getvalue()).decode("ascii")
 (root / "app/browser/engine-data.js").write_text("globalThis.gcAssets=" + json.dumps(assets) + ";", encoding="utf-8")
