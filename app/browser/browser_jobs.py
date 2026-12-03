@@ -158,7 +158,7 @@ def fee_book(data,out,progress=None,*,board=None,parts=None,sources=()):
     hdr=fee_board.LEDGER_FIELDS
     ledger=sheet(wb,"汇总",hdr+cur,[r+[r[10] if r[11]==c else 0 for c in cur] for r in detail])
     sheet(wb,"summary",["账单号","上级类别","收费项目",*[c+" total charges" for c in cur],*[c+" VAT" for c in cur]],data["summary"])
-    for name in [*(row[0] for row in groups),"Transaction"]:
+    for name in (*fees.GROUPS,"Transaction"):
         if progress:
             progress("export","正在写入工作表 · "+name)
         lines=data["raw"].get(name,[]);keys=list(dict.fromkeys(k for row in lines for k in row)) or ["来源文件","源表行","账单号"]
@@ -168,6 +168,9 @@ def fee_book(data,out,progress=None,*,board=None,parts=None,sources=()):
     sheet(wb,"账期核对",["账单号","核对项目","币种","账单金额","核对金额","差额","状态"],data["checks"])
     sheet(wb,"待确认",["来源","事项或单号","说明","币种","涉及金额"],data["issues"])
     pivot(wb,wb.create_sheet("费用透视"),"费用透视",ledger,"费用类别",cur,["平台或SKU","仓库"])
+    # Keep the original consolidated bill tabs beside the cover, in billing order.
+    for dest,name in enumerate(("汇总","summary",*fees.GROUPS),1):
+        wb.move_sheet(name, offset=dest-wb.index(wb[name]))
     if progress:
         progress("export","正在保存 Excel 和透视表…")
     wb.save(out)
