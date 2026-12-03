@@ -262,6 +262,7 @@ def compact_pivot(ws,source,top,left,section,title,labels,measures,keys,fields,m
     cache.cacheSource.worksheetSource.ref=None
     cache.cacheSource.worksheetSource.sheet=None
     cache.cacheSource.worksheetSource.name=source_table.displayName
+    cache.refreshOnLoad=True  # Populate Excel drill-through records from the embedded source table.
     ordered=[]
     for depth,k in enumerate(keys):
         values=list(maps[k])
