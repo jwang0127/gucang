@@ -212,16 +212,18 @@ def stock_book(data,out):
     balances=source("余额底表",data["余额"],["物理仓","SKU","期末良品","期末不良","状态"])
     sent=source("发货底表",[r for r in data["业务"] if r["操作"]==reconcile.OUT],["月份","物理仓","平台","分类","SKU","数量"])
     returns=source("退货底表",data["退货历史"],["月份","物理仓","平台","分类","SKU","数量"])
-    receipts=source("入库底表",data["入库展示"],["SKU","上架时间","海柜号","物理仓","入库单上架","仅动态上架","数量依据"])
-    for name,rows in [("单据对照",data["单据"]),("当月流水",data["流水"]),("导入提示",data["提示"])]:
+    receipts=source("入库底表",[r for r in data["业务"] if r["操作"]==reconcile.IN and r["数量"]],["SKU","上架时间","海柜号","物理仓","数量"])
+    for name,rows in [("单据对照",data["单据"]),("其他库存变动",[r for r in data["流水"] if r["操作"] not in (reconcile.IN,reconcile.OUT,reconcile.RET)]),("导入提示",data["提示"])]:
         source(name,rows,["说明"])
     amounts=["良品净变动","不良净变动"] if data.get("快照提示",{}).get("期末") else ["期末良品","期末不良"]
     pivot(wb,overview,"库存总览 / "+data["month"],balances,"物理仓",amounts,["SKU","状态"],chart=True)
-    pivot(wb,received,"入库汇总",receipts,["SKU","上架时间","海柜号","物理仓"],["入库单上架","仅动态上架"],["数量依据"],chart=True)
+    pivot(wb,received,"入库汇总",receipts,["SKU","上架时间","海柜号","物理仓"],["数量"],chart=True)
     pivot(wb,ship,"各平台发货",sent,["SKU","平台"],["数量"],["物理仓","分类"],chart=True)
     ship["A2"]=data["订单范围说明"]
-    sel={"月份":data["month"]} if any(r["月份"]==data["month"] for r in data["退货历史"]) else {}
-    pivot(wb,ret,"各渠道退货",returns,["SKU","分类"],["数量"],["月份","物理仓"],sel,chart=True)
+    if any(r["月份"]==data["month"] for r in data["退货历史"]):
+        pivot(wb,ret,"各渠道退货",returns,["SKU","分类"],["数量"],["月份","物理仓"],{"月份":data["month"]},chart=True)
+    else:
+        ret["A1"]=data["month"]+" 本月无退货单上架记录"
     for ws in wb:
         if ws.title not in ("库存总览","入库汇总","发货","退货","单据对照"):ws.sheet_state="hidden"
     wb.save(out)

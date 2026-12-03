@@ -19,9 +19,26 @@ const root=__dirname, expected=cfg.expected;
     const base=process.argv.find(a=>a.startsWith('--live='))?.slice(7)||'http://127.0.0.1:'+server.address().port;
     if(!process.argv.includes('--pivot-only')){
     await page.goto(base+'/index.html#stock');await page.locator('#month').fill(cfg.stock.month);
-    for(const key of ['closing','flow','orders','orders_extra','returns','inbound','inbound_extra','fob'])
+    for(const key of ['closing','flow','orders','orders_extra','returns','returns_extra','inbound','inbound_extra','fob'])
       if(cfg.stock[key])await page.locator('#'+key).setInputFiles(cfg.stock[key]);
     await page.locator('#stockRun').click();await page.locator('#stockLinks a').first().waitFor();console.log('Stock data generated.',await page.locator('#monthCards').innerText());
+    if(process.argv.includes('--stock-only')){
+      const links=page.locator('#stockLinks');
+      for(const [name,path] of Object.entries(cfg.stockOutputs||{})){
+        const download=page.waitForEvent('download');
+        await links.getByRole('link',{name:'下载 '+name,exact:true}).click();
+        await (await download).saveAs(path);
+      }
+      const popup=page.waitForEvent('popup');
+      await links.getByText('查看入库与柜号',{exact:true}).click();
+      const report=await popup;
+      await report.getByText('入库单上架 · 件',{exact:true}).waitFor();
+      assert.equal(await report.getByText('仅动态上架 · 件',{exact:true}).count(),0);
+      await report.getByRole('button',{name:'月结差异',exact:true}).click();
+      await report.getByText('业务单与动态 · 逐单对照').waitFor();
+      console.log('Stock reconciliation, receipt summary and downloads verified at',base);
+      return;
+    }
     await page.getByText(expected.shipment,{exact:true}).waitFor();await page.getByText('期末快照待补',{exact:true}).waitFor();console.log('Stock quantity, coverage and stale closing snapshot verified.');
     }
     await page.goto(base+'/index.html?v=fee-summary-8#analysis');

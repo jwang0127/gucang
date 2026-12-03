@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN" data-engine="app/browser/engine-data.js?v=fee-summary-8">
+<html lang="zh-CN" data-engine="app/browser/engine-data.js?v=stock-check-1">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file: 'wasm-unsafe-eval'; worker-src blob:; style-src 'self' file:; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
@@ -43,7 +43,7 @@
     <section class="board-section" id="feeReport" hidden><h2 id="feeReportTitle"></h2><div id="feeReportTables" class="pivot-grid"></div></section>
   </section>
   <section id="stock" hidden aria-labelledby="stockTitle">
-    <header class="intro"><h1 id="stockTitle">谷仓库存核对</h1><p>逐单核对入库、发货与退货，生成月末库存透视表。</p></header>
+    <header class="intro"><h1 id="stockTitle">谷仓库存核对</h1><p>入库、发货和退货按业务单统计。库存动态按单号、物理仓和 SKU 交叉核对，差异可追到双方原表行。</p></header>
     <div class="layout"><div class="work"><div class="month-row"><label for="month">核对月份</label><input id="month" type="month"></div>
     <div class="bill-picker"><div><strong>导入本月仓库文件</strong><small>把本月五类 Excel 一起拖到这里，系统会按文件名分类。</small></div>
     <div class="bill-choices"><label>选择文件<input id="stockBatch" type="file" accept=".xlsx" multiple></label><label>选择文件夹<input id="stockFolder" type="file" webkitdirectory multiple></label></div></div>
@@ -58,7 +58,7 @@
 </main>
 <footer class="rail"><span>月结</span><span>按业务单据汇总 v2</span><span>文件仅在当前浏览器中处理</span></footer>
 <script src="app/browser/month-book.js?v=1"></script>
-<script src="app/browser/engine/manifest.js?v=fee-summary-8"></script>
+<script src="app/browser/engine/manifest.js?v=stock-check-1"></script>
 <script src="app/browser/engine-loader.js?v=retry-2"></script>
 <script src="app/browser/invoice-ocr.js?v=cache-3"></script>
-<script src="app/browser/client.js?v=fee-summary-8"></script><script src="app/browser/cost-model.js?v=evidence-3"></script><script src="app/browser/cost-board.js?v=evidence-4"></script></body></html>
+<script src="app/browser/client.js?v=stock-check-1"></script><script src="app/browser/cost-model.js?v=evidence-3"></script><script src="app/browser/cost-board.js?v=evidence-4"></script></body></html>

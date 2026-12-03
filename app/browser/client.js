@@ -1,6 +1,6 @@
 'use strict';
 const el=id=>document.getElementById(id);
-const fields={closing:'本月末物理仓库存',flow:'库存动态列表',orders:'订单列表',returns:'退货列表',inbound:'入库单列表',opening:'上月末库存快照',fob:'莫若 FOB / 报关明细',orders_extra:'跨月订单补充',inbound_extra:'跨月入库补充'};
+const fields={closing:'本月末物理仓库存',flow:'库存动态列表',orders:'订单列表',returns:'退货列表',inbound:'入库单列表',opening:'上月末库存快照',fob:'莫若 FOB / 报关明细',orders_extra:'跨月订单补充',inbound_extra:'跨月入库补充',returns_extra:'跨月退货补充'};
 const required=['closing','flow','orders','returns','inbound'];
 for(const [key,name] of Object.entries(fields)){
   const wrap=document.createElement('div'),label=document.createElement('label'),input=document.createElement('input');
@@ -309,7 +309,7 @@ function refreshStock(){
 }
 function setStockFile(key,file){const dt=new DataTransfer();dt.items.add(file);el(key).files=dt.files}
 function role(name){
-  const explicit=/^(closing|flow|orders|returns|inbound|opening|fob|orders_extra|inbound_extra)__/.exec(name);
+  const explicit=/^(closing|flow|orders|returns|inbound|opening|fob|orders_extra|inbound_extra|returns_extra)__/.exec(name);
   if(explicit)return explicit[1];
   if(/FOB|报关单.*出口/i.test(name))return 'fob';
   if(/物理仓库存/.test(name)){
@@ -333,7 +333,7 @@ function acceptStock(files){
     if(group.length===1){setStockFile(k,group[0]);continue}
     el(k).value='';
     const label=document.createElement('label'),select=document.createElement('select');
-    const supplement=group.length===2&&['orders','inbound'].includes(k)&&!groups.has(k+'_extra')?k+'_extra':null;
+    const supplement=group.length===2&&['orders','inbound','returns'].includes(k)&&!groups.has(k+'_extra')?k+'_extra':null;
     label.textContent=fields[k]+'有多份，请指定主文件'+(supplement?'（另一份用于补跨月记录）':'')+' ';select.add(new Option('请选择',''));
     for(const [i,f] of group.entries())select.add(new Option(f.webkitRelativePath||f.name,String(i)));
     select.onchange=()=>{
