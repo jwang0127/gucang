@@ -22,7 +22,7 @@ def prepare_job(mode,files,progress=None):
     if mode=='tiktok':
         tiktok.SKU_IDS.update(profile.get('tiktok',{}).get('sku',{}))
         tiktok.VERIFIED_SHIPPING.update(tuple(s) for s in profile.get('tiktok',{}).get('shipping',[]))
-        return tiktok.generate(paths['income'],paths.get('orders'),Path('/job'),paths.get('bank'),paths.get('returns'),progress=progress,with_view=True)
+        return tiktok.generate(paths['income'],paths.get('orders'),Path('/job'),paths.get('bank'),paths.get('returns'),progress=progress,with_view=True,history_path=paths.get('history'))
     from amazon_mapping import reference,apply
     base=reference(paths['template']) if 'template' in paths else (json.loads(paths['saved_template'].read_text('utf8')) if 'saved_template' in paths else {})
     apply(amazon.CFG,base)
@@ -73,4 +73,4 @@ def write_amazon(commands,data,dest):
                     f=copy(cell.font);f.bold=args[1];cell.font=f
         if kind=='band':ws.row_dimensions[top].height=23
     from amazon_template import write
-    write(data, dest, extra=wb)
+    return write(data, dest, extra=wb)

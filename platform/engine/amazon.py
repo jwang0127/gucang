@@ -600,15 +600,15 @@ def prepare(csvfile, pdf, sales, tmp, evidence_file=None, credentials=None, arch
     prices=profile.get('prices',{})
     bundle='R1&T2-S-FBM'
     if not prices and any(r['assigned']==bundle for r in detail):
-        # Use the highest observed USD single-unit selling price for each component in the current sales export.
+        # Use a unique observed USD single-unit selling price for each component in the current sales export.
         observed=defaultdict(list)
         for d in orders:
             model=catalog.models.get(d['sku'])
             if model in ('R1','T2') and d['currency']=='USD' and d['quantity']==1 and d['item-status']=='Shipped' and d['item-price'] and d['item-price']>0:
                 observed[model].append(d['item-price'])
-        if all(observed[k] for k in ('R1','T2')):
+        if all(len(set(observed[k]))==1 for k in ('R1','T2')):
             prices={k:str(max(observed[k])) for k in ('R1','T2')}
-            profile={**profile,'prices':prices,'name':'当期美国站已发货单：各组件最高单件 item-price（USD）'}
+            profile={**profile,'prices':prices,'name':'当期美国站已发货单：各组件唯一的单件 item-price（USD）'}
     if all(k in prices for k in ('R1','T2')) and not any(p['sku']==bundle and p['period']==month.strftime('%Y-%m') for p in plans):
         plans.append(dict(sku=bundle,period=month.strftime('%Y-%m'),currency='USD',
                           orders=[r['matchedOrder'] or r['originalOrder'] for r in detail if r['assigned']==bundle],

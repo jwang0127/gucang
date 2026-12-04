@@ -103,8 +103,20 @@ def write(data,dest,extra=None):
         model=x['model'] or '未分配';m=x['assigned'] or ''
         row(det,i,[*x['raw'][:5],model,x['cat'],x['raw'][5],x['qty'],*x['raw'][7:],source,x['basis'],x.get('ratio',1),x['originalSku']])
         if m and compact(m) in aliases and not x['vine'] and model==aliases[compact(m)]:
-            key=compact(m).replace('"','""')
-            fx(det,i,6,f'VLOOKUP("{key}",匹配表!$T$2:$U${alias_end},2,FALSE)',model)
+            key=f'SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(CLEAN(E{i})," ",""),CHAR(160),""),"　","")'
+            if compact(d.get('sku'))!=compact(m):
+                key='"'+compact(m).replace('"','""')+'"'
+            fx(det,i,6,f'IFERROR(VLOOKUP({key},匹配表!$T$2:$U${alias_end},2,FALSE),"未匹配")',model)
+        mapped_end=len(maps)+1
+        # LOOKUP with two comparisons respects long descriptions and literal wildcard characters.
+        fx(det,i,7,f'IFERROR(LOOKUP(2,1/((匹配表!$A$2:$A${mapped_end}=C{i})*(匹配表!$B$2:$B${mapped_end}=H{i})),匹配表!$D$2:$D${mapped_end}),"待匹配")',x['cat'])
+        if d['type']=='Order' and x['qty'] is not None and x['shipment']!='补发':
+            quantity=f'{ref}!G{source}'
+            if x.get('bundle') and m in ('R1','T2'):quantity+='*分摊依据!C'+('4' if m=='R1' else '5')
+            elif x.get('units'):quantity+='*'+str(x['units'])
+            if x['qty']==D(orig['quantity'])*(x.get('units') or 1):fx(det,i,9,quantity,x['qty'])
+        elif d['type']=='Refund' and x['qty'] and x['qty']==-abs(D(orig['quantity'])):
+            fx(det,i,9,f'-ABS({ref}!G{source})',x['qty'])
         for j,k in enumerate(FIELDS,1):
             out=j if j<=5 else j+2
             if k=='quantity':continue
@@ -141,6 +153,18 @@ def write(data,dest,extra=None):
         row(basis,i,[k,v,1,None,None,price_profile.get('name','待补模板价格')])
         if v and len(prices)==2:
             fx(basis,i,4,f'B{i}*C{i}',v);fx(basis,i,5,f'D{i}/SUM($D$4:$D$5)',v/sum(map(D,prices.values())))
+    if prices:
+        for i,model in enumerate(('R1','T2'),4):
+            # A local source cell is preferable when the base price can be verified in this month's sales report.
+            if not all(k in fields for k in ('sku','item-price','quantity','currency','item-status')):continue
+            hits=[j for j,record in enumerate(data['sales'],2)
+                  if data['sku'].get(compact(record[fields.index('sku')]))==model and
+                  record[fields.index('currency')]=='USD' and record[fields.index('item-status')]=='Shipped' and
+                  D(record[fields.index('quantity')])==1 and D(record[fields.index('item-price')])==D(prices[model])]
+            if hits:
+                cell=col(fields.index('item-price')+1)+str(hits[0])
+                fx(basis,i,2,quote_sheetname(sales.title)+'!'+cell,D(prices[model]))
+                basis.cell(i,6).value=price_profile.get('name','')+'；本期同价销售订单 '+cell
     row(basis,7,['逐金额列四舍五入到美分，最后一行承接尾差。'])
     # A full refund can be split only when the single original sale and commission are documented.
     originals=defaultdict(list)
@@ -195,6 +219,10 @@ def write(data,dest,extra=None):
     for r,(x,n,d,model,k,key,v,expr,group,pdfname,direction) in enumerate(contributions,2):
         dim=dimensions[key]
         row(ledger,r,[x['line'],n,d['order id'],x['originalSku'],None,d['Transaction Status'],group,pdfname,None,direction,None,k,x['basis'],x.get('bundle'),None,None,None,None,None,None,key])
+        if not expr and key.split('｜')[0]==x['cat'] and x['cat']!='订单':
+            sub=key.split('｜',1)[1]
+            suffix=f'&"｜"&二次整理!G{n}' if sub==x['cat'] else '&"｜'+sub.replace('"','""')+'"'
+            fx(ledger,r,21,f'二次整理!G{n}'+suffix,key)
         fx(ledger,r,5,f'二次整理!F{n}',model)
         fx(ledger,r,11,'ROUND('+(expr or '二次整理!'+col(FIELDS.index(k)+3)+str(n))+',2)',v)
         for pos,di in [(9,1),(15,3),(16,4),(17,5),(18,6),(19,7),(20,2)]:
@@ -325,6 +353,12 @@ def write(data,dest,extra=None):
     rules=[('结算净额',data['csvName']+' · total','全量行逐笔求和，含平台打款，以费用矩阵右下角核对。',data['totals'][0],'USD',matrix.title+'!'+control),
            ('SKU 匹配','匹配表 H:I、原始结算 sku','去空格后精确匹配，清算 ASIN 单独区分。','',None,'匹配表!H1'),
            ('组合分摊','分摊依据 B4:B5、原始结算所有金额列','R1 与 T2 各一件，按参考单价分摊，末行承接尾差。逐行逐金额核对。',None,None,'分摊核对!A1')]
+    cleanrow=next((i for i,item in enumerate(ordered,2) if item=='清算费用｜'),None)
+    if cleanrow and 'A1' in models:
+        addr=col(8+models.index('A1'))+str(cleanrow)
+        rules.append(('A1 清算费用','费用及收支明细 K（金額）、U（归集键）、E（商品简称）',
+                      'SUMIFS 按归集键“清算费用｜”和本列 SKU 加总明细 K 列。每笔 K 列引用二次整理金额，二次整理再引用原始结算。',
+                      sums['清算费用｜']['A1'],'USD','费用按SKU汇总!'+addr))
     problems=[(kind,key,msg,None,None,'按来源单据核对',notes.title+'!A1') for kind,line,key,msg in data['notes'] if kind in ('待核对','待补资料') and not ('PDF' in str(key) or str(key)==str(data['pdfName']))]
     problems.extend(('PDF核对',label,'PDF项目与可归类的交易金额需核实。',value,'USD','核对退款佣金、拆分及原始PDF。','PDF逐项核对!A1') for label,value in unresolved)
     if not data['pdfLines']:problems.append(('PDF核对',data['pdfName'],'缺少可比 PDF 项目。',None,None,'查看原 PDF','PDF逐项核对!A1'))
@@ -335,3 +369,4 @@ def write(data,dest,extra=None):
     wb.save(stage)
     try:cache_sheets(stage,dest,wb,cache)
     finally:stage.unlink(missing_ok=True)
+    return len(problems)

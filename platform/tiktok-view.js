@@ -83,7 +83,7 @@ function renderTikTokView(host, data) {
   }
   host.replaceChildren();
   const nav=node('div',null,'tk-tabs'),panel=node('div');host.append(node('p',data.month+' · '+data.currency+' · '+data.views.length+' 张透视表'),nav,panel);
-  const tabs=['透视汇总','全部底表','操作步骤','待解决问题'];
+  const tabs=['透视汇总','全部底表','操作步骤','待解决问题','已核实项目'];
   function show(tab){
     panel.replaceChildren();
     for(const b of nav.children)b.setAttribute('aria-pressed',String(b.textContent===tab));
@@ -92,7 +92,7 @@ function renderTikTokView(host, data) {
       const area=node('div');const draw=i=>area.replaceChildren(section(data.views[i]));
       panel.append(choices('查询底表',data.views.map((v,i)=>[String(i),title(v)+' · '+v.rows.length+' 行']),'0',draw),area);draw(0);return;
     }
-    for(const [name,source] of (tab===tabs[2]?[['操作步骤',data.steps],['取数和计算',data.logic]]:[['待解决问题',data.issues]])){
+    for(const [name,source] of (tab===tabs[2]?[['操作步骤',data.steps],['取数和计算',data.logic]]:[tab===tabs[4]?['已核实项目',data.verified]:['待解决问题',data.issues]])){
       const card=node('article',null,'tk-card'),body=node('div');
       card.append(node('h3',name),body);rowsView(body,source[0],source.slice(1));panel.append(card);
     }

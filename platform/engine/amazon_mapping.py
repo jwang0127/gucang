@@ -51,7 +51,7 @@ def refund_evidence(path, raw_rows):
         for values in rows:
             original=dict(zip(header,values))
             if original.get('type')=='Order' and (original['order id'],compact(original['sku'])) in keys:
-                original['_source']=Path(path).name+' · '+source.title
+                original['_source']=Path(path).name+' · '+source.title+' · 同订单号及 SKU 的 selling fees'
                 for key in ('selling fees','product sales','quantity'):
                     original[key]=Decimal(str(original[key] or 0))
                 found.append(original)
