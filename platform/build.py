@@ -7,7 +7,7 @@ import hashlib
 import re
 
 root = Path(__file__).resolve().parent
-files = ('web_jobs.py', 'kickstarter.py', 'kickstarter_mapping.json', 'walmart.py', 'amazon.py', 'Los_Angeles.tzif', 'pdf_browser.py', 'pdf_fields.py', 'tiktok.py', 'tiktok_pivots.py',
+files = ('web_jobs.py', 'kickstarter.py', 'kickstarter_mapping.json', 'walmart.py', 'amazon.py', 'Los_Angeles.tzif', 'pdf_browser.py', 'pdf_fields.py', 'tiktok.py', 'tiktok_pivots.py', 'tiktok_view.py',
          'sop.py', 'aftersales.py', '匹配规则.json')
 payload = BytesIO()
 with ZipFile(payload, 'w', ZIP_DEFLATED) as archive:
@@ -19,7 +19,7 @@ with ZipFile(payload, 'w', ZIP_DEFLATED) as archive:
 # Once the form is interactive, all platform-specific code is already available.
 # Keep app-data.js available for pages opened before this release.
 entry = "\n".join((root / name).read_text("utf8") for name in
-                  ("app-data.js", "amazon-layout.js", "client.js"))
+                  ("app-data.js", "amazon-layout.js", "tiktok-view.js", "client.js"))
 (root / "startup.js").write_bytes(entry.encode("utf8"))
 version = hashlib.sha256(entry.encode("utf8")).hexdigest()[:12]
 page = root / "index.html"

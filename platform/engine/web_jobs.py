@@ -22,7 +22,7 @@ def prepare_job(mode,files,progress=None):
     if mode=='tiktok':
         tiktok.SKU_IDS.update(profile.get('tiktok',{}).get('sku',{}))
         tiktok.VERIFIED_SHIPPING.update(tuple(s) for s in profile.get('tiktok',{}).get('shipping',[]))
-        return tiktok.generate(paths['income'],paths.get('orders'),Path('/job'),paths.get('bank'),paths.get('returns'),progress=progress)
+        return tiktok.generate(paths['income'],paths.get('orders'),Path('/job'),paths.get('bank'),paths.get('returns'),progress=progress,with_view=True)
     if 'amazon' in profile:
         # Only shop-level mapping fields are user-configurable; typed source columns are fixed.
         for field in ('sku','bundles','rules','component_sets','packs','models','expense_dimensions'):
