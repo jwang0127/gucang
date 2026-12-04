@@ -33,7 +33,7 @@ body {
   color:#d7e1f0;
   background:var(--navy);
 }
-.mast-inner,.heading,.panel-head,.tools,.brand,#series {
+.mast-inner,.heading,.panel-head,.tools,.brand {
   display:flex;
   align-items:center;
 }
@@ -118,11 +118,12 @@ button:focus-visible,select:focus-visible,summary:focus-visible,a:focus-visible,
 .metric {
   padding:20px 22px;
   min-height:137px;
+  text-align:left;
 }
-.metric:first-child {
+.metric[aria-pressed=true] {
   color:white;
-  background:var(--navy);
-  border-color:var(--navy);
+  background:var(--accent);
+  border-color:var(--accent);
 }
 .metric span {
   font-weight:650;
@@ -138,8 +139,8 @@ button:focus-visible,select:focus-visible,summary:focus-visible,a:focus-visible,
   display:block;
   font-size:13px;
 }
-.metric:first-child small {
-  color:#c4d3e7;
+.metric[aria-pressed=true] small {
+  color:#fff;
 }
 .metric em {
   font-style:normal;
@@ -168,80 +169,40 @@ button:focus-visible,select:focus-visible,summary:focus-visible,a:focus-visible,
   flex-wrap:wrap;
   margin-bottom:20px;
 }
-.panel-head p,.empty p,.readout,#period {
+.panel-head p,.empty p,#period {
   color:var(--muted);
   font-size:13px;
   margin-top:4px;
 }
-#series {
-  gap:2px;
-  border-radius:8px;
-  background:#edf1f7;
+.metric:hover {
+  border-color:var(--accent);
+}
+#skuSearch {
+  border:1px solid #bdcbdc;
+  border-radius:7px;
+  padding:6px 10px;
+  width:min(170px,100%);
+}
+#skuPlot,#rank {
+  max-height:330px;
+  overflow:auto;
   padding:3px;
 }
-#series button {
-  border:0;
-  background:transparent;
-  padding:4px 9px;
-  font-size:13px;
-  border-radius:5px;
+.sku-row {
+  width:100%;
+  text-align:left;
+  border:1px solid transparent;
+  padding:7px 9px;
 }
-#series button[aria-pressed=true] {
-  background:white;
-  color:#214d9d;
-  box-shadow:0 1px 4px #cad3e0;
+#skuPlot .sku-row {
+  margin:0;
 }
-.graph {
-  display:grid;
-  grid-template-columns:38px 1fr;
-  gap:5px;
+.sku-row:hover,.sku-row[aria-pressed=true] {
+  border-color:var(--series);
+  background:#f4f7fb;
 }
-.axis {
-  display:flex;
-  flex-direction:column;
-  justify-content:space-between;
-  align-items:end;
-  font-size:11px;
-  color:var(--muted);
-}
-.bars {
-  display:flex;
-  align-items:stretch;
-  height:158px;
-  border-bottom:1px solid #bdcbdd;
-  background:repeating-linear-gradient(to top,transparent 0,transparent calc(50% - 1px),#e2e8f0 calc(50% - 1px),#e2e8f0 50%);
-}
-.bars button {
-  display:flex;
-  align-items:flex-end;
-  justify-content:center;
-  flex:1;
-  min-width:0;
-  border:0;
-  padding:0;
-  background:transparent;
-  border-radius:0;
-}
-.bars button:hover,.bars button:focus-visible,.bars button[aria-pressed=true] {
-  background:#dce7fa88;
-}
-.bars i {
-  display:block;
-  width:70%;
-  max-width:24px;
-  background:var(--series);
-  border-radius:3px 3px 0 0;
-}
-.xaxis {
-  display:flex;
-  justify-content:space-between;
-  margin:3px 0 0 43px;
-  color:var(--muted);
-  font-size:11px;
-}
-.readout {
-  margin:14px 0 0 43px;
-  min-height:20px;
+.sku-row:focus-visible {
+  outline-offset:-3px;
 }
 .rankrow {
   display:grid;
@@ -457,9 +418,6 @@ button:focus-visible,select:focus-visible,summary:focus-visible,a:focus-visible,
   .mast-inner {
     gap:10px;
   }
-  .readout {
-    margin-left:0;
-  }
   .rankrow {
     gap:7px;
   }
@@ -482,11 +440,13 @@ button:focus-visible,select:focus-visible,summary:focus-visible,a:focus-visible,
 <div class="heading"><h1>库存月结看板</h1><label id="warehouseLabel" hidden>物理仓 <select id="warehouse"></select></label></div>
 <section id="empty" class="panel empty"><h2>打开库存核对结果</h2><p id="emptyText">可在月结页生成库存报告，或打开已保存的 data.json。</p><a class="primary" href="../../index.html#stock">前往库存核对</a> <label class="pick">打开 data.json<input id="import" type="file" accept=".json"></label></section>
 <div id="dashboard" hidden>
-<section class="metrics" id="metrics" aria-label="本月库存指标"></section>
+<section class="metrics" id="metrics" role="group" aria-label="本月库存指标"></section>
 <div class="pair">
-<section class="panel daily"><div class="panel-head"><div><h2>每日业务量</h2><p>按实际发生日期统计，单位为件</p></div><div id="series" role="group" aria-label="选择业务类型"></div></div>
-<div id="dailyPlot"></div><p id="dayRead" class="readout" aria-live="polite"></p></section>
-<section class="panel"><div class="panel-head"><div><h2 id="rankTitle">发货平台分布</h2><p id="rankSub"></p></div></div><div id="rank"></div></section>
+<section class="panel" aria-labelledby="skuTitle">
+<div class="panel-head"><div><h2 id="skuTitle">SKU 分布</h2><p id="skuSummary" aria-live="polite"></p></div>
+<input id="skuSearch" type="search" aria-label="搜索 SKU" placeholder="搜索 SKU"></div>
+<div id="skuPlot" aria-label="按件数排列的 SKU"></div></section>
+<section class="panel"><div class="panel-head"><div><h2 id="rankTitle">发货平台分布</h2><p id="rankSub" aria-live="polite"></p></div><button type="button" id="resetSku" hidden>查看全部 SKU</button></div><div id="rank"></div></section>
 </div>
 <div class="pair lower">
 <section class="panel"><div class="panel-head"><div><h2>单据核对</h2><p>按操作、单号、仓库和 SKU 分组，与库存流水比对</p></div></div><div id="checks"></div></section>
@@ -669,66 +629,63 @@ $('sources').innerHTML=Object.entries(D.文件).map(([k,v])=>'<p>'+({closing:'�
   const fmt = value => value.toLocaleString('zh-CN');
   const escape = value => String(value ?? '').replace(/[&<>"']/g, c =>
     ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const kinds = [
-    {label:'发货',op:'出库单签出',color:'#366ed6',dim:'平台'},
-    {label:'入库',op:'入库上架',color:'#7970c4',dim:'物理仓'},
-    {label:'退货',op:'售后上架',color:'#ba7234',dim:'分类'}
+  const metrics = [
+    {label:'期末在仓',title:'期末在仓',color:'#243f62',dim:'物理仓',rank:'期末库存仓库分布'},
+    {label:'入库上架',title:'入库',op:'入库上架',color:'#7662b1',dim:'物理仓',rank:'入库仓库分布'},
+    {label:'订单发货',title:'订单发货',op:'出库单签出',color:'#366ed6',dim:'平台',rank:'发货平台分布'},
+    {label:'退货上架',title:'退货',op:'售后上架',color:'#a86229',dim:'分类',rank:'退货类型分布'}
   ];
-  let data, series = location.hash === '#inbound' ? 1 : 0, detailsReady = false;
+  let data, active = location.hash === '#inbound' ? 1 : 2, detailsReady = false;
+  let chartRows = [], selectedSku = null, chartAvailable = true;
   const scope = rows => rows.filter(r => !el('warehouse').value || r.物理仓 === el('warehouse').value);
   const total = (rows, key) => rows.reduce((n,r) => n + (Number(r[key]) || 0), 0);
   const distinctOrders = rows => new Set(rows.map(r => r.单号).filter(Boolean)).size;
-  const metric = (label,value,unit,note) => '<div class="metric"><span>'+label+'</span><strong>'+value+
-    (unit ? '<em>'+unit+'</em>' : '')+'</strong><small>'+note+'</small></div>';
-
-  function drawDays(rows, kind) {
-    const [year,month] = data.month.split('-').map(Number);
-    const days = Array(new Date(year,month,0).getDate()).fill(0);
-    for (const r of rows) {
-      const date = String(r.日期 || '');
-      if (date.startsWith(data.month+'-')) {
-        const day = Number(date.slice(8,10));
-        if (day >= 1 && day <= days.length) days[day-1] += Number(r.数量) || 0;
-      }
-    }
-    const peak = Math.max(0,...days);
-    const step = Math.pow(10, Math.floor(Math.log10(Math.max(peak,1))));
-    const top = Math.max(2, Math.ceil(peak/(step/2))*(step/2));
-    const label = i => month+'月'+(i+1)+'日 · '+kind.label+' '+fmt(days[i])+' 件';
-    const bars = days.map((n,i) => '<button type="button" aria-label="'+label(i)+'" title="'+label(i)+'"><i style="height:'+
-      Math.max(0,n)*100/top+'%"></i></button>').join('');
-    el('dailyPlot').innerHTML = '<div class="graph"><div class="axis"><span>'+fmt(top)+'</span><span>'+fmt(top/2)+
-      '</span><span>0</span></div><div class="bars">'+bars+'</div></div><div class="xaxis"><span>1 日</span><span>'+Math.ceil(days.length/2)+' 日</span><span>'+days.length+' 日</span></div>';
-    const buttons = [...el('dailyPlot').querySelectorAll('button')];
-    function select(i) {
-      buttons.forEach((b,j) => {b.tabIndex=j===i?0:-1;b.setAttribute('aria-pressed',String(i===j));});
-      el('dayRead').textContent = label(i)+(days[i]===peak && peak>0?' · 本月峰值':'');
-    }
-    buttons.forEach((b,i) => {
-      b.onfocus=b.onpointerenter=b.onclick=()=>select(i);
-      b.onkeydown=e=>{
-        if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;
-        e.preventDefault();
-        const next=e.key==='Home'?0:e.key==='End'?days.length-1:i+(e.key==='ArrowRight'?1:-1);
-        buttons[Math.max(0,Math.min(days.length-1,next))].focus();
-      };
-    });
-    select(Math.max(0,days.indexOf(peak)));
-  }
-
-  function drawRank(rows,kind) {
-    el('rankTitle').textContent = ['发货平台分布','入库仓库分布','退货类型分布'][series];
-    el('rankSub').textContent = '按'+kind.dim+'汇总'+kind.label+'件数';
+  const groupLabel = value => String(value ?? '').trim() || '未标注';
+  function quantities(rows, field) {
     const groups = new Map();
-    for(const r of rows){
-      const key=r[kind.dim] || '未标注';
-      groups.set(key,(groups.get(key)||0)+(Number(r.数量)||0));
+    for (const row of rows) {
+      const key = groupLabel(row[field]);
+      groups.set(key, (groups.get(key) || 0) + Number(row.数量));
     }
-    const all = [...groups].sort((a,b)=>b[1]-a[1]);
-    const shown = all.slice(0,5);
-    if(all.length>5)shown.push(['其余 '+(all.length-5)+' 项',all.slice(5).reduce((n,r)=>n+r[1],0)]);
-    const max = Math.max(1,...shown.map(r=>r[1]));
-    el('rank').innerHTML = shown.map(([k,n])=>'<div class="rankrow"><span>'+escape(k)+'</span><div class="track"><i style="width:'+Math.max(0,n)*100/max+'%"></i></div><b>'+fmt(n)+'</b></div>').join('') || '本月所选仓无此类业务。';
+    return [...groups].sort((a,b) => b[1]-a[1] || a[0].localeCompare(b[0],'zh-CN',{numeric:true}));
+  }
+  function barContent(label, count, max) {
+    return '<span>'+escape(label)+'</span><div class="track" aria-hidden="true"><i style="width:'+
+      Math.min(100,Math.abs(count)*100/max)+'%"></i></div><b>'+fmt(count)+' 件</b>';
+  }
+  function drawRank() {
+    const kind = metrics[active];
+    const rows = selectedSku === null ? chartRows : chartRows.filter(r => groupLabel(r.SKU) === selectedSku);
+    el('rankTitle').textContent = kind.rank;
+    el('rankSub').textContent = (selectedSku ?? '全部 SKU')+' · 按'+kind.dim+'汇总';
+    el('resetSku').hidden = selectedSku === null;
+    const groups = quantities(rows,kind.dim);
+    const max = groups.reduce((n,[,v]) => Math.max(n,Math.abs(v)),1);
+    el('rank').innerHTML = groups.map(([key,n]) => '<div class="rankrow">'+barContent(key,n,max)+'</div>').join('') ||
+      (chartAvailable ? '所选范围无记录。' : '期末实存待核，暂无完整分布。');
+  }
+  function selectSku(sku) {
+    selectedSku = sku;
+    for (const button of el('skuPlot').querySelectorAll('button')) {
+      button.setAttribute('aria-pressed',String(button.dataset.sku === sku));
+    }
+    drawRank();
+  }
+  function drawSkus() {
+    const kind = metrics[active];
+    el('skuTitle').textContent = kind.title+' SKU 分布';
+    const all = quantities(chartRows,'SKU');
+    const query = el('skuSearch').value.trim().toUpperCase();
+    const shown = all.filter(([key]) => key.toUpperCase().includes(query));
+    if (!shown.some(([key]) => key === selectedSku)) selectedSku = null;
+    el('skuSummary').textContent = chartAvailable ?
+      (query ? '匹配 '+shown.length+' / '+all.length+' 个 SKU' : all.length+' 个 SKU')+
+      ' · '+fmt(shown.reduce((sum,[,n]) => sum+n,0))+' 件'+(shown.length ? ' · 点选 SKU 查看'+kind.dim+'分布' : '') : '缺少完整期末实存';
+    const max = all.reduce((n,[,v]) => Math.max(n,Math.abs(v)),1);
+    el('skuPlot').innerHTML = shown.map(([key,n]) => '<button type="button" class="rankrow sku-row" data-sku="'+
+      escape(key)+'" aria-pressed="'+(key===selectedSku)+'">'+barContent(key,n,max)+'</button>').join('') ||
+      (!chartAvailable ? '期末数量待补齐后可查看 SKU 分布。' : query ? '没有匹配的 SKU。' : '所选仓无此类记录。');
+    drawRank();
   }
 
   function drawChecks(rows,balances) {
@@ -754,20 +711,25 @@ $('sources').innerHTML=Object.entries(D.文件).map(([k,v])=>'<p>'+({closing:'�
 
   function draw() {
     const biz=scope(data.业务), balances=scope(data.余额);
-    const groups=kinds.map(k=>biz.filter(r=>r.操作===k.op));
-    const supplement=scope(data.发货流水补列||[]);
-    groups[0]=groups[0].filter(r=>r.数量!==0).concat(supplement);
     const snapshot=balances.filter(r=>r.期末良品!=null && r.期末不良!=null);
-    const complete=!data.快照提示?.期末 && snapshot.length && snapshot.length===balances.length;
+    const complete=!data.快照提示?.期末 && snapshot.length>0 && snapshot.length===balances.length;
+    const supplement=scope(data.发货流水补列||[]);
+    const groups=metrics.map(kind=>kind.op ? biz.filter(r=>r.操作===kind.op) : []);
+    groups[0]=complete ? snapshot.map(r=>({...r,数量:Number(r.期末良品)+Number(r.期末不良)})) : [];
+    groups[2]=groups[2].filter(r=>Number(r.数量)).concat(supplement);
     const net=total(scope(data.流水),'变动量');
     const movement=(balances.some(r=>r.期初来源==='期末实存减当月流水净变动')?'倒推期初 '+fmt(total(balances,'期初良品')+total(balances,'期初不良'))+' 件 · ':'')+'流水净变动 '+(net>0?'+':'')+fmt(net)+' 件';
-    el('metrics').innerHTML=metric('期末在仓',complete?fmt(total(snapshot,'期末良品')+total(snapshot,'期末不良')):snapshot.length?'待核':'待补',complete?'件':'',movement)+
-      [1,0,2].map(i=>metric(['发货件数','入库上架','退货上架'][i],fmt(total(groups[i],'数量')),'件',fmt(distinctOrders(groups[i]))+(i===0?' 单'+(supplement.length?' · 含流水补列':''):' 张业务单'))).join('');
-    const kind=kinds[series];
-    el('dashboard').style.setProperty('--series',kind.color);
-    [...el('series').children].forEach((b,i)=>b.setAttribute('aria-pressed',String(i===series)));
-    drawDays(groups[series],kind);
-    drawRank(groups[series],kind);
+    for (const [i,button] of [...el('metrics').children].entries()) {
+      const known=i!==0 || complete;
+      const value=known ? fmt(total(groups[i],'数量'))+'<em>件</em>' : snapshot.length?'待核':'待补';
+      const note=i===0 ? movement : fmt(distinctOrders(groups[i]))+' 单'+(i===2 && supplement.length?' · 含流水补列':'');
+      button.innerHTML='<span>'+metrics[i].label+'</span><strong>'+value+'</strong><small>'+note+'</small>';
+      button.setAttribute('aria-pressed',String(i===active));
+    }
+    chartAvailable=active!==0 || complete;
+    chartRows=active===0 ? groups[0] : groups[active].filter(r=>Number(r.数量));
+    el('dashboard').style.setProperty('--series',metrics[active].color);
+    drawSkus();
     drawChecks(scope(data.单据),balances);
   }
   function openDetails() {
@@ -787,8 +749,27 @@ $('sources').innerHTML=Object.entries(D.文件).map(([k,v])=>'<p>'+({closing:'�
     detailsReady=false;draw();
     if(location.hash==='#inbound'){el('drill').open=true;openDetails();el('drill').scrollIntoView();}
   }
-  kinds.forEach((k,i)=>{const b=document.createElement('button');b.textContent=k.label;b.onclick=()=>{series=i;draw();};el('series').append(b);});
-  el('warehouse').onchange=()=>{draw();openDetails();};
+  function resetSelection() {
+    selectedSku=null;
+    el('skuSearch').value='';
+    el('skuPlot').scrollTop=0;
+  }
+  metrics.forEach((kind,i)=>{
+    const button=document.createElement('button');
+    button.type='button';
+    button.className='metric';
+    button.style.setProperty('--accent',kind.color);
+    button.setAttribute('aria-controls','skuPlot rank');
+    button.onclick=()=>{if(active!==i){active=i;resetSelection();draw();}};
+    el('metrics').append(button);
+  });
+  el('skuPlot').onclick=e=>{
+    const button=e.target.closest('[data-sku]');
+    if(button)selectSku(button.dataset.sku===selectedSku ? null : button.dataset.sku);
+  };
+  el('skuSearch').oninput=()=>{el('skuPlot').scrollTop=0;drawSkus();};
+  el('resetSku').onclick=()=>{el('skuPlot').querySelector('[aria-pressed=true]')?.focus();selectSku(null);};
+  el('warehouse').onchange=()=>{resetSelection();draw();openDetails();};
   el('drill').ontoggle=openDetails;
   el('import').onchange=async e=>{
     const f=e.target.files[0];if(!f)return;

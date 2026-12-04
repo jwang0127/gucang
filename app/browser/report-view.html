@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>库存月结看板 · 谷仓</title>
-<link rel="stylesheet" href="stock-dashboard.css?v=1">
+<link rel="stylesheet" href="stock-dashboard.css?v=sku-1">
 <link rel="stylesheet" href="job-progress.css?v=1">
 </head>
 <body>
@@ -12,11 +12,13 @@
 <div class="heading"><h1>库存月结看板</h1><label id="warehouseLabel" hidden>物理仓 <select id="warehouse"></select></label></div>
 <section id="empty" class="panel empty"><h2>打开库存核对结果</h2><p id="emptyText">可在月结页生成库存报告，或打开已保存的 data.json。</p><a class="primary" href="../../index.html#stock">前往库存核对</a> <label class="pick">打开 data.json<input id="import" type="file" accept=".json"></label></section>
 <div id="dashboard" hidden>
-<section class="metrics" id="metrics" aria-label="本月库存指标"></section>
+<section class="metrics" id="metrics" role="group" aria-label="本月库存指标"></section>
 <div class="pair">
-<section class="panel daily"><div class="panel-head"><div><h2>每日业务量</h2><p>按实际发生日期统计，单位为件</p></div><div id="series" role="group" aria-label="选择业务类型"></div></div>
-<div id="dailyPlot"></div><p id="dayRead" class="readout" aria-live="polite"></p></section>
-<section class="panel"><div class="panel-head"><div><h2 id="rankTitle">发货平台分布</h2><p id="rankSub"></p></div></div><div id="rank"></div></section>
+<section class="panel" aria-labelledby="skuTitle">
+<div class="panel-head"><div><h2 id="skuTitle">SKU 分布</h2><p id="skuSummary" aria-live="polite"></p></div>
+<input id="skuSearch" type="search" aria-label="搜索 SKU" placeholder="搜索 SKU"></div>
+<div id="skuPlot" aria-label="按件数排列的 SKU"></div></section>
+<section class="panel"><div class="panel-head"><div><h2 id="rankTitle">发货平台分布</h2><p id="rankSub" aria-live="polite"></p></div><button type="button" id="resetSku" hidden>查看全部 SKU</button></div><div id="rank"></div></section>
 </div>
 <div class="pair lower">
 <section class="panel"><div class="panel-head"><div><h2>单据核对</h2><p>按操作、单号、仓库和 SKU 分组，与库存流水比对</p></div></div><div id="checks"></div></section>
@@ -30,5 +32,5 @@
 </main>
 <script src="job-progress.js?v=1"></script>
 <script src="report-view.js?v=job-progress-1"></script>
-<script src="stock-dashboard.js?v=ship-1"></script>
+<script src="stock-dashboard.js?v=sku-1"></script>
 </body></html>

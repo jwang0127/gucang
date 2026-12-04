@@ -51,14 +51,29 @@ const root=__dirname, expected=cfg.expected;
       const board=await overview;
       await board.locator('#dashboard:visible').waitFor();
       assert.equal(await board.locator('table:visible').count(),0);
-      const shipping=board.locator('#metrics .metric').filter({hasText:'发货件数'});
+      const shipping=board.locator('#metrics .metric').filter({hasText:'订单发货'});
       assert.match(await shipping.innerText(),/579\s*件/);
       assert.match(await shipping.innerText(),/521 单/);
       if(cfg.stock.orders_extra)assert.doesNotMatch(await shipping.innerText(),/含流水补列/);
 
-      assert.equal(await board.locator('.bars button').count(),30);
-      await board.getByRole('button',{name:'入库',exact:true}).click();
-      await board.getByRole('heading',{name:'入库仓库分布'}).waitFor();
+      const cards=board.locator('#metrics button');
+      assert.equal(await cards.count(),4);
+      for(const [i,title] of ['期末库存仓库分布','入库仓库分布','发货平台分布','退货类型分布'].entries()){
+        await cards.nth(i).click();
+        await board.getByRole('heading',{name:title}).waitFor();
+        const sku=board.locator('#skuPlot button').first();
+        const name=await sku.getAttribute('data-sku');
+        await sku.click();
+        assert.ok((await board.locator('#rankSub').innerText()).startsWith(name+' · '));
+        const count=await sku.locator('b').innerText();
+        const parts=await board.locator('#rank b').allTextContents();
+        const qty=text=>Number(text.replace(/[件,\s]/g,''));
+        assert.equal(parts.reduce((n,text)=>n+qty(text),0),qty(count));
+        await board.locator('#resetSku').click();
+        assert.equal(await sku.getAttribute('aria-pressed'),'false');
+      }
+      await board.locator('#skuSearch').fill('sku-with-no-match');
+      assert.equal(await board.locator('#skuPlot button').count(),0);
       await board.close();
       const direct=await page.context().newPage();
       await direct.goto(base+'/app/browser/report-view.html');
