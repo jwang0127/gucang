@@ -326,7 +326,7 @@ def vine_evidence(order, settled_orders):
     return reasons
 
 
-def prepare(csvfile, pdf, sales, tmp, evidence_file=None, credentials=None, archive=None):
+def prepare(csvfile, pdf, sales, tmp, evidence_file=None, credentials=None, archive=None, reference_book=None):
     if not pdf.is_file():
         raise FileNotFoundError(f'找不到 PDF：{pdf}')
     pre, rows, month = transactions(csvfile)
@@ -338,6 +338,12 @@ def prepare(csvfile, pdf, sales, tmp, evidence_file=None, credentials=None, arch
             if len(models)==1:
                 model=models.pop()
                 CFG['sku'][sku]='A2' if model=='A1' else model
+    prior_sales=[]
+    historical=defaultdict(list)
+    if reference_book:
+        from amazon_mapping import refund_evidence
+        prior_sales=refund_evidence(reference_book,[[None,None,r['type'],r['order id'],r['sku']] for r in rows])
+        for sale in prior_sales:historical[sale['order id'],sop.compact(sale['sku'])].append(sale)
     history_notes=[]
     comparison=compare_history(archive,rows,month,lambda *r:history_notes.append(list(r))) if archive else None
     import aftersales
@@ -530,7 +536,7 @@ def prepare(csvfile, pdf, sales, tmp, evidence_file=None, credentials=None, arch
             break
         csv_income += sum((d[k] or ZERO for k in income_fields),ZERO)
         csv_expenses += sum((d[k] or ZERO for k in ['selling fees','fba fees','other transaction fees']),ZERO)
-        if reimbursed:
+        if reimbursed and d['description']!='FBA Inventory Reimbursement - General Adjustment':
             csv_income += d['other'] or ZERO
         else:
             csv_expenses += d['other'] or ZERO
@@ -577,7 +583,11 @@ def prepare(csvfile, pdf, sales, tmp, evidence_file=None, credentials=None, arch
             q=0
             basis='补发件数见订单号与发货匹配'
         if t=='Refund':
-            q,why=sop.refund(d,order_index.get(sale_key, ()),settlement_sales.get(sale_key, ()),refunds[sale_key])
+            evidence_key=sale_key or (oid,sku)
+            sales_evidence=settlement_sales.get(evidence_key,()) or historical.get(evidence_key,())
+            q,why=sop.refund(d,order_index.get(evidence_key,()),sales_evidence,refunds[evidence_key])
+            if not order_index.get(evidence_key) and not settlement_sales.get(evidence_key) and historical.get(evidence_key):
+                why+='；参考底稿 '+historical[evidence_key][0]['_source']
             note('待核对' if q is None else '数量调整',i,oid,why)
         if t=='Liquidations':
             note('分类依据',i,oid,f'SOP V1.0：{cat}，保留源金额 {d["total"]}，不计普通销量')
@@ -585,7 +595,26 @@ def prepare(csvfile, pdf, sales, tmp, evidence_file=None, credentials=None, arch
         detail.append(dict(raw=raw,qty=q,vine=is_vine,model=model,cat=cat,assigned=assigned,basis=basis,line=i,
                            originalSku=d['_原SKU'],originalQty=d['quantity'],originalOrder=d['_原订单号'],
                            shipment=d['_发货类型'],matchedOrder=sale_key[0] if sale_key else None))
-    detail,held,allocation=sop.allocate(detail,FIELDS,MONEY,month,CFG.get('bundles',[]),catalog,note)
+    plans=list(CFG.get('bundles',[]))
+    profile=CFG.get('template_profile',{})
+    prices=profile.get('prices',{})
+    bundle='R1&T2-S-FBM'
+    if not prices and any(r['assigned']==bundle for r in detail):
+        # Use the highest observed USD single-unit selling price for each component in the current sales export.
+        observed=defaultdict(list)
+        for d in orders:
+            model=catalog.models.get(d['sku'])
+            if model in ('R1','T2') and d['currency']=='USD' and d['quantity']==1 and d['item-status']=='Shipped' and d['item-price'] and d['item-price']>0:
+                observed[model].append(d['item-price'])
+        if all(observed[k] for k in ('R1','T2')):
+            prices={k:str(max(observed[k])) for k in ('R1','T2')}
+            profile={**profile,'prices':prices,'name':'当期美国站已发货单：各组件最高单件 item-price（USD）'}
+    if all(k in prices for k in ('R1','T2')) and not any(p['sku']==bundle and p['period']==month.strftime('%Y-%m') for p in plans):
+        plans.append(dict(sku=bundle,period=month.strftime('%Y-%m'),currency='USD',
+                          orders=[r['matchedOrder'] or r['originalOrder'] for r in detail if r['assigned']==bundle],
+                          components=[dict(sku=k,model=k,units=1,price=prices[k]) for k in ('R1','T2')],
+                          source=profile['name']+' · 分摊依据 B4:B5'))
+    detail,held,allocation=sop.allocate(detail,FIELDS,MONEY,month,plans,catalog,note)
     counted_orders = set()
     for item in detail:
         order_id = sop.return_base(item['matchedOrder'] or item['originalOrder'])
@@ -620,7 +649,7 @@ def prepare(csvfile, pdf, sales, tmp, evidence_file=None, credentials=None, arch
             q=d['quantity']
             split_sales.append([d['_来源行'], d['_原订单号'], d['amazon-order-id'], d['_发货类型'], d['item-status'],
                                 d['_原SKU'], q, part, units, q*units if q is not None else None, d.get('来源月份')])
-    return dict(month=month.isoformat(),pre=pre,fields=FIELDS,detail=detail,rawRows=raw_rows,
+    return dict(priorSales=prior_sales,allocationProfile=profile,month=month.isoformat(),pre=pre,fields=FIELDS,detail=detail,rawRows=raw_rows,
                 audit=audit,after=after,comparison=comparison,matchAudit=match_audit,held=held,splitSales=split_sales,
                 allocation=allocation,hashes=hashes,pdfLines=pdf_lines,runId=run_id,
                 maps=[[t,d,cat] for (t,d),cat in mapped.items()],sku=skus,models=models,categories=categories,

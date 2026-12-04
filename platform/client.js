@@ -14,7 +14,7 @@ const platforms={
     ['prior','形成期初负余额的上期调整 CSV','.csv']]},
   amazon:{title:'Amazon',hint:'按交易 CSV 的入账日期确定月份，并核对 PDF 账期。',required:[
     ['csv','交易明细 CSV','.csv'],['pdf','汇总报告 PDF','.pdf']],optional:[
-    ['sales','销售订单（用于核对 Vine）','.csv,.txt,.tsv,.xlsx'],['evidence','售后核对工作簿','.xlsx'],
+    ['template','参考月结底稿（沿用匹配表及组合单价）','.xlsx'],['sales','销售订单（用于核对 Vine）','.csv,.txt,.tsv,.xlsx'],['evidence','售后核对工作簿','.xlsx'],
     ['archive','跨月交易历史','.csv'],['rules','本地商品映射与核实规则','.json']]},
   tiktok:{title:'TikTok',hint:'按收入账单中的报告期间和结算日期确定月份。',required:[
     ['income','收入账单 income','.xlsx']],optional:[
@@ -24,7 +24,7 @@ const platforms={
 const contents={
   kickstarter:[['收入确认定稿','保留历史确认记录，区分期内采购、期后采购、部分发货和本月待复核收入。'],['发货差异','左侧按仓库实物汇总，右侧按应发 SKU 汇总，差异备注可追到订单和出库批次。'],['问题表与打款汇总','分别核对退款、平台净打款、银行到账和历史变化。']],
   walmart:[['按 SKU 汇总','按商品统计销量、含税收入、不含税净销售额、佣金、税额和平台打款。'],['调整与付款','保留退货运费的原始订单，核对备用金、跨期余额与结算单付款。']],
-  amazon:[['结算与费用','按商品、SKU 和费用类别汇总交易。'],['Vine 与售后','添加销售订单后，可核对 Vine、退款、补发及组合拆件。']],
+  amazon:[['十月底稿版式','费用按 SKU 横向列示，覆盖收入、税、平台费用和打款。参考底稿的匹配规则与分摊价格会保存在此浏览器。'],['Vine 与售后','添加销售订单后，可核对 Vine、退款、补发及组合拆件。']],
   tiktok:[['底表透视汇总','按月份和商品简称查订单，按付款 ID 查结算、打款和差额。Excel 中双击汇总金额可查看明细。'],['操作步骤','查各底表的取数规则；报告指标、费用说明及导入的订单、售后资料均有独立透视。'],['付款与实收','按付款 ID 核对平台打款。添加实收流水后可查看到账差额。']]
 };
 const results=new Map();
@@ -209,10 +209,10 @@ async function workerMain(){
         const data=JSON.parse(py.runPython("json.dumps(result,default=json_value,ensure_ascii=False)"));
         writing();
         py.globals.set('layout_json',JSON.stringify(amazonLayout(data)));
-        await py.runPythonAsync("dest=Path('/job')/('Amazon_US_'+result['month'][:7].replace('-','')+'_整理.xlsx')\nwrite_amazon(json.loads(layout_json),result,dest)");
-        meta={month:data.month.slice(0,7),orderIds:[...new Set(data.rawRows.map(r=>r[data.fields.indexOf('order id')]).filter(Boolean).map(String))],file:py.runPython('str(dest)'),summary:data.month.slice(0,7)+' · '+data.rawRows.length+' 条结算明细',total:Number(data.totals[0]).toFixed(2),review:data.notes.filter(r=>['待核对','待补资料'].includes(r[0])).length};
+        await py.runPythonAsync("dest=Path('/job')/('Amazon'+result['month'][:7].replace('-','.')+' OK.xlsx')\nwrite_amazon(json.loads(layout_json),result,dest)");
+        meta={templateProfile:files.template?data.templateProfile:null,month:data.month.slice(0,7),orderIds:[...new Set(data.rawRows.map(r=>r[data.fields.indexOf('order id')]).filter(Boolean).map(String))],file:py.runPython('str(dest)'),summary:data.month.slice(0,7)+' · '+data.rawRows.length+' 条结算明细',total:Number(data.totals[0]).toFixed(2),review:data.notes.filter(r=>['待核对','待补资料'].includes(r[0])).length};
       }else meta=JSON.parse(py.runPython("json.dumps(result,default=json_value,ensure_ascii=False) if mode=='tiktok' else json.dumps(result,ensure_ascii=False)"));
-      const bytes=py.FS.readFile(meta.file);postMessage({view:meta.view,month:meta.month,orderIds:meta.orderIds,name:meta.file.split('/').pop(),summary:meta.summary,total:meta.total,review:meta.review,bytes},[bytes.buffer]);
+      const bytes=py.FS.readFile(meta.file);postMessage({templateProfile:meta.templateProfile,view:meta.view,month:meta.month,orderIds:meta.orderIds,name:meta.file.split('/').pop(),summary:meta.summary,total:meta.total,review:meta.review,bytes},[bytes.buffer]);
     }catch(e){const lines=String(e.message||e).trim().split('\n');postMessage({error:lines.at(-1)||'生成失败'});}
   };
 }
@@ -335,6 +335,9 @@ async function buildMonthly(event){
   fileProgress.start($('run').parentElement,'正在准备本次工作簿…');
   $('monthly').setAttribute('aria-busy','true');document.querySelector('.month-shell nav').inert=true;
   const files=Object.fromEntries([...document.querySelectorAll('[data-platform="'+mode+'"] input[type=file]')].filter(i=>!i.disabled&&i.files.length).map(i=>[i.dataset.role,i.files[0]]));
+  if(mode==='amazon'&&!files.template){
+    try{const saved=localStorage.getItem('amazon-template-mapping-v1');if(saved)files.saved_template=new File([saved],'template-rules.json');}catch{}
+  }
   const controls=[...document.querySelectorAll('input:not(:disabled), button')];controls.forEach(e=>e.disabled=true);
   let job;
   try{
@@ -355,6 +358,7 @@ async function buildMonthly(event){
       job.worker.onmessage=({data})=>{if(data.status)fileProgress.update(data.step,data.status);else if(data.error)reject(Error(data.error));else resolve(data);};
       job.worker.postMessage({files,mode,manual,ocr:job.ocr});
     });
+    if(res.templateProfile){try{localStorage.setItem('amazon-template-mapping-v1',JSON.stringify(res.templateProfile));}catch{}}
     const blob=new Blob([res.bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
     const downloadURL=URL.createObjectURL(blob);
     results.set(mode,{blob,url:downloadURL,name:res.name,description:res.summary+(mode==='kickstarter'?' · 期内商品额 HKD ':' · 结算净额 ')+res.total+' · 核对记录 '+res.review+' 条'});

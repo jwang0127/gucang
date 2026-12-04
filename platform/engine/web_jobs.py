@@ -23,14 +23,18 @@ def prepare_job(mode,files,progress=None):
         tiktok.SKU_IDS.update(profile.get('tiktok',{}).get('sku',{}))
         tiktok.VERIFIED_SHIPPING.update(tuple(s) for s in profile.get('tiktok',{}).get('shipping',[]))
         return tiktok.generate(paths['income'],paths.get('orders'),Path('/job'),paths.get('bank'),paths.get('returns'),progress=progress,with_view=True)
+    from amazon_mapping import reference,apply
+    base=reference(paths['template']) if 'template' in paths else (json.loads(paths['saved_template'].read_text('utf8')) if 'saved_template' in paths else {})
+    apply(amazon.CFG,base)
     if 'amazon' in profile:
         # Only shop-level mapping fields are user-configurable; typed source columns are fixed.
         for field in ('sku','bundles','rules','component_sets','packs','models','expense_dimensions'):
             if field in profile['amazon']:amazon.CFG[field]=profile['amazon'][field]
-    data=amazon.prepare(paths['csv'],paths['pdf'],paths.get('sales'),Path('/job'),paths.get('evidence'),archive=paths.get('archive'))
+    data=amazon.prepare(paths['csv'],paths['pdf'],paths.get('sales'),Path('/job'),paths.get('evidence'),archive=paths.get('archive'),reference_book=paths.get('template'))
     if 'rules' in paths:
         import hashlib
         data['hashes'][paths['rules'].name]=hashlib.sha256(paths['rules'].read_bytes()).hexdigest()
+    data['templateProfile']=base
     return data
 
 def write_amazon(commands,data,dest):
@@ -68,27 +72,5 @@ def write_amazon(commands,data,dest):
                 elif kind=='bold':
                     f=copy(cell.font);f.bold=args[1];cell.font=f
         if kind=='band':ws.row_dimensions[top].height=23
-    wb.active=wb.sheetnames.index('汇总')
-    wb.calculation.fullCalcOnLoad=True
-    # Cache the detail formulas so readers without a calculation engine can still audit the classification.
-    from collections import defaultdict
-    cache=defaultdict(dict)
-    start=len(data['pre'])+2
-    for i,r in enumerate(data['detail'],start):
-        cache['二次整理']['F'+str(i)]=r['model'];cache['二次整理']['G'+str(i)]=r['cat']
-    for i,(typ,desc,category) in enumerate(data['maps'],2):cache['匹配表']['C'+str(i)]=typ+(desc or '')
-    categories=defaultdict(lambda:[Decimal(0)]*3)
-    measures=[data['fields'].index(k) for k in ('other transaction fees','other','total')]
-    for line in data['detail']+data['held']:
-        for j,idx in enumerate(measures):categories[line['cat']][j]+=Decimal(str(line['raw'][idx] or 0))
-    for i,cat in enumerate(data['categories'],3):
-        for c,v in zip('BCD',categories[cat]):cache['汇总'][c+str(i)]=v
-    for j,c in enumerate('BCD'):cache['汇总'][c+str(3+len(data['categories']))]=sum(v[j] for v in categories.values())
-    from browser_jobs import pivot
-    ledger=wb["费用及收支明细"]
-    pivot(wb,wb.create_sheet("结算透视"),"Amazon 收支明细（USD）",ledger,"明细科目",["金额 USD"],["归属 SKU","交易类型","交易状态"])
-    from workbook_notes import amazon as add_notes
-    add_notes(wb,data)
-    temp=dest.with_name('base.xlsx');wb.save(temp)
-    tiktok.cache_sheets(temp,dest,wb,cache)
-
+    from amazon_template import write
+    write(data, dest, extra=wb)

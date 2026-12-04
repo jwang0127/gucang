@@ -52,7 +52,8 @@ def totals(rows):
             values['FBA liquidation proceeds']+=d['product sales'] or 0
             values['Liquidations fees']+=(d['total'] or 0)-(d['product sales'] or 0)
         elif t=='Adjustment' and (d['description'] or '').startswith('FBA Inventory Reimbursement'):
-            values['FBA inventory credit']+=d['total']
+            label='Adjustments' if d['description']=='FBA Inventory Reimbursement - General Adjustment' else 'FBA inventory credit'
+            values[label]+=d['total']
         elif t in ('Amazon Fees','Amazon Fees - Correction','Amazon Fees - Reversal','Service Fee'):
             label=d['description']
             values[label if label in ('Cost of Advertising','Refund for Advertiser') else 'Service fees']+=d['total']
