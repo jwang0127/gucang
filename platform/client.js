@@ -23,6 +23,12 @@ let mode='amazon',busy=false;
 function showResult(){
   PivotEditor.clear($('result'));
   const item=results.get(mode);
+  const visible=mode==='walmart'&&Boolean(item?.open);
+  $('wmSummary').hidden=!visible;
+  document.querySelector('.layout').hidden=visible;
+  document.querySelector('.intro').hidden=visible;
+  $('wmOpen').hidden=mode!=='walmart'||!item;
+  if(visible)renderWalmartSummary(item);
   $('result').hidden=!item;$('guide').hidden=Boolean(item);
   if(item){
     $('resultText').textContent=item.description;
@@ -95,6 +101,7 @@ for(const [key,cfg] of Object.entries(platforms)){
   box.append(more);$('files').append(box);
 }
 const platformFromHash=()=>Object.hasOwn(platforms,location.hash.slice(1))?location.hash.slice(1):'amazon';
+$('wmOpen').onclick=()=>{results.get('walmart').open=true;showResult();};
 showPlatform(platformFromHash());
 const scripts=new Map();
 function loadScript(path){
@@ -129,6 +136,7 @@ async function workerMain(){
       }
       postMessage({status:'正在核对结算明细并生成 Excel…'});
       py.globals.set('mode',mode);py.globals.set('files_json',JSON.stringify(paths));
+      let pdfAmounts;
       if(mode==='walmart'){
         await py.runPythonAsync("import sys,json\nsys.path[:0]=['/platform','/app','/lib']\nfrom pathlib import Path\nfrom walmart import statement_image,generate\npaths={k:Path(v) for k,v in json.loads(files_json).items() }");
         let controls=manual;
@@ -139,7 +147,8 @@ async function workerMain(){
             controls=await walmartAmounts(jpeg,ocr);
           }catch(e){console.warn(String(e));throw Error('未能识别结算单。请在补充核对资料中按 PDF 填写期初余额、备用金和付款金额，再生成。');}
         }
-        py.globals.set('controls_json',JSON.stringify(controls));
+        pdfAmounts=controls;
+        py.globals.set('controls_json',JSON.stringify({...controls,filters:data.filters}));
         await py.runPythonAsync("result=generate(paths,json.loads(controls_json),Path('/job'))");
       }else await py.runPythonAsync("import sys,json\nsys.path[:0]=['/platform','/app','/lib']\nfrom pathlib import Path\nfrom web_jobs import prepare_job,write_amazon,json_value\nresult=prepare_job(mode,json.loads(files_json))");
       let meta;
@@ -149,27 +158,31 @@ async function workerMain(){
         await py.runPythonAsync("dest=Path('/job')/('Amazon_US_'+result['month'][:7].replace('-','')+'_整理.xlsx')\nwrite_amazon(json.loads(layout_json),result,dest)");
         meta={month:data.month.slice(0,7),orderIds:[...new Set(data.rawRows.map(r=>r[data.fields.indexOf('order id')]).filter(Boolean).map(String))],file:py.runPython('str(dest)'),summary:data.month.slice(0,7)+' · '+data.rawRows.length+' 条结算明细',total:Number(data.totals[0]).toFixed(2),review:data.notes.filter(r=>['待核对','待补资料'].includes(r[0])).length};
       }else meta=JSON.parse(py.runPython("json.dumps(result,ensure_ascii=False)"));
-      const bytes=py.FS.readFile(meta.file);postMessage({month:meta.month,orderIds:meta.orderIds,name:meta.file.split('/').pop(),summary:meta.summary,total:meta.total,review:meta.review,bytes},[bytes.buffer]);
+      const bytes=py.FS.readFile(meta.file);postMessage({report:meta.report,pdfAmounts,month:meta.month,orderIds:meta.orderIds,name:meta.file.split('/').pop(),summary:meta.summary,total:meta.total,review:meta.review,bytes},[bytes.buffer]);
     }catch(e){const lines=String(e.message||e).trim().split('\n');postMessage({error:lines.at(-1)||'生成失败'});}
   };
 }
-$('monthly').onsubmit=async event=>{
-  event.preventDefault();if(busy||!$('monthly').reportValidity())return;
-  busy=true;resetResult();$('monthly').setAttribute('aria-busy','true');document.querySelector('.month-shell nav').inert=true;
+async function buildMonthly(event,filters=null){
+  event?.preventDefault();if(busy||!$('monthly').reportValidity())return;
+  const previous=results.get(mode);
+  busy=true;
+  if(!filters)resetResult();
+  else $('wmExportStatus').textContent='正在导出当前筛选…';
+  $('monthly').setAttribute('aria-busy','true');document.querySelector('.month-shell nav').inert=true;
   const files=Object.fromEntries([...document.querySelectorAll('[data-platform="'+mode+'"] input[type=file]')].filter(i=>i.files.length).map(i=>[i.dataset.role,i.files[0]]));
-  const controls=[...document.querySelectorAll('input:not(:disabled), button')];controls.forEach(e=>e.disabled=true);
+  const controls=[...document.querySelectorAll('input:not(:disabled), button, #wmSummary select')];controls.forEach(e=>e.disabled=true);
   $('status').textContent='正在启动本地计算组件…';
   let worker,url;
   try{
-    let manual=null,ocr=null;
-    if(mode==='walmart'){
+    let manual=filters?previous.pdfAmounts:null,ocr=null;
+    if(mode==='walmart'&&!manual){
       const entries=['opening','reserve','paid'].map(k=>[k,$('wm-'+k).value]);
       if(entries.some(([,v])=>v!=='')){
         if(entries.some(([,v])=>v===''))throw Error('手工核对时请填齐三个金额，零金额请填 0。');
         manual=Object.fromEntries(entries);
       }else ocr=await walmartOcrAssets();
     }
-    const dependencies=['app-data.js?v=walmart-v1-2'];
+    const dependencies=['app-data.js?v=walmart-summary-1'];
     if(mode==='amazon')dependencies.push('amazon-layout.js');
     const engine=globalThis.gcAssets?Promise.resolve():canLoadParts()?prepareParts():loadScript('../app/browser/engine-data.js?v=editable-1');
     progressListener=message=>{$('status').textContent=message;};
@@ -184,21 +197,23 @@ $('monthly').onsubmit=async event=>{
     const res=await new Promise((resolve,reject)=>{
       worker.onerror=e=>reject(Error(e.message||'计算组件无法启动'));
       worker.onmessage=({data})=>{if(data.status)$('status').textContent=data.status;else if(data.error)reject(Error(data.error));else resolve(data);};
-      worker.postMessage({assets,files,mode,manual,ocr:ocr?{wasm:ocr.wasm,english:ocr.english}:null});
+      worker.postMessage({assets,files,mode,manual,filters,ocr:ocr?{wasm:ocr.wasm,english:ocr.english}:null});
     });
     const blob=new Blob([res.bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
     const downloadURL=URL.createObjectURL(blob);
-    results.set(mode,{blob,url:downloadURL,name:res.name,description:res.summary+' · 结算净额 '+res.total+' · 核对记录 '+res.review+' 条'});
+    if(filters)URL.revokeObjectURL(previous.url);
+    results.set(mode,{report:res.report,pdfAmounts:res.pdfAmounts,filters:res.report?.selected.slice(),open:mode==='walmart',blob,url:downloadURL,name:res.name,description:res.summary+' · 结算净额 '+res.total+' · 核对记录 '+res.review+' 条'});
     showResult();
-    if(mode==='walmart'){$('status').textContent='生成完成，可下载 Excel 查看透视表与打款核对。';return;}
+    if(mode==='walmart'){$('status').textContent='生成完成，可下载 Excel 查看透视表与打款核对。';if(filters)$('download').click();else $('wmSummary').scrollIntoView({block:'start'});return;}
     const stored=await MonthBook.put(mode,res.month,{description:res.summary+' · 净额 '+res.total,orders:res.orderIds});
     $('status').textContent=stored?'生成完成。本月订单可在「库存核对」查看谷仓出库依据。':'生成完成。浏览器未能保存本次月结记录，请下载 Excel。';
-  }catch(e){$('status').dataset.kind='error';$('status').textContent='无法生成：'+e.message;}
+  }catch(e){if(filters)$('wmExportStatus').textContent='导出失败：'+e.message;$('status').dataset.kind='error';$('status').textContent='无法生成：'+e.message;}
   finally{
     if(worker)worker.terminate();if(url)URL.revokeObjectURL(url);
     busy=false;$('monthly').removeAttribute('aria-busy');document.querySelector('.month-shell nav').inert=false;
     controls.forEach(e=>e.disabled=false);updateReadiness();
     if(platformFromHash()!==mode)showPlatform(platformFromHash());
   }
-};
+}
+$('monthly').onsubmit=buildMonthly;
 addEventListener('hashchange',()=>{if(!busy&&platformFromHash()!==mode)showPlatform(platformFromHash());});

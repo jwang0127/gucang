@@ -6,6 +6,8 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 from openpyxl import Workbook
+from openpyxl.styles import Alignment, Font, PatternFill
+from openpyxl.pivot.table import Location
 from openpyxl.utils import get_column_letter
 from pypdf import PdfReader
 
@@ -116,6 +118,8 @@ def v1_transactions(path, fields, raw):
             item.update(dict.fromkeys(MEASURES,ZERO))
             item.update({TYPE:{'Sale':'SALE','Refund':'REFUNDED','Service Fee':'ADJMNT'}[kind],
                          QTY:None, SOURCE:path.name, '源行号':[], 'Transaction Key':r['Transaction Key']})
+            if kind == 'Sale':
+                item[DESC] = None
             groups[key] = item
         item = groups[key]
         item['源行号'].append(str(line))
@@ -175,6 +179,103 @@ def prior_adjustments(path, opening):
     return rows
 
 
+CAPTIONS = ['', '', '含税收入', '不含税', '不含税', '不含税', '平台打款收入', '佣金', '代扣代缴税']
+ALL_TYPES = '(全部)'
+
+
+def summary_view(rows, dimensions, measures, kind, by_date):
+    groups = {}
+    def add(totals, item):
+        for i, key in enumerate(measures):
+            if item[key] is not None:
+                totals[i] = (totals[i] or ZERO) + item[key]
+
+    total = [None] * len(measures)
+    # Source order breaks ties between transactions posted on the same day.
+    def posted(item):
+        try:
+            return datetime.strptime(str(item.get('Transaction Date Time')), '%m/%d/%Y')
+        except ValueError:
+            return datetime.max
+    selected = [item for item in rows if kind == ALL_TYPES or item[TYPE] == kind]
+    for item in sorted(selected,key=posted) if by_date else selected:
+        group = tuple(item.get(k) or '(空白)' for k in dimensions)
+        totals = groups.setdefault(group,[None] * len(measures))
+        add(totals,item)
+        add(total,item)
+    keys = list(groups) if by_date else sorted(groups)
+    def numbers(values):
+        return [float(v) if v is not None else None for v in values]
+    return {'rows':[[*key,*numbers(groups[key])] for key in keys],
+            'total':['总计',*(['']*(len(dimensions)-1)),*numbers(total)]}
+
+
+def summary_tables(wb, ws, detail, rows, reserve, selections, pivot):
+    types = list(dict.fromkeys(r[TYPE] for r in rows))
+    options = [ALL_TYPES,*types]
+    default_top = types[0] if len(types) == 1 else ALL_TYPES
+    defaults = [default_top,'ADJMNT' if 'ADJMNT' in types else default_top]
+    selected = selections if selections is not None else defaults
+    if len(selected) != 2 or any(value not in options for value in selected):
+        raise ValueError('所选交易类型不在本期明细中。')
+    note = ('本期退还' if reserve > 0 else '本期扣留') + format(abs(reserve),'.2f') + '备用金' if reserve else ''
+    report = {'options':options,'selected':selected,'captions':CAPTIONS,'tables':[],'note':note}
+    filter_row = 1
+    for block, dimensions in enumerate(([SKU],[SKU,DESC])):
+        measures = MEASURES if block == 0 else [m for m in MEASURES if m != NET]
+        headers = ['行标签' if block == 0 else SKU,*dimensions[1:],
+                   *['求和项:'+m for m in measures]]
+        views = {kind:summary_view(rows,dimensions,measures,kind,block == 0) for kind in options}
+        kind = selected[block]
+        view = views[kind]
+        report['tables'].append({'headers':headers,'views':views})
+        first = filter_row+2
+        last = first+len(view['rows'])+1
+        if rows:
+            stage = wb.create_sheet()
+            pivot(wb,stage,'汇总',detail,dimensions,measures,[TYPE],
+                  {} if kind == ALL_TYPES else {TYPE:kind},cache_id=block+1)
+            table = stage._pivots.pop()
+            # Preserve the pivot's cached group indices when reordering the visible rows.
+            indices = {tuple(stage.cell(i,j).value or '(空白)' for j in range(1,len(dimensions)+1)):item
+                       for i,item in enumerate(table.rowItems[:-1],6)}
+            table.rowItems = [indices[tuple(r[:len(dimensions)])] for r in view['rows']] + [table.rowItems[-1]]
+            table.location = Location(ref=f'A{first}:I{last}',firstHeaderRow=0,firstDataRow=1,
+                                      firstDataCol=len(dimensions),rowPageCount=1,colPageCount=1)
+            table.pivotTableStyleInfo.name = 'PivotStyleLight16'
+            for field,measure in zip(table.dataFields,measures):
+                field.name = '求和项:'+measure
+                field.numFmtId = 1 if measure == QTY else 43
+            ws.add_pivot(table)
+            wb.remove(stage)
+        ws.cell(filter_row,1,TYPE)
+        ws.cell(filter_row,2,kind).fill = PatternFill('solid',fgColor='FFFF00' if block else 'DAE3F3')
+        if block == 0:
+            for j,v in enumerate(CAPTIONS,1):
+                if v:
+                    ws.cell(filter_row+1,j,v)
+        for i,line in enumerate([headers,*view['rows'],view['total']],first):
+            for j,value in enumerate(line,1):
+                cell = ws.cell(i,j,value)
+                if isinstance(value,str):
+                    cell.data_type = 's'
+                if i in (first,last):
+                    cell.fill = PatternFill('solid',fgColor='E2EFDA' if j == (7 if block else 6) else 'D9E2F3')
+                    cell.font = Font(name='Calibri',size=11,bold=True)
+                if i == first:
+                    cell.alignment = Alignment(wrap_text=True,vertical='center')
+                elif j > len(dimensions):
+                    cell.number_format = '#,##0' if j == len(dimensions)+1 else '#,##0.00;[Red](#,##0.00);"-"'
+        ws.row_dimensions[first].height = 45
+        # Leave room for all SKUs when a filter is cleared inside Excel.
+        filter_row = max(last+4,first+len(views[ALL_TYPES]['rows'])+4)
+    if note:
+        ws.cell(last+1,4,note)
+    for i,width in enumerate([19,18,19,18,18,17,21,22,20],1):
+        ws.column_dimensions[get_column_letter(i)].width = width
+    return report
+
+
 def generate(files, controls, dest):
     # Reuse the site's native Excel pivot writer, also bundled for offline use.
     from browser_jobs import pivot, sheet
@@ -202,22 +303,7 @@ def generate(files, controls, dest):
     ws.title = '汇总'
     cols = [*fields, SOURCE, "源行号", NET]
     detail = sheet(wb, '结算明细', cols, ([r.get(k) for k in cols] for r in rows))
-    pivot(wb, ws, '按 SKU 汇总', detail, SKU, MEASURES, [TYPE], cache_id=1)
-    captions = ['SKU','数量','含税收入','不含税销售','不含税退款','不含税净销售','平台打款收入','佣金','代扣代缴税']
-    for j, caption in enumerate(captions,1):
-        ws.cell(4,j,caption)
-    top = ws.max_row + 4
-    if any(r[TYPE] == 'ADJMNT' for r in rows):
-        pivot(wb, ws, '调整明细', detail, [SKU,DESC], [m for m in MEASURES if m != NET],
-              [TYPE], {TYPE:'ADJMNT'}, origin=(top,1), cache_id=2)
-        adjustments = [r for r in rows if r[TYPE] == 'ADJMNT']
-        with_qty = {(r[SKU],r[DESC]) for r in adjustments if r[QTY] is not None}
-        for line in range(top+5,ws.max_row+1):
-            key = (ws.cell(line,1).value,ws.cell(line,2).value)
-            if key not in with_qty and (key[0] != '总计' or not with_qty):
-                ws.cell(line,3).value = None
-    else:
-        ws.cell(top,1,'本期无 ADJMNT 调整')
+    report = summary_tables(wb,ws,detail,rows,reserve,controls.get('filters'),pivot)
     # Excel stores calculated pivot fields after the source fields. The visible
     # totals above are cached so other spreadsheet viewers can read them too.
     detail.delete_cols(len(cols))
@@ -231,8 +317,6 @@ def generate(files, controls, dest):
         cache.cacheSource.worksheetSource.ref = detail.dimensions
         for record in cache.records.r:
             record._fields.pop()
-    for i in range(1,10):
-        ws.column_dimensions[get_column_letter(i)].width = 32 if i != 2 else 38
     audit = [
         ['本期交易净额', current_net, current.name],
         ['期初余额', opening, pdf.name],
@@ -264,7 +348,7 @@ def generate(files, controls, dest):
         status += '，CSV 与结算单有差额'
     if pending:
         status += '，期初余额单列、未分摊至 SKU'
-    return {'file':str(path),'month':date.strftime('%Y-%m'),'orderIds':list(dict.fromkeys(r[ORDER] for r in rows if r[ORDER])),
+    return {'report':report,'file':str(path),'month':date.strftime('%Y-%m'),'orderIds':list(dict.fromkeys(r[ORDER] for r in rows if r[ORDER])),
             'summary':date.isoformat()+' · '+str(len(rows))+' 行明细 · '+status,
             'total':format(estimated,'.2f'),'review':int(bool(difference)) + int(pending) + csv_issues}
 
