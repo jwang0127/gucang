@@ -1,8 +1,8 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const platforms={
-  walmart:{title:'Walmart',hint:'每次处理一个付款日。选择同日的标准版 CSV 和结算单 PDF；有上期退货运费结转时，补充上期 CSV。',required:[
-    ['csv','本期订单明细 CSV（标准版）','.csv'],['pdf','本期结算单 PDF','.pdf']],optional:[
+  walmart:{title:'Walmart',hint:'每次处理一个付款日。选择同日的结算明细 CSV 和结算单 PDF，支持标准版及 v1；有上期退货运费结转时，补充上期 CSV。',required:[
+    ['csv','本期结算明细 CSV（标准版 / v1）','.csv'],['pdf','本期结算单 PDF','.pdf']],optional:[
     ['prior','形成期初负余额的上期调整 CSV','.csv']]},
   amazon:{title:'Amazon',hint:'按交易 CSV 的入账日期确定月份，并核对 PDF 账期。',required:[
     ['csv','交易明细 CSV','.csv'],['pdf','汇总报告 PDF','.pdf']],optional:[
@@ -169,7 +169,7 @@ $('monthly').onsubmit=async event=>{
         manual=Object.fromEntries(entries);
       }else ocr=await walmartOcrAssets();
     }
-    const dependencies=['app-data.js?v=editable-1'];
+    const dependencies=['app-data.js?v=walmart-v1-2'];
     if(mode==='amazon')dependencies.push('amazon-layout.js');
     const engine=globalThis.gcAssets?Promise.resolve():canLoadParts()?prepareParts():loadScript('../app/browser/engine-data.js?v=editable-1');
     progressListener=message=>{$('status').textContent=message;};

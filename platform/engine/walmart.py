@@ -60,12 +60,11 @@ def read_csv(path):
     return fields, rows
 
 
-def wide(path):
-    fields, rows = read_csv(path)
+def wide(path, fields, rows):
     required = {ORDER, SKU, TYPE, DESC, *MEASURES} - {NET}
     missing = required.difference(fields)
     if missing:
-        raise ValueError('本期请选择标准版 reconciliationreport.csv（订单横表），缺少：' + '、'.join(sorted(missing)))
+        raise ValueError('无法识别本期 CSV 表头。标准版缺少：' + '、'.join(sorted(missing)))
     for r in rows:
         for field in required.intersection(MEASURES):
             r[field] = amount(r[field]) if r[field] else None
@@ -74,10 +73,87 @@ def wide(path):
     return fields, rows
 
 
+V1_COLUMNS = {
+    ORDER:'Customer Order #', 'Walmart.com Order Line #':'Customer Order line #',
+    'Walmart.com PO #':'Purchase Order #', 'Walmart.com P.O. Line #':'Purchase Order line #',
+    SKU:'Partner Item Id', 'Partner GTIN':'Partner GTIN', 'Partner Item name':'Partner Item Name',
+    'Transaction Date Time':'Transaction Posted Timestamp', DESC:'Transaction Description',
+    'Ship to state':'Ship to State', 'Ship to city':'Ship to City', 'Zip code':'Ship to Zipcode',
+    'Product tax code':'Product Tax Code', 'Fulfillment Type':'Fulfillment Type',
+    'Contract Category':'Contract Category', 'Product Type':'Product Type', 'Ship to country':'Ship to country',
+}
+
+
+def v1_transactions(path, fields, raw):
+    required = {TYPE,'Transaction Key','Amount','Amount Type','Total Payable','Currency',
+                'Ship Qty','Partner Item Id','Customer Order #','Customer Order line #'}
+    if missing := required.difference(fields):
+        raise ValueError('v1 明细缺少列：' + '、'.join(sorted(missing)))
+    summaries = [r for r in raw if r[TYPE] == 'PaymentSummary']
+    if len(summaries) != 1 or not summaries[0]['Total Payable'] or summaries[0]['Currency'] != 'USD':
+        raise ValueError('v1 明细需要一条含美元 Total Payable 的 PaymentSummary。')
+    groups = {}
+    reserve = None
+    for r in raw:
+        kind, component, line = r[TYPE], r['Amount Type'], r['源行号']
+        if kind == 'PaymentSummary':
+            continue
+        if not r['Amount']:
+            raise ValueError(f'v1 第 {line} 行缺少 Amount。')
+        value = amount(r['Amount'])
+        if kind == 'Reserve':
+            reserve = (reserve or ZERO) + value
+            continue
+        if kind == 'Service Fee':
+            key = (kind,line)
+        elif kind in ('Sale','Refund') and r['Transaction Key']:
+            key = (kind,r['Transaction Key'],r['Customer Order #'],r['Customer Order line #'],
+                   r.get('Purchase Order #'),r.get('Purchase Order line #'),r['Partner Item Id'])
+        else:
+            raise ValueError(f'v1 第 {line} 行交易类型或交易编号待核对：{kind}')
+        if key not in groups:
+            item = {k:r.get(v) for k,v in V1_COLUMNS.items()}
+            item.update(dict.fromkeys(MEASURES,ZERO))
+            item.update({TYPE:{'Sale':'SALE','Refund':'REFUNDED','Service Fee':'ADJMNT'}[kind],
+                         QTY:None, SOURCE:path.name, '源行号':[], 'Transaction Key':r['Transaction Key']})
+            groups[key] = item
+        item = groups[key]
+        item['源行号'].append(str(line))
+        item[PAY] += value
+        if kind == 'Service Fee':
+            continue
+        if r['Ship Qty']:
+            qty = amount(r['Ship Qty'])
+            if item[QTY] is not None and item[QTY] != qty:
+                raise ValueError(f'v1 第 {line} 行与同一交易其他行的数量不一致。')
+            item[QTY] = qty
+        label = component.casefold().strip()
+        if label in ('product price','promo code'):
+            item[GROSS if kind == 'Sale' else REFUND] += value
+            item[TENDER] += value
+        elif label in ('product tax','shipping tax','gift wrap tax'):
+            item[TAX] += value
+            item[TENDER] += value
+        elif label in ('product tax withheld','shipping tax withheld','gift wrap tax withheld'):
+            pass  # Already included in seller payable. It is not a second customer payment.
+        elif label in ('commission on product','commission on shipping','commission on gift wrap'):
+            item[COMM] -= value
+        elif label in ('shipping','gift wrap'):
+            item[TENDER] += value
+        else:
+            raise ValueError(f'v1 第 {line} 行金额类型待核对：{component}')
+    rows = list(groups.values())
+    for item in rows:
+        item[NET] = item[GROSS] + item[REFUND]
+        item['源行号'] = ', '.join(item['源行号'])
+    columns = [*V1_COLUMNS,TYPE,'Transaction Key',*(k for k in MEASURES if k != NET)]
+    return columns, rows, amount(summaries[0]['Total Payable']), reserve
+
+
 def prior_adjustments(path, opening):
     fields, rows = read_csv(path)
     if 'Amount Type' not in fields:
-        _, rows = wide(path)
+        _, rows = wide(path, fields, rows)
         if any(r[TYPE] != 'ADJMNT' for r in rows):
             raise ValueError('上期含销售或退款，不能整表作为本期调整；请移除补充文件，按期初余额单列核对。')
     else:
@@ -89,14 +165,7 @@ def prior_adjustments(path, opening):
         for r in items:
             if r[TYPE] != 'Service Fee' or r['Amount Type'] != 'Item Fees' or not r['Partner Item Id'] or not r['Customer Order #']:
                 raise ValueError('上期含其他交易，不能将全部余额分摊给 SKU；请移除补充文件，按期初余额单列核对。')
-            mapping = {ORDER:'Customer Order #', 'Walmart.com Order Line #':'Customer Order line #',
-                       'Walmart.com PO #':'Purchase Order #', 'Walmart.com P.O. Line #':'Purchase Order line #',
-                       SKU:'Partner Item Id', 'Partner GTIN':'Partner GTIN', 'Partner Item name':'Partner Item Name',
-                       'Transaction Date Time':'Transaction Posted Timestamp', DESC:'Transaction Description',
-                       'Ship to state':'Ship to State', 'Ship to city':'Ship to City', 'Zip code':'Ship to Zipcode',
-                       'Product tax code':'Product Tax Code', 'Fulfillment Type':'Fulfillment Type',
-                       'Contract Category':'Contract Category', 'Product Type':'Product Type', 'Ship to country':'Ship to country'}
-            item = {k:r.get(v) for k,v in mapping.items()}
+            item = {k:r.get(v) for k,v in V1_COLUMNS.items()}
             item.update(dict.fromkeys(MEASURES, ZERO))
             item.update({TYPE:'ADJMNT', PAY:amount(r['Amount']), QTY:None, SOURCE:path.name, "源行号":r["源行号"]})
             converted.append(item)
@@ -114,7 +183,12 @@ def generate(files, controls, dest):
     if payout_date(pdf) != date:
         raise ValueError('本期 CSV 与 PDF 的付款日期不同。')
     opening, reserve, paid = [amount(controls[k]) for k in ('opening','reserve','paid')]
-    fields, rows = wide(current)
+    raw_fields, raw = read_csv(current)
+    csv_payable = csv_reserve = None
+    if 'Amount Type' in raw_fields:
+        fields, rows, csv_payable, csv_reserve = v1_transactions(current, raw_fields, raw)
+    else:
+        fields, rows = wide(current, raw_fields, raw)
     current_net = sum(r[PAY] or ZERO for r in rows)
     prior = files.get('prior')
     if prior:
@@ -170,14 +244,27 @@ def generate(files, controls, dest):
         ['结算单付款金额', paid, pdf.name],
         ['预计付款减结算单付款', difference, '一致' if difference == 0 else '有差额，请复核结算单其他活动和回款等待'],
     ]
+    csv_issues = 0
+    if csv_payable is not None:
+        for label, reported, calculated in [('CSV Total Payable',csv_payable,estimated),
+                                            ('CSV 备用金变动',csv_reserve,reserve)]:
+            if reported is None:
+                continue
+            delta = reported - calculated
+            audit.extend([[label,reported,current.name],[label+' 核对差额',delta,'一致' if not delta else '待核对']])
+            csv_issues += int(bool(delta))
+        sheet(wb,'v1 原始明细',['源行号',*raw_fields],
+              ([r['源行号'],*(r[k] for k in raw_fields)] for r in raw))
     sheet(wb,'打款核对',['项目','金额（USD）','依据'],audit)
     path = dest / ('Walmart'+date.strftime('%Y.%m.%d')+'_月结.xlsx')
     wb.save(path)
     pending = opening != ZERO and not prior
     status = '付款核对一致' if not difference else '付款差额 '+format(difference,'.2f')
+    if csv_issues:
+        status += '，CSV 与结算单有差额'
     if pending:
         status += '，期初余额单列、未分摊至 SKU'
     return {'file':str(path),'month':date.strftime('%Y-%m'),'orderIds':list(dict.fromkeys(r[ORDER] for r in rows if r[ORDER])),
             'summary':date.isoformat()+' · '+str(len(rows))+' 行明细 · '+status,
-            'total':format(estimated,'.2f'),'review':int(bool(difference)) + int(pending)}
+            'total':format(estimated,'.2f'),'review':int(bool(difference)) + int(pending) + csv_issues}
 
