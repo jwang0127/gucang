@@ -1,6 +1,9 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const platforms={
+  walmart:{title:'Walmart',hint:'每次处理一个付款日。选择同日的标准版 CSV 和结算单 PDF；有上期退货运费结转时，补充上期 CSV。',required:[
+    ['csv','本期订单明细 CSV（标准版）','.csv'],['pdf','本期结算单 PDF','.pdf']],optional:[
+    ['prior','形成期初负余额的上期调整 CSV','.csv']]},
   amazon:{title:'Amazon',hint:'按交易 CSV 的入账日期确定月份，并核对 PDF 账期。',required:[
     ['csv','交易明细 CSV','.csv'],['pdf','汇总报告 PDF','.pdf']],optional:[
     ['sales','销售订单（用于核对 Vine）','.csv,.txt,.tsv,.xlsx'],['evidence','售后核对工作簿','.xlsx'],
@@ -11,6 +14,7 @@ const platforms={
     ['bank','网关或银行实收流水','.csv,.tsv,.xlsx'],['rules','本地商品映射与核实规则','.json']]}
 };
 const contents={
+  walmart:[['按 SKU 汇总','按商品统计销量、含税收入、不含税净销售额、佣金、税额和平台打款。'],['调整与付款','保留退货运费的原始订单，核对备用金、跨期余额与结算单付款。']],
   amazon:[['结算与费用','按商品、SKU 和费用类别汇总交易。'],['Vine 与售后','添加销售订单后，可核对 Vine、退款、补发及组合拆件。']],
   tiktok:[['结算与 SKU 费用','按商品汇总核算件数、收入、费用和结算净额。'],['付款与实收','按付款 ID 核对平台打款。添加实收流水后可查看到账差额。']]
 };
@@ -76,9 +80,19 @@ for(const [key,cfg] of Object.entries(platforms)){
     };
     info.append(caption,file);row.append(info,action,input);(i?more:box).append(row);
   }
+  if(key==='walmart'){
+    const manual=document.createElement('details'),title=document.createElement('summary');
+    title.textContent='手工填写 PDF 金额（自动识别失败时使用）';manual.append(title);
+    for(const [id,label] of [['opening','期初余额'],['reserve','备用金'],['paid','结算单付款金额']]){
+      const row=document.createElement('label'),input=document.createElement('input');
+      row.className='statement-value';input.type='number';input.step='0.01';input.id='wm-'+id;
+      input.oninput=resetResult;row.append(label+'（USD）',input);manual.append(row);
+    }
+    more.append(manual);
+  }
   box.append(more);$('files').append(box);
 }
-const platformFromHash=()=>location.hash==='#tiktok'?'tiktok':'amazon';
+const platformFromHash=()=>Object.hasOwn(platforms,location.hash.slice(1))?location.hash.slice(1):'amazon';
 showPlatform(platformFromHash());
 const scripts=new Map();
 function loadScript(path){
@@ -96,7 +110,7 @@ async function workerMain(){
   const unpack=s=>typeof s==='string'?Uint8Array.from(atob(s),c=>c.charCodeAt(0)):s;
   self.onmessage=async({data})=>{
     try{
-      const {assets,files,mode}=data;
+      const {assets,files,mode,ocr,manual}=data;
       self.fetch=async resource=>{
         const name=(typeof resource==='string'?resource:resource.url||resource.href).split('/').pop();
         if(!Object.hasOwn(assets,name))throw Error('计算组件缺失：'+name);
@@ -113,7 +127,19 @@ async function workerMain(){
       }
       postMessage({status:'正在核对结算明细并生成 Excel…'});
       py.globals.set('mode',mode);py.globals.set('files_json',JSON.stringify(paths));
-      await py.runPythonAsync("import sys,json\nsys.path[:0]=['/platform','/lib']\nfrom pathlib import Path\nfrom web_jobs import prepare_job,write_amazon,json_value\nresult=prepare_job(mode,json.loads(files_json))");
+      if(mode==='walmart'){
+        await py.runPythonAsync("import sys,json\nsys.path[:0]=['/platform','/app','/lib']\nfrom pathlib import Path\nfrom walmart import statement_image,generate\npaths={k:Path(v) for k,v in json.loads(files_json).items() }");
+        let controls=manual;
+        if(!controls){
+          try{
+            py.runPython("Path('/job/page.jpg').write_bytes(statement_image(paths['pdf']))");
+            const jpeg=py.FS.readFile('/job/page.jpg');
+            controls=await walmartAmounts(jpeg,ocr);
+          }catch(e){console.warn(String(e));throw Error('未能识别结算单。请在补充核对资料中按 PDF 填写期初余额、备用金和付款金额，再生成。');}
+        }
+        py.globals.set('controls_json',JSON.stringify(controls));
+        await py.runPythonAsync("result=generate(paths,json.loads(controls_json),Path('/job'))");
+      }else await py.runPythonAsync("import sys,json\nsys.path[:0]=['/platform','/lib']\nfrom pathlib import Path\nfrom web_jobs import prepare_job,write_amazon,json_value\nresult=prepare_job(mode,json.loads(files_json))");
       let meta;
       if(mode==='amazon'){
         const data=JSON.parse(py.runPython("json.dumps(result,default=json_value,ensure_ascii=False)"));
@@ -128,12 +154,20 @@ async function workerMain(){
 $('monthly').onsubmit=async event=>{
   event.preventDefault();if(busy||!$('monthly').reportValidity())return;
   busy=true;resetResult();$('monthly').setAttribute('aria-busy','true');document.querySelector('.month-shell nav').inert=true;
-  const files=Object.fromEntries([...document.querySelectorAll('[data-platform="'+mode+'"] input')].filter(i=>i.files.length).map(i=>[i.dataset.role,i.files[0]]));
+  const files=Object.fromEntries([...document.querySelectorAll('[data-platform="'+mode+'"] input[type=file]')].filter(i=>i.files.length).map(i=>[i.dataset.role,i.files[0]]));
   const controls=[...document.querySelectorAll('input:not(:disabled), button')];controls.forEach(e=>e.disabled=true);
   $('status').textContent='正在启动本地计算组件…';
   let worker,url;
   try{
-    const dependencies=['app-data.js?v=fee-pivot-1'];
+    let manual=null,ocr=null;
+    if(mode==='walmart'){
+      const entries=['opening','reserve','paid'].map(k=>[k,$('wm-'+k).value]);
+      if(entries.some(([,v])=>v!=='')){
+        if(entries.some(([,v])=>v===''))throw Error('手工核对时请填齐三个金额，零金额请填 0。');
+        manual=Object.fromEntries(entries);
+      }else ocr=await walmartOcrAssets();
+    }
+    const dependencies=['app-data.js?v=walmart-1'];
     if(mode==='amazon')dependencies.push('amazon-layout.js');
     const engine=globalThis.gcAssets?Promise.resolve():canLoadParts()?prepareParts():loadScript('../app/browser/engine-data.js?v=fee-pivot-1');
     progressListener=message=>{$('status').textContent=message;};
@@ -142,17 +176,19 @@ $('monthly').onsubmit=async event=>{
     $('status').textContent='计算组件已加载，正在启动本地计算…';
     const assets={...globalThis.gcAssets,platform:globalThis.platformArchive};
     const decode=k=>new TextDecoder().decode(typeof assets[k]==='string'?Uint8Array.from(atob(assets[k]),c=>c.charCodeAt(0)):assets[k]);
-    const code=[decode('pyodide.asm.js'),decode('pyodide.js'),mode==='amazon'?amazonLayout.toString():'','('+workerMain.toString()+')();'];
+    const code=[ocr?ocr.source:'', '\n',mode==='walmart'?walmartAmounts.toString():'','\n',decode('pyodide.asm.js'),decode('pyodide.js'),mode==='amazon'?amazonLayout.toString():'','('+workerMain.toString()+')();'];
     delete assets['pyodide.asm.js'];delete assets['pyodide.js'];
     url=URL.createObjectURL(new Blob(code,{type:'text/javascript'}));worker=new Worker(url);
     const res=await new Promise((resolve,reject)=>{
       worker.onerror=e=>reject(Error(e.message||'计算组件无法启动'));
       worker.onmessage=({data})=>{if(data.status)$('status').textContent=data.status;else if(data.error)reject(Error(data.error));else resolve(data);};
-      worker.postMessage({assets,files,mode});
+      worker.postMessage({assets,files,mode,manual,ocr:ocr?{wasm:ocr.wasm,english:ocr.english}:null});
     });
     const downloadURL=URL.createObjectURL(new Blob([res.bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
     results.set(mode,{url:downloadURL,name:res.name,description:res.summary+' · 结算净额 '+res.total+' · 核对记录 '+res.review+' 条'});
-    showResult();const stored=await MonthBook.put(mode,res.month,{description:res.summary+' · 净额 '+res.total,orders:res.orderIds});
+    showResult();
+    if(mode==='walmart'){$('status').textContent='生成完成，可下载 Excel 查看透视表与打款核对。';return;}
+    const stored=await MonthBook.put(mode,res.month,{description:res.summary+' · 净额 '+res.total,orders:res.orderIds});
     $('status').textContent=stored?'生成完成。本月订单可在「库存核对」查看谷仓出库依据。':'生成完成。浏览器未能保存本次月结记录，请下载 Excel。';
   }catch(e){$('status').dataset.kind='error';$('status').textContent='无法生成：'+e.message;}
   finally{

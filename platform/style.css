@@ -16,3 +16,5 @@ aside dl dt{display:block}.work+.aside{height:100%}
 #resultText{line-height:1.75;overflow-wrap:anywhere}
 #monthly[aria-busy=true] .primary{cursor:progress}
 @media(max-width:480px){.file-choice{padding:12px}.file-heading{gap:5px}.work h2{font-size:18px}}
+
+.statement-value{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:8px 0}.statement-value input{width:9em;padding:6px}
