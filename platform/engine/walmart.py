@@ -342,6 +342,8 @@ def generate(files, controls, dest, progress=None):
               ([r['源行号'],*(r[k] for k in raw_fields)] for r in raw))
     sheet(wb,'打款核对',['项目','金额（USD）','依据'],audit)
     path = dest / ('Walmart'+date.strftime('%Y.%m.%d')+'_月结.xlsx')
+    from workbook_notes import walmart as add_notes
+    add_notes(wb,files,date)
     wb.save(path)
     pending = opening != ZERO and not prior
     status = '付款核对一致' if not difference else '付款差额 '+format(difference,'.2f')

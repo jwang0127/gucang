@@ -87,6 +87,8 @@ def write_amazon(commands,data,dest):
     from browser_jobs import pivot
     ledger=wb["费用及收支明细"]
     pivot(wb,wb.create_sheet("结算透视"),"Amazon 收支明细（USD）",ledger,"明细科目",["金额 USD"],["归属 SKU","交易类型","交易状态"])
+    from workbook_notes import amazon as add_notes
+    add_notes(wb,data)
     temp=dest.with_name('base.xlsx');wb.save(temp)
     tiktok.cache_sheets(temp,dest,wb,cache)
 

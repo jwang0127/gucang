@@ -15,6 +15,7 @@ from openpyxl.styles.numbers import BUILTIN_FORMATS
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter as col
 from openpyxl.pivot import table as pt, cache as pc, record as pr
+import workbook_notes
 import fee_board
 import fee_evidence
 import fees
@@ -191,6 +192,7 @@ def fee_book(data,out,progress=None,*,board=None,parts=None,sources=()):
         wb.move_sheet(name, offset=dest-wb.index(wb[name]))
     if progress:
         progress("export","正在保存 Excel 和透视表…")
+    workbook_notes.fee(wb,data,front.title,end)
     wb.save(out)
     if cached:
         if progress:
@@ -242,6 +244,7 @@ def stock_book(data,out):
         ret["A1"]=data["month"]+" 本月无退货单上架记录"
     for ws in wb:
         if ws.title not in ("库存总览","入库汇总","发货","退货","单据对照","余额底表","导入提示"):ws.sheet_state="hidden"
+    workbook_notes.stock(wb,data)
     wb.save(out)
 
 

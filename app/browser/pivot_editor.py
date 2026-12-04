@@ -69,6 +69,8 @@ def export(filename, selection, dest, progress=None):
         while trace in opt["fields"]:
             trace+="（原表）"
         base=sheet(wb,"透视底表",[*opt["fields"],trace],([*row,i] for i,row in enumerate(data,top+1)))
+        parent_rules = list(original['操作逻辑'].values)[3:] if '操作逻辑' in original else []
+        parent_issues = list(original['待解决问题'].values)[3:] if '待解决问题' in original else []
     finally:
         original.close()
     if progress:progress("group","正在按所选字段汇总明细…")
@@ -81,5 +83,14 @@ def export(filename, selection, dest, progress=None):
         for row in display.iter_rows(min_row=5,min_col=2,max_col=2):
             row[0].number_format=BUILTIN_FORMATS[fmt_id]
     if progress:progress("export","正在写入底表和自定义透视表…")
+    from workbook_notes import front
+    reference = selection["file"]+" / "
+    rules = [(key+"分组汇总",reference+opt["name"]+"!"+opt["ref"],
+              "复制指定范围的明细，按「"+key+"」分组，对「"+measure+"」求和。底表末列保留原工作表行号。",None,"","自定义透视!A1")]
+    rules.extend((*row[:-1],reference+str(row[-1] or "")) for row in parent_rules)
+    issues = [(*row[:-1],reference+str(row[-1] or "")) for row in parent_issues if row[0]!="检查结果"]
+    if not parent_issues:
+        issues.append(("原报告未附问题清单",selection["file"],"当前导出只重新汇总选定底表。",None,"","请回查原工作簿的核对记录。",""))
+    front(wb,"自定义透视 · "+selection["file"],rules,issues)
     wb.save(dest)
 

@@ -173,7 +173,7 @@ async function workerMain(){
 }
 function coreAssets(){
   if(globalThis.gcAssets)return Promise.resolve();
-  return canLoadParts()?prepareParts():loadScript('../app/browser/engine-data.js?v=job-progress-1');
+  return canLoadParts()?prepareParts():loadScript('../app/browser/engine-data.js?v=job-progress-1&trace=1');
 }
 function discardEngine(job){
   if(!job)return;
@@ -201,7 +201,7 @@ function platformEngine(platform,withOcr){
   job.ready=(async()=>{
     const [,,ocr]=await Promise.all([
       coreAssets().then(()=>stage('engine','计算组件已读取')),
-      Promise.all([loadScript('app-data.js?v=job-progress-1'),platform==='amazon'&&loadScript('amazon-layout.js')]),
+      Promise.all([loadScript('app-data.js?v=job-progress-1&trace=1'),platform==='amazon'&&loadScript('amazon-layout.js')]),
       withOcr?walmartOcrAssets(text=>stage('ocr',text)).then(model=>{stage('ocr','识别组件已读取');return model;}):null
     ]);
     if(job.cancelled)throw Error('已切换计算任务');

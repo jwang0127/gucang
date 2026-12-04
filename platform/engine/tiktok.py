@@ -483,6 +483,8 @@ def generate(source,orders_path,outdir,gateway=None,returns=None,progress=None):
     outdir.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(dir=outdir) as td:
         raw=Path(td)/'base.xlsx';ready=Path(td)/'ready.xlsx'
+        from workbook_notes import tiktok as add_notes
+        add_notes(wb,source.name,detail.title,currency,cache)
         wb.save(raw)
         cache_sheets(raw,ready,wb,cache)
         count=1
