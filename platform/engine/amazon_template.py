@@ -1,10 +1,11 @@
 """Write the Amazon base sheets using the October settlement layout."""
 from collections import defaultdict
 from copy import copy
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 import json
 from openpyxl import load_workbook
+from openpyxl.comments import Comment
 from openpyxl.formula.translate import Translator
 from openpyxl.utils import get_column_letter as col, quote_sheetname
 from amazon import FIELDS, MONEY, ZERO, MONTHS
@@ -39,6 +40,113 @@ def classify(cat,typ,field,value,channel,description,dimensions):
     if typ=='Liquidations' and field!='product sales':return '清算手续费｜'+field
     if cat=='FBA仓储费' and description:return cat+'｜月度仓储费'
     return cat+'｜'+(cat if cat+'｜'+cat in dimensions and cat+'｜' not in dimensions else '')
+
+
+PENDING_REFUND = '销售费用｜佣金返还净额待拆'
+GROSS_REFUND = '销售费用｜销售佣金返还'
+REFUND_ADMIN = '退款管理费｜退款管理费'
+REFUND_PDF = ('Selling fee refunds', 'Refund administration fees')
+
+
+def refund_allocation(data, prepared, srcmap, raw_ref, basis, row, fx):
+    """Keep identified original commissions separate from month-level PDF allocations."""
+    originals = defaultdict(list)
+    for source, sale in srcmap.items():
+        if sale['type'] == 'Order':
+            originals[sale['order id'], compact(sale['sku'])].append((sale, source))
+    for sale in data.get('priorSales', []):
+        if sale['type'] == 'Order':
+            originals[sale['order id'], compact(sale['sku'])].append((sale, None))
+    counts = defaultdict(int)
+    for d in srcmap.values():
+        if d['type'] == 'Refund' and d['selling fees']:
+            counts[d['order id'], compact(d['sku'])] += 1
+
+    row(basis, 9, ['退款订单','原销售佣金绝对额','原销售依据','本期退款佣金净额','已归退款管理费'], 0)
+    parts, pending = {}, []
+    next_row = 10
+    known_gross = known_admin = ZERO
+    for n, x, d, model in prepared:
+        net = D(d['selling fees'])
+        if d['type'] != 'Refund' or not net:
+            continue
+        key = d['order id'], compact(x['originalSku'])
+        if counts[key] == 1 and len(originals[key]) == 1:
+            sale, source = originals[key][0]
+            fee = -D(sale['selling fees'])
+            if fee >= net > 0 and -D(d['product sales']) == D(sale['product sales']) > 0 and abs(D(d['quantity'])) == D(sale['quantity']):
+                i = next_row
+                next_row += 1
+                row(basis, i, [d['order id'], fee, sale.get('_source','本期交易 CSV'), None, None])
+                if source is not None:
+                    fx(basis, i, 2, f'-{raw_ref}!{col(FIELDS.index("selling fees")+1)}{source}', fee)
+                fx(basis, i, 4, f'二次整理!AB{n}', net)
+                fx(basis, i, 5, f'ROUND(D{i}-B{i},2)', net-fee)
+                parts[n] = [(GROSS_REFUND, fee, f'分摊依据!B{i}'), (REFUND_ADMIN, net-fee, f'分摊依据!E{i}')]
+                known_gross += fee
+                known_admin += net-fee
+                continue
+        pending.append((n, d['order id'], model, net))
+
+    usd_format = '#,##0.00;[Red](#,##0.00);0.00'
+    for i in range(10, next_row):
+        for j in (2, 4, 5):
+            basis.cell(i,j).number_format = usd_format
+    if not pending:
+        return parts, None
+    controls = []
+    for label in REFUND_PDF:
+        hits = [r[4] for r in data['pdfLines'] if r[0] == 'Expenses' and r[1] == label]
+        controls.append(D(hits[0]) if len(hits) == 1 and hits[0] is not None else None)
+    net_total = sum(item[3] for item in pending)
+    top = next_row + 1
+    gross, admin, pool = top+1, top+2, top+3
+    first, last = pool+3, pool+2+len(pending)
+    row(basis, top, ['退款费用月度分摊','PDF 金额','已逐笔归集','应补金额','来源或检查'], 0)
+    gaps = []
+    for i, label, known, column, control in zip((gross,admin), REFUND_PDF, (known_gross,known_admin), ('B','E'), controls):
+        gap = None if control is None else control-known
+        gaps.append(gap)
+        row(basis, i, [label,None,None,None,'PDF逐项核对 C列减已逐笔归集金额'])
+        # Only the imported PDF amount is referenced. The post-allocation ledger never feeds this calculation.
+        pdf_range = 'PDF逐项核对!$B:$B'
+        value_range = pdf_range.replace('$B','$C')
+        fx(basis,i,2,f'IF(COUNTIFS({pdf_range},A{i},{value_range},"<>")=1,SUMIF({pdf_range},A{i},{value_range}),"")', control if control is not None else '')
+        fx(basis,i,3,f'SUM({column}10:{column}{next_row-1})' if next_row>10 else 'SUM(0)',known)
+        fx(basis,i,4,f'IF(ISNUMBER(B{i}),ROUND(B{i}-C{i},2),"")',gap if gap is not None else '')
+    allowed = (None not in gaps and gaps[0]>=0 and gaps[1]<=0 and
+               all(item[3]>0 for item in pending) and sum(gaps)==net_total)
+    row(basis,pool,['本期待分摊净额',None,'是否可以分摊',None,'两个应补金额合计等于待分摊净额时分摊'])
+    fx(basis,pool,2,f'SUM(B{first}:B{last})',net_total)
+    fx(basis,pool,4,f'IF(AND(COUNT(D{gross}:D{admin})=2,D{gross}>=0,D{admin}<=0,MIN(B{first}:B{last})>0,ROUND(SUM(D{gross}:D{admin})-B{pool},2)=0),"可分摊","待复核")','可分摊' if allowed else '待复核')
+    row(basis,first-1,['订单号','待分摊净额','分入佣金返还','分入退款管理费','剩余待分摊','SKU（导出时）'],0)
+    cumulative = previous = ZERO
+    for i,(n,order_id,model,net) in enumerate(pending,first):
+        cumulative += net
+        allocated = (gaps[0]*cumulative/net_total).quantize(Decimal('.01'),rounding=ROUND_HALF_UP) if allowed else ZERO
+        credit = allocated-previous
+        charge = net-credit if allowed else ZERO
+        row(basis,i,[order_id,None,None,None,None,model])
+        fx(basis,i,2,f'二次整理!AB{n}',net)
+        # Differences of cumulative rounded shares allocate the last cent exactly once.
+        prior = f'-SUM(C${first}:C{i-1})' if i>first else ''
+        fx(basis,i,3,f'IF($D${pool}="可分摊",ROUND($D${gross}*SUM(B${first}:B{i})/$B${pool},2){prior},0)',credit)
+        fx(basis,i,4,f'IF($D${pool}="可分摊",ROUND(B{i}-C{i},2),0)',charge)
+        fx(basis,i,5,f'ROUND(B{i}-SUM(C{i}:D{i}),2)',net-credit-charge)
+        parts[n]=[(GROSS_REFUND,credit,f'分摊依据!C{i}'),(REFUND_ADMIN,charge,f'分摊依据!D{i}'),
+                  (PENDING_REFUND,net-credit-charge,f'分摊依据!E{i}')]
+        previous = allocated
+    for i in (gross,admin):
+        for j in (2,3,4):
+            basis.cell(i,j).number_format = usd_format
+    basis.cell(pool,2).number_format = usd_format
+    basis.cell(pool,4).number_format = 'General'
+    for i in range(first,last+1):
+        for j in (2,3,4,5):
+            basis.cell(i,j).number_format = usd_format
+    for letter,width in [('A',32),('B',21),('C',27),('D',23),('E',46),('F',25)]:
+        basis.column_dimensions[letter].width=max(width,basis.column_dimensions[letter].width or 0)
+    return parts, top
 
 
 def write(data,dest,extra=None):
@@ -166,14 +274,8 @@ def write(data,dest,extra=None):
                 fx(basis,i,2,quote_sheetname(sales.title)+'!'+cell,D(prices[model]))
                 basis.cell(i,6).value=price_profile.get('name','')+'；本期同价销售订单 '+cell
     row(basis,7,['逐金额列四舍五入到美分，最后一行承接尾差。'])
-    # A full refund can be split only when the single original sale and commission are documented.
-    originals=defaultdict(list)
-    for d in [*srcmap.values(),*data.get('priorSales',[])]:
-        if d['type']=='Order':originals[d['order id'],compact(d['sku'])].append(d)
-    refunds=defaultdict(int)
-    for d in srcmap.values():
-        if d['type']=='Refund' and d['selling fees']:refunds[d['order id'],compact(d['sku'])]+=1
-    ledger=wb['费用及收支明细']; contributions=[]; refunds_used=[]
+    refund_parts, bridge_row = refund_allocation(data, prepared, srcmap, ref, basis, row, fx)
+    ledger=wb['费用及收支明细']; contributions=[]
     sums=defaultdict(lambda:defaultdict(Decimal)); bystate=defaultdict(lambda:defaultdict(Decimal))
     pdfsum=defaultdict(Decimal); directions={}; sku_total=defaultdict(Decimal)
     for n,x,d,model in prepared:
@@ -182,13 +284,8 @@ def write(data,dest,extra=None):
             if not amount:continue
             cat=x['cat'];typ=d['type'];key=classify(cat,typ,k,amount,d['fulfillment'],d['description'],dimensions)
             parts=[(key,amount,None)]
-            pair=(d['order id'],compact(x['originalSku']))
-            if key=='销售费用｜佣金返还净额待拆' and refunds[pair]==1 and len(originals[pair])==1:
-                sale=originals[pair][0];fee=-D(sale['selling fees'])
-                if fee>=amount>0 and -D(d['product sales'])==D(sale['product sales'])>0 and abs(D(d['quantity']))==D(sale['quantity']):
-                    evidence_row=10+len(refunds_used);refunds_used.append((d['order id'],fee,sale.get('_source','本期交易 CSV')))
-                    parts=[('销售费用｜销售佣金返还',fee,f'分摊依据!B{evidence_row}')]
-                    if fee!=amount:parts.append(('退款管理费｜退款管理费',amount-fee,f'二次整理!AB{n}-分摊依据!B{evidence_row}'))
+            if key==PENDING_REFUND:
+                parts=refund_parts.get(n,parts)
             for key,value,expr in parts:
                 label,sub=key.split('｜',1)
                 if key not in dimensions and k in ('Regulatory Fee','Tax On Regulatory Fee','shipping credits tax','giftwrap credits tax','promotional rebates tax'):
@@ -210,15 +307,28 @@ def write(data,dest,extra=None):
                 contributions.append((x,n,d,model,k,key,value,expr,group,pdfname,direction))
                 sums[key][model]+=value;bystate[key][d['Transaction Status'] or '状态缺失']+=value
                 pdfsum[pdfname]+=value;directions[key]=direction;sku_total[model]+=value
-    row(basis,9,['退款订单','原销售佣金绝对额','依据'],0)
-    for i,record in enumerate(refunds_used,10):row(basis,i,record)
     for i,item in enumerate(dimensions.values(),2):
         for j,val in enumerate(item,11):safe_cell(s,i,j,val)
     s.auto_filter.ref=f'A1:S{s.max_row}'
     lookup=f'匹配表!$K$2:$S${len(dimensions)+1}'
+    allocation_notes=defaultdict(set)
     for r,(x,n,d,model,k,key,v,expr,group,pdfname,direction) in enumerate(contributions,2):
         dim=dimensions[key]
         row(ledger,r,[x['line'],n,d['order id'],x['originalSku'],None,d['Transaction Status'],group,pdfname,None,direction,None,k,x['basis'],x.get('bundle'),None,None,None,None,None,None,key])
+        notes=[]
+        if k=='selling fees' and n in refund_parts:
+            source=refund_parts[n][0][2].split('!')[1][1:]
+            if len(refund_parts[n])==3:
+                reason='退款费用按月度 PDF 两类目差额和各行待分摊净额占比分摊'
+            else:
+                reason='整笔退款按已匹配的原销售佣金还原，退款净额减原佣金绝对额计入退款管理费'
+            notes.append(f'{reason}，见「分摊依据」第 {source} 行。')
+            allocation_notes[key,model].add(reason+'，逐笔依据见「费用及收支明细」M 列及「分摊依据」。')
+        if x.get('bundle') and x.get('ratio') is not None:
+            notes.append(f'组合 {x["bundle"]} 分给 {model}，按拆件基数占比 {x["ratio"]:.4%} 计算，末件承接美分尾差。原始结算第 {x["line"]} 行，二次整理第 {n} 行。')
+            allocation_notes[key,model].add('含组合商品分摊，按拆件基数占比分配，末件承接尾差。原始行号、比例和归属见「费用及收支明细」A、E、M 列及「二次整理」AK 列。')
+        if notes:
+            ledger.cell(r,13).value='；'.join(filter(None,[str(x['basis'] or ''),*notes]))
         if not expr and key.split('｜')[0]==x['cat'] and x['cat']!='订单':
             sub=key.split('｜',1)[1]
             suffix=f'&"｜"&二次整理!G{n}' if sub==x['cat'] else '&"｜'+sub.replace('"','""')+'"'
@@ -262,6 +372,12 @@ def write(data,dest,extra=None):
         for j,di in enumerate((3,4,5,6,7,1,2),1):
             fx(matrix,i,j,'VLOOKUP("'+key.replace('"','""')+f'",{lookup},{di+1},FALSE)',dim[di] or '')
         amounts(matrix,i,8,key)
+        for j,model in enumerate(models,8):
+            notes=allocation_notes.get((key,model))
+            if notes:
+                comment=Comment(f'{model} · {key.replace("｜"," / ")}。'+' '.join(sorted(notes)),'月结程序')
+                comment.width=345;comment.height=125
+                matrix.cell(i,j).comment=comment
         direction=directions.get(key,schema['pdf'].get(key,[None,None,'不适用'])[2])
         if direction!='不适用':
             r=freight.max_row+1;row(freight,r,[dim[1],dim[2],direction,*([None]*(len(models)+1))]);amounts(freight,r,4,key)
@@ -311,6 +427,9 @@ def write(data,dest,extra=None):
             fx(checks,r,j,f'ROUND(SUMIF({bound},A{r},二次整理!${c}${h+1}:${c}${end})-{ref}!{original}{source},2)',delta)
     pdf=wb['PDF逐项核对'];unresolved=[]
     taxnames={'Product, shipping, gift wrap taxes and regulatory fee collected':'Tax collected','Product, shipping, gift wrap taxes and regulatory fee refunded':'Tax refunded','Amazon Obligated Tax and Regulatory Fee Withheld':'Tax withheld'}
+    if bridge_row:
+        pdf.cell(1,6,'分摊备注')._style=copy(pdf.cell(1,5)._style)
+        pdf.column_dimensions['F'].width=88
     shown=set()
     for record in data['pdfLines']:
         group,name,_,_,control,*_=record
@@ -318,17 +437,25 @@ def write(data,dest,extra=None):
         if name.startswith('已识别') or name in ('项目合计','合计') or name not in [x for _,_,_,items in __import__('pdf_fields').LAYOUT for x in items]:continue
         label=taxnames.get(name,name);shown.add(label)
         actual=pdfsum[label]
-        if not actual and not control:continue
+        if not actual and not control and not (bridge_row and name in REFUND_PDF):continue
         r=pdf.max_row+1;row(pdf,r,[group,label,control,None,None])
         fx(pdf,r,4,f'SUMIFS({amt},费用及收支明细!$H$2:$H${last},B{r})',actual)
+        if bridge_row and name in REFUND_PDF:
+            b=bridge_row+1+REFUND_PDF.index(name)
+            known=D(cache[basis.title][f'C{b}'])
+            amount=actual-known
+            note=f'原已归集 {known:,.2f}，本次分摊 {amount:+,.2f}，分摊后 {actual:,.2f}。见「分摊依据」第 {b} 行。'
+            fx(pdf,r,6,f'"原已归集 "&TEXT(分摊依据!C{b},"#,##0.00")&"，本次分摊 "&TEXT(D{r}-分摊依据!C{b},"+#,##0.00;-#,##0.00;0.00")&"，分摊后 "&TEXT(D{r},"#,##0.00")&"。见「分摊依据」第 {b} 行。"',note)
         if control is not None:
             diff=actual-D(control);fx(pdf,r,5,f'ROUND(D{r}-C{r},2)',diff)
             if diff:unresolved.append((label,diff))
     for label,value in pdfsum.items():
-        if value and label not in shown:
+        if label not in shown and (value or (bridge_row and label=='佣金返还及退款管理费净额待拆')):
             r=pdf.max_row+1;row(pdf,r,['待核',label,None,None,None])
             fx(pdf,r,4,f'SUMIFS({amt},费用及收支明细!$H$2:$H${last},B{r})',value)
-            unresolved.append((label,value))
+            if bridge_row and label=='佣金返还及退款管理费净额待拆':
+                pdf.cell(r,6,'此行显示分摊后的余额。两项类目差额与原待摊净额不符时保留待摊。')
+            if value:unresolved.append((label,value))
     if pdf.max_row>1:
         r=pdf.max_row+1;totalrow(pdf,r,'合计',3,4)
         if data['pdfLines']:fx(pdf,r,5,f'ROUND(D{r}-C{r},2)',cache[pdf.title]['D'+str(r)]-cache[pdf.title]['C'+str(r)])
@@ -341,6 +468,7 @@ def write(data,dest,extra=None):
         'R1&T2-S-FBM 每套拆成 R1、T2 各一行。逐金额列按分摊依据比例取整到美分，末行承接尾差。',
         '费用按SKU汇总列出全部收支、税费及平台打款。无订单或 SKU 依据的公共费用列入未分配。',
         f'原始交易 {len(srcmap)} 行，拆分后 {len(prepared)} 行。结算净额 {data["totals"][0]:,.2f} USD。分摊核对逐字段差额均为零。',
+        *(['退款费用按本月 PDF 的佣金返还、退款管理费分别减去已归集额。两项差额与待摊净额相等时，按各退款行净额占比分摊；逐行金额为月度分摊结果，见「分摊依据」。'] if bridge_row else []),
         *[f'{k}（{v} USD）需复核，见 PDF逐项核对。' for k,v in unresolved],
     ],2):row(notes,r,[msg])
     for name in ('售后月度核对','售后实物与申请','退款与索赔逐笔','订单号与发货匹配','历史流水核对','销售订单拆件'):
@@ -353,6 +481,10 @@ def write(data,dest,extra=None):
     rules=[('结算净额',data['csvName']+' · total','全量行逐笔求和，含平台打款，以费用矩阵右下角核对。',data['totals'][0],'USD',matrix.title+'!'+control),
            ('SKU 匹配','匹配表 H:I、原始结算 sku','去空格后精确匹配，清算 ASIN 单独区分。','',None,'匹配表!H1'),
            ('组合分摊','分摊依据 B4:B5、原始结算所有金额列','R1 与 T2 各一件，按参考单价分摊，末行承接尾差。逐行逐金额核对。',None,None,'分摊核对!A1')]
+    if bridge_row:
+        rules.append(('退款费用差额分摊','PDF逐项核对 C 列、分摊依据逐笔原佣金、二次整理 AB 列',
+                      '按月用 PDF 两个类目各减已归集金额。两项差额之和等于待拆净额时，按各行净额占比拆分佣金返还，退款管理费取该行余数。订单行是分摊结果。差额不符则保留待分摊。',
+                      None,'USD',f'分摊依据!A{bridge_row}'))
     cleanrow=next((i for i,item in enumerate(ordered,2) if item=='清算费用｜'),None)
     if cleanrow and 'A1' in models:
         addr=col(8+models.index('A1'))+str(cleanrow)
