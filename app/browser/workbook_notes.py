@@ -191,10 +191,16 @@ def amazon(wb, data):
 
 def tiktok(wb, source, detail, currency, cache):
     rules=[]
-    lookup={'收入':('总收入','按商品简称加总原始收入，包含退款的负数。'),'费用合计':('总费用','将原始带符号总费用取反，按商品简称、费用项目汇总，包含待归类差额。'),
+    from tiktok import columns, required
+    revenue_col=required(columns(wb[detail]),'总收入','总成交额')
+    revenue=wb[detail].cell(1,revenue_col).value
+    method='按商品简称加总原始收入，包含退款的负数。'
+    if revenue=='总成交额':
+        method+='逐行核对总成交额等于折后销售小计加上带负号的折后退款小计。'
+    lookup={'收入':(revenue,method),'费用合计':('总费用','将原始带符号总费用取反，按商品简称、费用项目汇总，包含待归类差额。'),
             '订单结算净额':('结算总金额','按商品简称加总每行的结算总金额，再合计全部 SKU。'),
             '调整':('调整','加总原始调整金额，保留正负号。'),'另列运费（费用外）':('另列运费（收支）','加总独立列在总费用以外的运费。'),
-            '收支与订单差额':('总收入、总费用、调整、另列运费、结算总金额','收入加带符号费用、调整及另列运费，再减订单结算净额。')}
+            '收支与订单差额':(revenue+'、总费用、调整、另列运费、结算总金额','收入加带符号费用、调整及另列运费，再减订单结算净额。')}
     summ=wb['汇总']
     for cell, in summ.iter_rows(min_col=1,max_col=1):
         if cell.value in lookup and 'B'+str(cell.row) in cache[summ.title]:

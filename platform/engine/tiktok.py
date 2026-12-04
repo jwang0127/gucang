@@ -27,6 +27,8 @@ NAMES = {
     '结算日期': 'Statement Date', '结算单 ID': 'Statement ID', '付款 ID': 'Payment ID',
     '订单ID/调整单ID': 'Order/adjustment ID', '数量': 'Quantity', '商品名称': 'Product name',
     '货币': 'Currency', '结算总金额': 'Total settlement amount', '总收入': 'Total Revenue',
+    'TikTok Shop 运费':'TikTok Shop shipping fee', '实际退货运费':'Actual return shipping fee',
+    '超大包裹费':'Oversize package fee', '超重包裹费':'Overweight package fee', '平台运费减免':'Platform shipping fee discount',
     '总费用': 'Total Fees', '调整': 'Adjustment Amount', '商家运费': 'Seller shipping fee',
     '享受商家折扣后小计': 'Subtotal after seller discounts',
     '享受商家折扣后的退款小计': 'Refund subtotal after seller discounts',
@@ -117,7 +119,7 @@ def identify(item,name,seller):
     hints=set()
     if item in SKU_IDS:hints.add(SKU_IDS[item])
     for v in (name,seller):
-        for token in re.findall(r'(?<![A-Z0-9])(A1|A2|R1|X1)(?![A-Z0-9])',text(v).upper()):
+        for token in re.findall(r'(?<![A-Z0-9])(A1|A2|R1|X1|T2)(?![A-Z0-9])',text(v).upper()):
             hints.add('A2' if token=='A1' else token)
     if len(hints)!=1 or re.search(r'组合|bundle|\bkit\b',text(name)+' '+text(seller),re.I):return '待分配'
     return hints.pop()
@@ -218,6 +220,9 @@ def generate(source,orders_path,outdir,gateway=None,returns=None,progress=None):
     if any(n in wb for n in titles):raise ValueError('请选择平台原始 income 工作簿。')
     for s in (detail,stm,pay):clean(s,'settlement')
     dc,sc,pc=map(columns,(detail,stm,pay))
+    revenue_col=required(dc,'总收入','总成交额')
+    dc[normalized('总收入')]=revenue_col
+    revenue_header=detail.cell(1,revenue_col).value
     for h in ['结算日期','结算单 ID','订单ID/调整单ID','SKU ID','数量','商品名称','货币','总收入','总费用','结算总金额','享受商家折扣后小计','享受商家折扣后的退款小计']:
         required(dc,h)
     for h in ['结算单 ID','付款 ID']:required(sc,h)
@@ -297,6 +302,8 @@ def generate(source,orders_path,outdir,gateway=None,returns=None,progress=None):
         if read_date(val('结算日期')).strftime('%Y.%m')!=month:flag('结算跨月','该行结算日期与报告期末月份不同。')
         rev,net,fees,adj=map(money,['总收入','结算总金额','总费用','调整'])
         sale,refund,units=map(money,['享受商家折扣后小计','享受商家折扣后的退款小计','数量'])
+        if revenue_header=='总成交额' and rev!=sale+refund:
+            flag('成交额核对','总成交额与折后销售和带符号退款小计之和不一致，请复核该行。',rev-sale-refund)
         original=dec(orders.cell(match[0],price).value) if unique else ZERO
         qty,reason=count_units(rev,sale,refund,units,unique,original,dec(orderval('Sku Quantity of return','退货数量')),dec(orderval('Quantity','数量')))
         records=cases.get((oid,kid),[])
