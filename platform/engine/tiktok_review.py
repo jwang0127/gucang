@@ -33,6 +33,37 @@ def day(v):
         except ValueError:return None
 
 
+def cancellation_reason(order, detail, subtotal, discount, sale, refund, revenue, fee, net):
+    status=key(order.get('order status') or order.get('订单状态'))
+    if status not in ('已取消','已取消订单','canceled','cancelled'):
+        return None
+    if (sale is None or sale<=0 or refund!=-sale or revenue!=0 or fee is None
+            or net!=fee or number(detail.get('行收支差额'))!=0):
+        return None
+    def optional_amount(field):
+        value=order.get(field)
+        return 0 if field in order and not text(value) else number(value)
+    amount=number(order.get('order amount'))
+    reversed_amount=number(order.get('order refund amount'))
+    offer=optional_amount('payment platform discount')
+    taxes=optional_amount('taxes')
+    shipping=optional_amount('shipping fee after discount')
+    delivery=optional_amount('retail delivery fee')
+    if None in (subtotal,discount,amount,reversed_amount,offer,taxes,shipping,delivery):
+        return None
+    if (min(subtotal,discount,offer)<0 or amount<=0 or sale!=subtotal+discount
+            or reversed_amount!=subtotal+taxes+shipping+delivery or amount+offer!=reversed_amount):
+        return None
+    note=text(order.get('cancel reason') or order.get('取消原因'))
+    reason=f'订单已取消（{note}）。' if note else '订单已取消。'
+    reason+=f'折后销售 {sale:,.2f} 与商品退款 {refund:,.2f} 抵消，商品收入为零。'
+    reason+=f'订单金额 {amount:,.2f} 加支付平台优惠 {offer:,.2f}，等于订单退款字段 {reversed_amount:,.2f}。'
+    admin=number(detail.get('refund administration fee'))
+    if admin:
+        reason+=f'退款管理费 {admin:,.2f} 已计入总费用。'
+    return reason+f'结算净额 {net:,.2f}。'
+
+
 def history_matches(path, period, currency):
     """Only confirm a unique, posted opposite-side amount in a neighboring report."""
     history={}
@@ -80,16 +111,19 @@ def classify(wb, history_path=None):
     amounts=wb['结算透视底表']
     period,currency=text(amounts.cell(2,1).value),text(amounts.cell(2,4).value)
     historical=history_matches(history_path,period,currency)
-    by_key=defaultdict(list);order_index=defaultdict(list);dates=[]
+    by_key=defaultdict(list);order_index=defaultdict(list);dates=[];order_lines=defaultdict(int)
     for i,r in entries(detail):
         by_key[text(r.get('order/adjustment id')),text(r.get('statement id')),text(r.get('商品简称'))].append((i,r))
     for i,r in entries(orders):
         oid=text(r.get('order id') or r.get('订单号') or r.get('订单id'))
         order_index[oid,text(r.get('sku id'))].append((i,r))
+        order_lines[oid]+=1
         created=day(r.get('created time') or r.get('订单创建日期'))
         if created:dates.append(created)
     earliest=min(dates,default=None)
     payments={text(r.get('payment id')):r for _,r in entries(wb['付款核对'])}
+    receipts={(text(r.get('payment id')),text(r.get('币种'))):text(r.get('核对情况'))
+              for _,r in entries(wb['实收核对'])} if '实收核对' in wb else {}
     audit=wb['异常说明']
     prior=wb['待解决问题']
     pending=[];verified=[]
@@ -116,6 +150,11 @@ def classify(wb, history_path=None):
                         resolved=(paid>=0 and sale==rev and refund==0 and discount is not None and discount>0 and delta==discount)
                         if discount is not None:reason+=f'订单平台折扣 {discount:,.2f}。'
                         if resolved:reason+='折后小计加平台折扣等于结算收入。'
+                        if not resolved and order_lines[oid]==1:
+                            explanation=cancellation_reason(o,r,paid,discount,sale,refund,rev,fee,net)
+                            if explanation:
+                                resolved=True
+                                reason=explanation
                         action=f'{source}；全部订单 第 {oi} 行'+('' if resolved else '；核对折扣及退款构成。')
                 elif kind=='订单匹配' and not matches:
                     created=day(r.get('订单创建日期') or r.get('order created date') or r.get('order creation date'))
@@ -146,6 +185,11 @@ def classify(wb, history_path=None):
                     value=due if paid is None else paid
                     missing='平台付款' if paid is None else '结算单'
                     reason=f'本期缺少对应{missing}，已知金额 {value:,.2f}。'
+                    if paid is not None:
+                        status=text(p.get('付款状态')) or '未注明'
+                        received=receipts.get((pid,currency))
+                        reason+=f'平台付款记录状态为“{status}”。'
+                        reason+=(f'收款流水核对结果为“{received}”。' if received else '未提供对应收款流水，实际到账待核。')
                     if other and other[0]==value and (paid is None or key(p.get('付款状态')) in ('paid','completed','已付款','已完成','成功')):
                         resolved=True;reason+=f'相邻月份账单的付款 ID 与金额一致。';action=other[1]
                     else:
@@ -155,12 +199,16 @@ def classify(wb, history_path=None):
         (verified if resolved else pending).append((kind,obj,reason,amount,unit,action,loc))
     if '操作步骤' in wb:
         ws=wb['操作步骤']
-        ws.append(['差异自动核实','按订单号、SKU、结算单定位明细。逐笔比较结算收入、折后金额与平台折扣。跨月核对要求相邻账期、相同币种、相同付款 ID 和相同金额，付款记录须标记已付款。','已核实项目'])
-        ws.cell(ws.max_row,3).hyperlink="#'已核实项目'!A1"
-        ws.cell(ws.max_row,3).style='Hyperlink'
         from openpyxl.styles import Alignment
-        ws.cell(ws.max_row,2).alignment=Alignment(wrap_text=True,vertical='center')
-        ws.row_dimensions[ws.max_row].height=52
+        for title,instruction,target in [
+            ('订单月份与匹配','以收入账单报告期间确定月结月份，按结算日期核对。全部订单按订单号和 SKU 匹配，可含以前月份创建的订单。','全部订单'),
+            ('订单金额差','用商品折后小计加 SKU 平台折扣核对结算收入。单行取消单另核对销售与退款是否抵消、订单金额加支付平台优惠是否等于退款、结算净额是否与费用相符。','已核实项目'),
+            ('跨月付款与到账','按同币种、同付款 ID 和相同金额匹配相邻月份账单，付款记录须显示已付款。只有付款记录时保留结算单待核；实际到账另按收款流水核对。','付款核对')]:
+            ws.append([title,instruction,target])
+            ws.cell(ws.max_row,3).hyperlink=f"#'{target}'!A1"
+            ws.cell(ws.max_row,3).style='Hyperlink'
+            ws.cell(ws.max_row,2).alignment=Alignment(wrap_text=True,vertical='center')
+            ws.row_dimensions[ws.max_row].height=52
     header=[c.value for c in prior[3]][:7]
     wb.remove(prior)
     widths=[22,34,65,18,11,52,26]
