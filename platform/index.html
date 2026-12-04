@@ -2,24 +2,22 @@
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file: 'wasm-unsafe-eval'; worker-src blob:; style-src 'self' file:; connect-src 'self'; img-src 'self' data:">
 <title>月结 · Amazon 美国站</title>
-<link rel="stylesheet" href="../app/browser/workspace.css"><link rel="stylesheet" href="../app/browser/navigation.css?v=issue-links-1"><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="tiktok-view.css?v=1"><link rel="stylesheet" href="../app/browser/pivot-editor.css?v=1"><link rel="stylesheet" href="../app/browser/job-progress.css?v=1"></head>
+<link rel="stylesheet" href="../app/browser/workspace.css"><link rel="stylesheet" href="../app/browser/navigation.css?v=issue-links-1"><link rel="stylesheet" href="style.css?v=tk-issues"><link rel="stylesheet" href="../app/browser/pivot-editor.css?v=1"><link rel="stylesheet" href="../app/browser/job-progress.css?v=1"></head>
 <body><header class="month-shell"><a class="month-brand" href="../index.html" aria-label="月结首页"><i class="mark" aria-hidden="true"><b></b><b></b><b></b></i>月结</a>
 <nav aria-label="月结业务"><div class="month-group" role="group" aria-labelledby="warehouse-group"><span id="warehouse-group">谷仓</span><a id="feeTab" href="../index.html#fee">费用合并</a><a id="stockTab" href="../index.html#stock">库存核对</a></div>
-<div class="month-group" role="group" aria-labelledby="platform-group"><span id="platform-group">平台</span><a id="amazonTab" href="#amazon" aria-current="page">Amazon 月结</a><a id="tiktokTab" href="#tiktok">TikTok 月结</a><a id="tkPivotTab" href="#tiktok-view">TikTok 透视汇总</a><a id="walmartTab" href="#walmart">Walmart 月结</a><a id="kickstarterTab" href="#kickstarter">Kickstarter 月结</a></div></nav>
+<div class="month-group" role="group" aria-labelledby="platform-group"><span id="platform-group">平台</span><a id="amazonTab" href="#amazon" aria-current="page">Amazon 月结</a><a id="tiktokTab" href="#tiktok">TikTok 月结</a><a id="walmartTab" href="#walmart">Walmart 月结</a><a id="kickstarterTab" href="#kickstarter">Kickstarter 月结</a></div></nav>
 <a class="month-source" href="https://github.com/jwang0127/gucang" target="_blank" rel="noopener">项目仓库 ↗</a></header>
 <main class="rail">
 <div class="issue-links" role="group" aria-label="飞书月结问题"><strong>飞书月结问题</strong>
 <a href="https://pcn11co6xis9.feishu.cn/wiki/Jj6kww6clibPtzkNmQOc6POjnvb" target="_blank" rel="noopener noreferrer">月结各平台问题底表 ↗</a>
 <a href="https://pcn11co6xis9.feishu.cn/wiki/TsmdweK4Li7Y9NkTa97ci4JAnJy" target="_blank" rel="noopener noreferrer">月结各平台问题汇总 ↗</a></div>
 <header class="intro"><h1 id="formTitle">Amazon 月结</h1><p id="periodHint"></p></header>
-<nav id="tkNav" class="tk-nav" aria-label="TikTok 月结页面" hidden><a href="#tiktok">导入结算</a><a href="#tiktok-view">打开透视汇总</a></nav>
-<section id="tkView" class="tk-view" hidden><h2>TikTok 透视汇总</h2><label class="tk-book">打开已生成的 TikTok 月结 Excel<input type="file" id="tkBook" accept=".xlsx"></label>
-<p id="tkMessage" role="status"></p><div id="tkDashboard"></div></section>
 <div class="layout"><form class="work" id="monthly"><div class="file-heading"><h2>导入结算资料</h2><span id="fileCount" aria-live="polite"></span></div>
 <p id="startupNotice" role="status">正在加载月结表单。如长时间未出现文件选择框，请刷新本页。</p><div id="files"></div><div class="actions"><button class="primary" id="run" type="submit" disabled>生成月结工作簿</button></div>
 <p id="status" role="status" aria-live="polite"></p></form>
-<aside><div id="guide"><h2>工作簿内容</h2><dl id="contents"></dl></div>
-<div id="result" hidden aria-live="polite"><h2>已生成工作簿</h2><p id="resultText"></p><a id="download" download>下载 Excel</a></div></aside></div></main>
+<aside id="workbookAside"><div id="guide"><h2>工作簿内容</h2><dl id="contents"></dl></div>
+<div id="result" hidden aria-live="polite"><h2>已生成工作簿</h2><p id="resultText"></p><a id="download" download>下载 Excel</a></div></aside></div>
+<section id="tkIssues" class="tk-issues" hidden aria-labelledby="tkIssuesTitle"><h2 id="tkIssuesTitle">待解决问题</h2><ol id="tkIssueList"></ol></section></main>
 <footer class="rail"><span>月结</span><span>2026.12.03 · 费用透视 v1.0</span><span>文件仅在当前浏览器中处理</span></footer>
 <script src="../app/browser/job-progress.js?v=1"></script>
 <script src="../app/browser/month-book.js?v=1"></script>
@@ -27,4 +25,4 @@
 <script src="../app/browser/pivot-editor.js?v=job-progress-1&trace=1"></script>
 <script src="../app/browser/engine-loader.js?v=parallel-1"></script>
 <script src="walmart-ocr.js?v=parallel-1"></script>
-<script src="startup.js?v=22dbac46aad0"></script></body></html>
+<script src="startup.js?v=0d1cb596651d"></script></body></html>
