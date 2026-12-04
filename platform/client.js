@@ -30,29 +30,41 @@ const contents={
 const results=new Map();
 const fileProgress=createJobProgress({engine:'准备组件',read:'读取文件',match:'核对结算',export:'生成 Excel'});
 let mode='amazon',busy=false,prepared=null;
-let tkData=null, renderedData=null;
-function tkRoute(){
-  const active=mode==='tiktok', view=active && location.hash==='#tiktok-view';
-  $('tkNav').hidden=!active;
-  $('tkView').hidden=!view;
-  for(const link of [$('tkPivotTab'),$('tiktokTab'),...$('tkNav').querySelectorAll('a')]){
-    if(active && link.hash===(view?'#tiktok-view':'#tiktok'))link.setAttribute('aria-current','page');
-    else link.removeAttribute('aria-current');
+function showTikTokIssues(issues){
+  const section=$('tkIssues'),list=$('tkIssueList');
+  list.replaceChildren();
+  section.hidden=!issues;
+  if(!issues)return;
+  const groups=new Map();
+  for(const row of issues){
+    const kind=row[0]||'其他问题';
+    if(!groups.has(kind))groups.set(kind,{count:0,example:row});
+    groups.get(kind).count++;
   }
-  if(view && tkData!==renderedData){
-    $('tkDashboard').replaceChildren();
-    if(tkData)renderTikTokView($('tkDashboard'),tkData);
-    renderedData=tkData;
+  $('tkIssuesTitle').textContent=issues.length?'待解决问题（'+groups.size+' 类，共 '+issues.length+' 条）':'本次核对没有待解决问题';
+  for(const [kind,{count,example}] of groups){
+    const [,object,reason,amount,unit,next,source]=example;
+    const item=document.createElement('li'),heading=document.createElement('strong');
+    heading.textContent=kind+' · '+count+' 条';item.append(heading);
+    const reference=[object,amount==null?'':amount+' '+(unit||'')].filter(Boolean).join(' · ');
+    for(const line of [(count>1?'示例：':'')+[reference,reason].filter(Boolean).join('。'),next,source?'工作簿位置 '+source:'']){
+      if(!line)continue;
+      const p=document.createElement('p');p.textContent=line;item.append(p);
+    }
+    list.append(item);
   }
-  if(view)$('tkMessage').textContent=tkData?'点击汇总行首的月份或单号，可查看组成这笔金额的底表明细。':'选择已有月结 Excel，或在下方导入 income 账单并生成汇总。';
 }
 function showResult(){
   PivotEditor.clear($('result'));
   const item=results.get(mode);
-  $('result').hidden=!item;$('guide').hidden=Boolean(item);
+  const tk=mode==='tiktok';
+  $('workbookAside').hidden=tk&&!item;
+  $('result').hidden=!item;$('guide').hidden=tk||Boolean(item);
+  showTikTokIssues(tk&&item?item.issues:null);
+  $('run').textContent=tk?'生成并下载 Excel':'生成月结工作簿';
   if(item){
     $('resultText').textContent=item.description;
-    if(mode!=='kickstarter')PivotEditor.mount($('result'),item.blob,item.name);
+    if(!tk && mode!=='kickstarter')PivotEditor.mount($('result'),item.blob,item.name);
     $('download').href=item.url;$('download').download=item.name;
   }else $('download').removeAttribute('href');
 }
@@ -94,7 +106,7 @@ function showPlatform(next){
     dt.textContent=title;dd.textContent=detail;$('contents').append(dt,dd);
   }
   $('status').textContent='';delete $('status').dataset.kind;
-  showResult();updateReadiness();tkRoute();
+  showResult();updateReadiness();
 }
 for(const [key,cfg] of Object.entries(platforms)){
   const box=document.createElement('div');box.dataset.platform=key;
@@ -114,7 +126,7 @@ for(const [key,cfg] of Object.entries(platforms)){
     file.textContent=emptyLabel;action.className='choose';action.textContent='选择文件';action.setAttribute('aria-hidden','true');
     input.onchange=()=>{
       const selected=input.files[0];row.classList.toggle('selected',Boolean(selected));file.textContent=selected?.name||emptyLabel;
-      action.textContent=selected?'更换文件':'选择文件';if(key==='tiktok'){tkData=null;tkRoute();}resetResult();updateReadiness();if(selected)warmPlatform(key);
+      action.textContent=selected?'更换文件':'选择文件';resetResult();updateReadiness();if(selected)warmPlatform(key);
     };
     info.append(caption,file);row.append(info,action,input);(i?more:box).append(row);
   }
@@ -138,7 +150,11 @@ for(const [key,cfg] of Object.entries(platforms)){
   }
   box.append(more);$('files').append(box);
 }
-const platformFromHash=()=>location.hash==='#tiktok-view'?'tiktok':Object.hasOwn(platforms,location.hash.slice(1))?location.hash.slice(1):'amazon';
+function platformFromHash(){
+  if(location.hash==='#tiktok-view')history.replaceState(history.state,'','#tiktok');
+  const key=location.hash.slice(1);
+  return Object.hasOwn(platforms,key)?key:'amazon';
+}
 showPlatform(platformFromHash());
 $('startupNotice')?.remove();
 const scripts=new Map();
@@ -183,11 +199,6 @@ async function workerMain(){
       const writing=()=>postMessage({step:'export',status:'正在写入 Excel 工作表和透视数据…'});
       py.globals.set('_writing',writing);
       py.globals.set('mode',mode);py.globals.set('files_json',JSON.stringify(paths));
-      if(mode==='tiktok-view'){
-        py.globals.set('workbook_path',paths.book);
-        const encoded=await py.runPythonAsync("import sys,json\nsys.path[:0]=['/platform','/app','/lib']\nfrom tiktok_view import read_dashboard\nfrom web_jobs import json_value\njson.dumps(read_dashboard(workbook_path),default=json_value,ensure_ascii=False)");
-        postMessage({view:JSON.parse(encoded)});return;
-      }
       if(mode==='walmart'){
         await py.runPythonAsync("import sys,json\nsys.path[:0]=['/platform','/app','/lib']\nfrom pathlib import Path\nfrom walmart import statement_image,generate\npaths={k:Path(v) for k,v in json.loads(files_json).items() }");
         let controls=manual;
@@ -214,7 +225,7 @@ async function workerMain(){
         const reviewCount=await py.runPythonAsync("dest=Path('/job')/('Amazon'+result['month'][:7].replace('-','.')+' OK.xlsx')\nwrite_amazon(json.loads(layout_json),result,dest)");
         meta={templateProfile:files.template?data.templateProfile:null,month:data.month.slice(0,7),orderIds:[...new Set(data.rawRows.map(r=>r[data.fields.indexOf('order id')]).filter(Boolean).map(String))],file:py.runPython('str(dest)'),summary:data.month.slice(0,7)+' · '+data.rawRows.length+' 条结算明细',total:Number(data.totals[0]).toFixed(2),review:reviewCount};
       }else meta=JSON.parse(py.runPython("json.dumps(result,default=json_value,ensure_ascii=False) if mode=='tiktok' else json.dumps(result,ensure_ascii=False)"));
-      const bytes=py.FS.readFile(meta.file);postMessage({templateProfile:meta.templateProfile,view:meta.view,verified:meta.verified,month:meta.month,orderIds:meta.orderIds,name:meta.file.split('/').pop(),summary:meta.summary,total:meta.total,review:meta.review,bytes},[bytes.buffer]);
+      const bytes=py.FS.readFile(meta.file);postMessage({templateProfile:meta.templateProfile,issues:meta.issues,verified:meta.verified,month:meta.month,orderIds:meta.orderIds,name:meta.file.split('/').pop(),summary:meta.summary,total:meta.total,review:meta.review,bytes},[bytes.buffer]);
     }catch(e){const lines=String(e.message||e).trim().split('\n');postMessage({error:lines.at(-1)||'生成失败'});}
   };
 }
@@ -363,13 +374,11 @@ async function buildMonthly(event){
     if(res.templateProfile){try{localStorage.setItem('amazon-template-mapping-v1',JSON.stringify(res.templateProfile));}catch{}}
     const blob=new Blob([res.bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
     const downloadURL=URL.createObjectURL(blob);
-    results.set(mode,{blob,url:downloadURL,name:res.name,description:res.summary+(mode==='kickstarter'?' · 期内商品额 HKD ':' · 结算净额 ')+res.total+(mode==='tiktok'?' · 待解决 '+res.review+' 条 · 已核实 '+res.verified+' 条':' · 核对记录 '+res.review+' 条')});
+    results.set(mode,{blob,url:downloadURL,name:res.name,issues:res.issues,description:res.summary+(mode==='kickstarter'?' · 期内商品额 HKD ':' · 结算净额 ')+res.total+(mode==='tiktok'?' · 待解决 '+res.review+' 条 · 已核实 '+res.verified+' 条':' · 核对记录 '+res.review+' 条')});
     showResult();
     if(mode==='tiktok'){
-      tkData=res.view;
-      location.hash='tiktok-view';
-      tkRoute();
-      $('tkView').scrollIntoView({block:'start'});
+      $('download').click();
+      $('result').scrollIntoView({block:'nearest'});
     }
     fileProgress.done(res.name+' 已生成。');
     if(mode==='kickstarter'){$('status').textContent='已生成月结底稿，可下载 Excel 查看分摊、逐批发货和异常待核。';return;}
@@ -385,30 +394,4 @@ async function buildMonthly(event){
   }
 }
 $('monthly').onsubmit=buildMonthly;
-addEventListener('hashchange',()=>{if(!busy){if(platformFromHash()!==mode)showPlatform(platformFromHash());else tkRoute();}});
-
-$('tkBook').onchange=async event=>{
-  const file=event.target.files[0];
-  if(!file||busy)return;
-  busy=true;
-  const nav=document.querySelector('.month-shell nav');
-  nav.inert=true;$('monthly').inert=true;$('tkBook').disabled=true;
-  tkData=null;tkRoute();
-  $('tkMessage').textContent='正在读取工作簿中的透视底表…';
-  let job;
-  try{
-    job=platformEngine('tiktok',false);await job.ready;
-    const result=await new Promise((resolve,reject)=>{
-      job.worker.onerror=e=>reject(Error(e.message||'读取失败'));
-      job.worker.onmessage=({data})=>{if(data.error)reject(Error(data.error));else if(data.view)resolve(data.view);};
-      job.worker.postMessage({mode:'tiktok-view',files:{book:file}});
-    });
-    tkData=result;tkRoute();
-    $('tkMessage').textContent=file.name+' · 点击分组查看明细。';
-  }catch(e){$('tkMessage').textContent='读取失败：'+e.message;}
-  finally{
-    discardEngine(job);busy=false;$('monthly').inert=false;nav.inert=false;$('tkBook').disabled=false;
-    $('tkBook').value='';
-    if(platformFromHash()!==mode)showPlatform(platformFromHash());else if(location.hash!=='#tiktok-view')tkRoute();
-  }
-};
+addEventListener('hashchange',()=>{if(!busy && platformFromHash()!==mode)showPlatform(platformFromHash());});

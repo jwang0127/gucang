@@ -540,7 +540,7 @@ def generate(source,orders_path,outdir,gateway=None,returns=None,progress=None,w
     if with_view:
         from tiktok_view import dashboard
         view=dashboard(wb)
-    return dict(view=view,month=month.replace('.', '-'), orderIds=sorted({item_key(r)[0] for r in rows if item_key(r)[0]}), file=str(output.resolve()),rows=len(rows),review=pending,verified=verified,total=f'{grand("结算总金额"):,.2f}',sales=bool(orders_path),
+    return dict(view=view,issues=list(wb['待解决问题'].values)[3:] if pending else [],month=month.replace('.', '-'), orderIds=sorted({item_key(r)[0] for r in rows if item_key(r)[0]}), file=str(output.resolve()),rows=len(rows),review=pending,verified=verified,total=f'{grand("结算总金额"):,.2f}',sales=bool(orders_path),
                 summary=f'{month} · {len(rows)} 条结算明细 · {currency}')
 
 def cache_sheets(raw,output,wb,cache):

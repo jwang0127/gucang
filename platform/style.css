@@ -18,3 +18,10 @@ aside dl dt{display:block}.work+.aside{height:100%}
 @media(max-width:480px){.file-choice{padding:12px}.file-heading{gap:5px}.work h2{font-size:18px}}
 
 .statement-value{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:8px 0}.statement-value input{width:9em;padding:6px}
+
+.layout:has(>#workbookAside[hidden]){grid-template-columns:minmax(0,1fr)}
+#workbookAside[hidden],.tk-issues[hidden]{display:none}
+.tk-issues{margin:20px 0 32px;padding:18px 24px;background:white;border:1px solid var(--line);border-radius:6px}
+.tk-issues h2{margin:0}.tk-issues ol{padding-left:24px;margin-bottom:0}
+.tk-issues li{padding:12px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.tk-issues li p{margin:3px 0}

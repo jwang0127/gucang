@@ -19,7 +19,7 @@ with ZipFile(payload, 'w', ZIP_DEFLATED) as archive:
 # Once the form is interactive, all platform-specific code is already available.
 # Keep app-data.js available for pages opened before this release.
 entry = "\n".join((root / name).read_text("utf8") for name in
-                  ("app-data.js", "amazon-layout.js", "tiktok-view.js", "client.js"))
+                  ("app-data.js", "amazon-layout.js", "client.js"))
 (root / "startup.js").write_bytes(entry.encode("utf8"))
 version = hashlib.sha256(entry.encode("utf8")).hexdigest()[:12]
 page = root / "index.html"
