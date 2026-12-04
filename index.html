@@ -1,30 +1,30 @@
 <!doctype html>
-<html lang="zh-CN" data-engine="app/browser/engine-data.js?v=sku-2&trace=1">
+<html lang="zh-CN" data-engine="app/browser/engine-data.js?v=month-close-ui-2">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file: 'wasm-unsafe-eval'; worker-src blob:; style-src 'self' file:; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
   <title>月结 · 谷仓费用合并</title><link rel="stylesheet" href="app/browser/workspace.css?v=progress-history-1">
-<link rel="stylesheet" href="app/browser/navigation.css?v=issue-links-1"><link rel="stylesheet" href="app/browser/cost-board.css?v=job-progress-1"><link rel="stylesheet" href="app/browser/pivot-editor.css?v=1"><link rel="stylesheet" href="app/browser/job-progress.css?v=1"></head>
+<link rel="stylesheet" href="app/browser/navigation.css?v=issue-links-1"><link rel="stylesheet" href="app/browser/cost-board.css?v=job-progress-1"><link rel="stylesheet" href="app/browser/pivot-editor.css?v=1"><link rel="stylesheet" href="app/browser/job-progress.css?v=1"><link rel="stylesheet" href="app/browser/month-close.css?v=2">
+</head>
 <body>
-<header class="month-shell"><a class="month-brand" href="index.html" aria-label="月结首页"><i class="mark" aria-hidden="true"><b></b><b></b><b></b></i>月结</a>
-<nav aria-label="月结业务"><div class="month-group" role="group" aria-labelledby="warehouse-group"><span id="warehouse-group">谷仓</span><a id="feeTab" href="#fee" aria-current="page">费用合并</a><a id="stockTab" href="#stock">库存核对</a></div>
-<div class="month-group" role="group" aria-labelledby="platform-group"><span id="platform-group">平台</span><a id="amazonTab" href="platform/index.html#amazon">Amazon 月结</a><a id="tiktokTab" href="platform/index.html#tiktok">TikTok 月结</a><a id="walmartTab" href="platform/index.html#walmart">Walmart 月结</a><a href="platform/index.html#kickstarter">Kickstarter 月结</a></div></nav>
-<a class="month-source" href="https://github.com/jwang0127/gucang" target="_blank" rel="noopener">项目仓库 ↗</a></header>
-<main class="rail">
-<div class="issue-links" role="group" aria-label="飞书月结问题"><strong>飞书月结问题</strong>
-<a href="https://pcn11co6xis9.feishu.cn/wiki/Jj6kww6clibPtzkNmQOc6POjnvb" target="_blank" rel="noopener noreferrer">月结各平台问题底表 ↗</a>
-<a href="https://pcn11co6xis9.feishu.cn/wiki/TsmdweK4Li7Y9NkTa97ci4JAnJy" target="_blank" rel="noopener noreferrer">月结各平台问题汇总 ↗</a></div>
+<a class="skip-main" href="#main-content">跳到主要内容</a>
+<header class="month-shell"><a class="month-brand" href="index.html" aria-label="月结首页"><i class="mark" aria-hidden="true"><b></b><b></b><b></b></i>月结工作台</a>
+<nav id="business-nav" aria-label="月结业务"><div class="month-group" role="group" aria-labelledby="warehouse-group"><span id="warehouse-group">谷仓</span><a id="feeTab" href="#fee" aria-current="page">费用合并</a><a id="stockTab" href="#stock">库存核对</a></div>
+<div class="month-group" role="group" aria-labelledby="platform-group"><span id="platform-group">平台</span><a id="amazonTab" href="platform/index.html#amazon" aria-label="Amazon 月结">Amazon</a><a id="tiktokTab" href="platform/index.html#tiktok" aria-label="TikTok 月结">TikTok</a><a id="walmartTab" href="platform/index.html#walmart" aria-label="Walmart 月结">Walmart</a><a href="platform/index.html#kickstarter" aria-label="Kickstarter 月结">Kickstarter</a></div></nav>
+<details class="resource-menu"><summary>飞书问题</summary><div><a href="https://pcn11co6xis9.feishu.cn/wiki/Jj6kww6clibPtzkNmQOc6POjnvb" target="_blank" rel="noopener noreferrer">月结各平台问题底表 ↗</a><a href="https://pcn11co6xis9.feishu.cn/wiki/TsmdweK4Li7Y9NkTa97ci4JAnJy" target="_blank" rel="noopener noreferrer">月结各平台问题汇总 ↗</a></div></details><button class="nav-toggle" type="button" aria-expanded="false" aria-controls="business-nav" hidden>业务导航</button></header>
+<main id="main-content" tabindex="-1" class="rail">
+
 
   <section id="fee" aria-labelledby="feeTitle">
-    <header class="intro"><h1 id="feeTitle">谷仓费用合并</h1><p>按账期合并费用，按币种核对发票。</p></header>
+    <header class="intro"><div class="heading-copy"><h1 id="feeTitle">谷仓费用合并</h1><p>按账期合并费用，按币种核对发票。</p></div><span class="local-notice">文件仅在当前浏览器中处理</span></header>
     <div class="layout"><div class="work">
       <h2>导入月度账单</h2>
-      <div class="bill-picker"><div><strong>原始账单与发票</strong><small>把账单和发票直接拖到这里即可读取。支持谷仓原始 ZIP、Excel 和 PDF。</small></div>
+      <div class="bill-picker"><i class="upload-folder" aria-hidden="true"></i><div class="pick-copy"><strong>原始账单与发票</strong><small>把账单和发票直接拖到这里即可读取。支持谷仓原始 ZIP、Excel 和 PDF。</small></div>
       <div class="bill-choices"><label>选择文件<input id="feeFiles" type="file" accept=".xlsx,.pdf,.zip" multiple aria-label="选择账单或发票文件"></label>
       <label>选择文件夹<input id="folder" type="file" webkitdirectory multiple aria-label="选择账单文件夹"></label></div></div>
       <p id="folderCount" class="bill-count" role="status"></p>
       <details id="selection" hidden><summary>已选文件</summary><ul id="billList"></ul><button id="clearBills" type="button">清空选择</button></details>
-      <div class="inputs"><label for="feeEvidence"><strong>按 SKU 拆分的业务单据</strong> · 可多选</label><input id="feeEvidence" type="file" accept=".xlsx" multiple><small>选择订单列表、退货列表、入库单列表和仓租 SKU 明细，可分次从不同文件夹添加，支持跨期导出。退货按退货单号查申报商品，拦截按 Associated Order No 查订单渠道，调拨按目的仓入库单的跟踪号和上架件数核对。月初仓租可能需补上月最后一天。下载后可在「归属复核」查看匹配来源，在「待确认」查看缺什么资料。</small><details id="evidenceList" hidden><summary id="evidenceCount"></summary><ul id="evidenceNames"></ul><button id="clearEvidence" type="button">清空业务单据</button></details></div>
+      <div class="inputs"><label for="feeEvidence"><strong>按 SKU 拆分的业务单据</strong> · 可多选</label><input id="feeEvidence" type="file" accept=".xlsx" multiple><details class="evidence-help"><summary>单据用途与跨期说明</summary><p>选择订单列表、退货列表、入库单列表和仓租 SKU 明细，可分次从不同文件夹添加，支持跨期导出。退货按退货单号查申报商品，拦截按 Associated Order No 查订单渠道，调拨按目的仓入库单的跟踪号和上架件数核对。月初仓租可能需补上月最后一天。下载后可在「归属复核」查看匹配来源，在「待确认」查看缺什么资料。</p></details><details id="evidenceList" hidden><summary id="evidenceCount"></summary><ul id="evidenceNames"></ul><button id="clearEvidence" type="button">清空业务单据</button></details></div>
       <details><summary>关联历史核对资料 <em>可选</em></summary><p>可选择库存月结生成的 data.json，或以往保存的已核资料 JSON。</p><input type="file" id="importData" multiple accept=".json" aria-label="历史核对资料"></details>
 
       <div id="lastFeeLinks" class="outputs" aria-label="上次生成的费用工作簿"></div>
@@ -39,14 +39,14 @@
         <button type="button" id="skipOcr" hidden>跳过本次发票识别，直接生成待核工作簿</button>
       </section>
 <div id="feeLinks" class="outputs"></div>
-    </div><aside><h2>谷仓原始资料</h2><p class="source-shortcuts"><a href="https://oms.goodcang.com/finance/billing" target="_blank" rel="noopener noreferrer">下载账单 ↗</a> · <a href="https://oms.goodcang.com/finance/invoice" target="_blank" rel="noopener noreferrer">下载发票 ↗</a> · <a href="https://oms.goodcang.com/finance/warehouse_rent" target="_blank" rel="noopener noreferrer">仓租 SKU 明细 ↗</a></p><div class="filetree" aria-label="账单目录示例"><strong>月度账单</strong><ul><li>上半月账期<ul><li>原始账单 <b>XLSX</b></li><li>对应发票 <b>PDF</b></li></ul></li><li>下半月账期<ul><li>原始账单 <b>XLSX</b></li><li>对应发票 <b>PDF</b></li></ul></li></ul></div><div class="aside-note">ZIP 可直接导入。多期发票可一起导入。系统会按申请单和各币种票面合计匹配对应账单。</div><div id="localFee"></div></aside></div>
+    </div><aside><h2>谷仓原始资料</h2><p class="source-shortcuts"><a href="https://oms.goodcang.com/finance/billing" target="_blank" rel="noopener noreferrer">下载账单 ↗</a> <a href="https://oms.goodcang.com/finance/invoice" target="_blank" rel="noopener noreferrer">下载发票 ↗</a> <a href="https://oms.goodcang.com/finance/warehouse_rent" target="_blank" rel="noopener noreferrer">仓租 SKU 明细 ↗</a></p><div class="filetree" aria-label="账单目录示例"><strong>月度账单</strong><ul><li>上半月账期<ul><li>原始账单 <b>XLSX</b></li><li>对应发票 <b>PDF</b></li></ul></li><li>下半月账期<ul><li>原始账单 <b>XLSX</b></li><li>对应发票 <b>PDF</b></li></ul></li></ul></div><div class="aside-note">ZIP 可直接导入。多期发票可一起导入。系统会按申请单和各币种票面合计匹配对应账单。</div><div id="localFee"></div></aside></div>
     <details class="board-section"><summary>打开已生成的费用底表</summary><label>查看月份 <input type="month" id="boardMonth"></label> <label for="savedFeeReport">选择费用汇总工作簿</label> <input id="savedFeeReport" type="file" accept=".xlsx"><p id="savedFeeStatus" role="status"></p></details>
     <section class="board-section" id="feeReport" hidden><h2 id="feeReportTitle"></h2><div id="feeReportTables" class="pivot-grid"></div></section>
   </section>
   <section id="stock" hidden aria-labelledby="stockTitle">
-    <header class="intro"><h1 id="stockTitle">谷仓库存核对</h1><p>入库、发货和退货按业务单统计。库存动态按单号、物理仓和 SKU 交叉核对，差异可追到双方原表行。</p></header>
+    <header class="intro"><div class="heading-copy"><h1 id="stockTitle">谷仓库存核对</h1><p>入库、发货和退货按业务单统计。库存动态按单号、物理仓和 SKU 交叉核对，差异可追到双方原表行。</p></div><span class="local-notice">文件仅在当前浏览器中处理</span></header>
     <div class="layout"><div class="work"><div class="month-row"><label for="month">核对月份</label><input id="month" type="month"></div>
-    <div class="bill-picker"><div><strong>导入本月仓库文件</strong><small>把本月五类 Excel 一起拖到这里，系统会按文件名分类。</small></div>
+    <div class="bill-picker"><i class="upload-folder" aria-hidden="true"></i><div class="pick-copy"><strong>导入本月仓库文件</strong><small>把本月五类 Excel 一起拖到这里，系统会按文件名分类。</small></div>
     <div class="bill-choices"><label>选择文件<input id="stockBatch" type="file" accept=".xlsx" multiple></label><label>选择文件夹<input id="stockFolder" type="file" webkitdirectory multiple></label></div></div>
     <p id="stockCount" class="bill-count" role="status"></p><div id="stockChoices" aria-live="polite"></div>
     <details id="stockRoles"><summary>查看或更换五类原始文件</summary><div class="inputs" id="stockInputs"></div></details>
@@ -57,11 +57,12 @@
   </section>
   <p id="status" role="status" aria-live="polite" aria-atomic="true"></p>
 </main>
-<footer class="rail"><span>月结</span><span>按业务单据汇总 v2</span><span>文件仅在当前浏览器中处理</span></footer>
+<footer class="rail"><span>月结</span><span>按业务单据汇总 v2</span><a class="month-source" href="https://github.com/jwang0127/gucang" target="_blank" rel="noopener">项目仓库 ↗</a></footer>
 <script src="app/browser/job-progress.js?v=1"></script>
 <script src="app/browser/month-book.js?v=1"></script>
-<script src="app/browser/engine/manifest.js?v=sku-2&trace=1"></script>
+<script src="app/browser/engine/manifest.js?v=month-close-ui-2"></script>
 <script src="app/browser/pivot-editor.js?v=job-progress-1&trace=1"></script>
 <script src="app/browser/engine-loader.js?v=parallel-1"></script>
 <script src="app/browser/invoice-ocr.js?v=shared-ocr-1"></script>
-<script src="app/browser/client.js?v=job-progress-1"></script><script src="app/browser/cost-model.js?v=evidence-3"></script><script src="app/browser/cost-board.js?v=job-progress-1"></script></body></html>
+<script src="app/browser/client.js?v=job-progress-1"></script><script src="app/browser/cost-model.js?v=evidence-3"></script><script src="app/browser/cost-board.js?v=job-progress-1"></script><script src="app/browser/workspace-navigation.js?v=2"></script>
+</body></html>

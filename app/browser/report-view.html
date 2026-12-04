@@ -5,10 +5,12 @@
 <title>库存月结看板 · 谷仓</title>
 <link rel="stylesheet" href="stock-dashboard.css?v=sku-2">
 <link rel="stylesheet" href="job-progress.css?v=1">
+<link rel="stylesheet" href="month-close.css?v=2">
 </head>
 <body>
-<header class="mast"><div class="shell mast-inner"><span class="brand"><i aria-hidden="true"></i>月结</span><span class="slash">/</span><span>谷仓库存</span><a href="../../platform/index.html#tiktok">TikTok 月结</a><span id="monthLabel" class="period"></span></div></header>
-<main class="shell">
+<a class="skip-main" href="#main-content">跳到主要内容</a>
+<header class="mast"><div class="shell mast-inner"><span class="brand"><i aria-hidden="true"></i>月结工作台</span><span class="slash">/</span><span>谷仓库存</span><a href="../../platform/index.html#tiktok">TikTok 月结</a><span id="monthLabel" class="period"></span></div></header>
+<main id="main-content" tabindex="-1" class="shell">
 <div class="heading"><h1>库存月结看板</h1><label id="warehouseLabel" hidden>物理仓 <select id="warehouse"></select></label></div>
 <section id="empty" class="panel empty"><h2>打开库存核对结果</h2><p id="emptyText">可在月结页生成库存报告，或打开已保存的 data.json。</p><a class="primary" href="../../index.html#stock">前往库存核对</a> <label class="pick">打开 data.json<input id="import" type="file" accept=".json"></label></section>
 <div id="dashboard" hidden>
@@ -38,4 +40,5 @@
 <script src="report-view.js?v=job-progress-1"></script>
 <script src="stock-insights.js?v=sku-2"></script>
 <script src="stock-dashboard.js?v=sku-2"></script>
+<script src="workspace-navigation.js?v=2"></script>
 </body></html>
