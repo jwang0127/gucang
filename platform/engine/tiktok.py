@@ -19,7 +19,9 @@ from openpyxl import load_workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter as letter, quote_sheetname
 
-MONEY = '#,##0.00;(#,##0.00);"-"'
+from openpyxl.styles.numbers import BUILTIN_FORMATS
+
+MONEY = BUILTIN_FORMATS[43]
 ZERO = Decimal(0)
 CENT = Decimal('.01')
 NAMES = {
@@ -146,7 +148,9 @@ def report_values(ws):
         if label in ('time period','timezone','currency','total settlement amount'):
             result.setdefault(label,filled[-1].value)
         for c in filled[1:]:
-            if isinstance(c.value,str) and re.fullmatch(r'-?[\d,]+(\.\d+)?',c.value.strip()):
+            if isinstance(c.value,(int,float,Decimal)):
+                c.number_format=MONEY
+            elif isinstance(c.value,str) and re.fullmatch(r'-?[\d,]+(\.\d+)?',c.value.strip()):
                 c.value=dec(c.value);c.number_format=MONEY
     return result
 def safe_cell(ws,r,c,v):
@@ -176,6 +180,7 @@ def reconcile_bank(wb,path,currency,platform,issue):
     idcol=field('Payment ID','付款 ID','付款ID','Payout ID')
     currcol=field('Currency','币种','货币')
     amountcol=field('实收金额','到账金额','Net amount','Received amount','Amount','金额')
+    raw_bank=wb.create_sheet('实收流水底表');raw_bank.append(['付款 ID','币种','实收金额','源行号'])
     amounts=defaultdict(Decimal);counts=defaultdict(int)
     for r,row in enumerate(table[1:],2):
         if not any(text(v) for v in row):continue
@@ -183,6 +188,7 @@ def reconcile_bank(wb,path,currency,platform,issue):
         raw=get(idcol);pid=text(raw);cur=text(get(currcol)).upper()
         if isinstance(raw,(int,float)) and len(str(int(raw)))>15:raise ValueError('实收流水的长付款 ID 已存为数值，请选用文本 ID 导出。')
         if not pid or not cur or not text(get(amountcol)):raise ValueError(f'实收流水第 {r} 行缺付款 ID、币种或金额。')
+        raw_bank.append([pid,cur,dec(get(amountcol)),r])
         amounts[pid,cur]+=dec(get(amountcol));counts[pid,cur]+=1
     for pid,cur in sorted(set(amounts)|{(p,currency) for p in platform}):
         exists=cur==currency and pid in platform
@@ -202,12 +208,16 @@ def load_returns(wb,path,relevant):
     headers=['Return Order ID','Order ID','SKU ID','Return Type','Return Status','Return unit price','Return Quantity','Refund Time']
     indices=[required(cols,h) for h in headers]
     dest=wb.create_sheet('售后核对');dest.append(headers)
+    all_cases=wb.create_sheet('退货退款底表');all_cases.append([*headers,'匹配本期结算','源行号'])
     by_item=defaultdict(list)
-    for row in list(sheet.values)[1:]:
+    for line,row in enumerate(list(sheet.values)[1:],2):
+        if not any(text(v) for v in row):continue
         rid,order,sku,kind,status,price,units,stamp=[row[i-1] for i in indices]
-        if (text(order),text(sku)) not in relevant:continue
+        matched=(text(order),text(sku)) in relevant
         price=dec(text(price).removeprefix('$'));units=dec(units)
         record=(text(rid),text(order),text(sku),text(kind),text(status),price,units,stamp)
+        all_cases.append([*record,'是' if matched else '否',line])
+        if not matched:continue
         dest.append(record);by_item[text(order),text(sku)].append(record)
     source.close();format_sheet(dest,[26,26,26,24,24,20,20,26]);return by_item
 
@@ -218,6 +228,13 @@ def generate(source,orders_path,outdir,gateway=None,returns=None,progress=None):
     except KeyError as e:raise ValueError('文件缺少 TikTok 标准结算页签 '+str(e))
     titles=['汇总','费用按SKU汇总','结算核对','付款核对','异常说明','全部订单']
     if any(n in wb for n in titles):raise ValueError('请选择平台原始 income 工作簿。')
+    original_sheets=list(wb)
+    for col in reversed(detail[1]):
+        if not text(col.value) and all(not text(c[0].value) for c in detail.iter_rows(min_col=col.column,max_col=col.column)):
+            detail.delete_cols(col.column)
+    sku_col=required(columns(detail),'商品名称')+1
+    detail.insert_cols(sku_col)
+    detail.cell(1,sku_col,'商品简称')
     for s in (detail,stm,pay):clean(s,'settlement')
     dc,sc,pc=map(columns,(detail,stm,pay))
     revenue_col=required(dc,'总收入','总成交额')
@@ -268,11 +285,11 @@ def generate(source,orders_path,outdir,gateway=None,returns=None,progress=None):
     sums=defaultdict(lambda:defaultdict(Decimal))
     details_by_id=defaultdict(Decimal);settles=defaultdict(Decimal);due=defaultdict(Decimal);paid=defaultdict(Decimal)
     pay_ids=defaultdict(set);statuses=defaultdict(set)
-    first=detail.max_column+1
+    first=detail.max_column
     helper=['商品简称','核算数量','数量说明','订单表匹配','订单状态','订单表折后金额','结算与订单金额差','分类费用待核','已确认超大件费','未解释运费','行收支差额','另列运费（收支）']
     if returns:helper.append('关联售后单及状态')
-    for i,h in enumerate(helper,first):detail.cell(1,i,h)
-    for c in detail[1][:first-1]:
+    for i,h in enumerate(helper[1:],first+1):detail.cell(1,i,h)
+    for c in detail[1][:first]:
         if c.value=='商家折扣':
             # Identical Chinese headers are disambiguated by their sales/refund section.
             prior=[text(x.value) for x in detail[1][:c.column-1]]
@@ -327,7 +344,7 @@ def generate(source,orders_path,outdir,gateway=None,returns=None,progress=None):
         if difference:
             flag('费用待归类','总费用与已分类项目不一致，差额保留待核。',difference)
         unknown=[]
-        for c in detail[r][:first-1]:
+        for c in detail[r][:first]:
             h=text(detail.cell(1,c.column).value)
             if c.column in known_fee_cols or not isinstance(c.value,(int,float,Decimal)) or not c.value:continue
             if re.search('fee|commission|subsidy|费用|费$|佣金|补贴',h,re.I):unknown.append(h)
@@ -354,7 +371,8 @@ def generate(source,orders_path,outdir,gateway=None,returns=None,progress=None):
                     orderval('Order Status','订单状态'),original if unique else None,rev-original if unique else None,
                     difference,verified,ship_gap,balance,separate]
         if returns:row_values.append(' / '.join(s[0]+' '+s[4] for s in records))
-        for i,v in enumerate(row_values,first):
+        safe_cell(detail,r,sku_col,sku)
+        for i,v in enumerate(row_values[1:],first+1):
             if v is not None:
                 cell=safe_cell(detail,r,i,v)
                 if i>=first+5:cell.number_format=MONEY
@@ -392,7 +410,7 @@ def generate(source,orders_path,outdir,gateway=None,returns=None,progress=None):
     grand=lambda field:sum((s[field] for s in sums.values()),ZERO)
     def sku_sum(ws,r,c,sku_ref,src_col,number,sign='',fmt=MONEY):
         if src_col:
-            expr=f'{sign}SUMIF({refcol(detail,first)},{sku_ref},{refcol(detail,src_col)})'
+            expr=f'{sign}SUMIF({refcol(detail,sku_col)},{sku_ref},{refcol(detail,src_col)})'
             formula(ws,r,c,expr,number,fmt)
         else:ws.cell(r,c,0).number_format=fmt
     summary.append(['商品简称','核算数量','商品收入','结算净额'])
@@ -474,7 +492,7 @@ def generate(source,orders_path,outdir,gateway=None,returns=None,progress=None):
     for s,cols in ((statements,[3,4,5]),(payments,[2,3,4]),(issues,[6])):
         for r in range(2,s.max_row+1):
             for c in cols:s.cell(r,c).number_format=MONEY
-    for c in range(first,first+len(helper)):detail.column_dimensions[letter(c)].width=34 if c==first+2 else 21
+    for c in range(first+1,first+len(helper)):detail.column_dimensions[letter(c)].width=34 if c==first+2 else 21
     for s in (detail,stm,pay,orders):
         for c in s[1]:
             if idfield(c.value):s.column_dimensions[c.column_letter].width=25
@@ -485,6 +503,8 @@ def generate(source,orders_path,outdir,gateway=None,returns=None,progress=None):
     if fee_pivot_rows:
         fee_source=source_sheet(wb,"费用项目底表",["商品简称","费用类目","费用金额","币种","订单或调整单号","结算单 ID","来源文件","原始页签","源行号"],fee_pivot_rows)
         pivot(wb,wb.create_sheet("费用项目透视"),"TikTok 费用（扣费为正、返还为负）",fee_source,"费用类目",["费用金额"],["商品简称","币种"])
+    from tiktok_pivots import add_source_views
+    add_source_views(wb,original_sheets,detail,stm,report,pay,orders if orders_path else None,first,currency)
     wb.active=0
     for s in wb:s.sheet_view.tabSelected=(s==summary)
     outdir.mkdir(parents=True,exist_ok=True)
