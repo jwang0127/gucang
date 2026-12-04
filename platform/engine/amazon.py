@@ -4,6 +4,8 @@ import calendar
 import csv
 from collections import Counter, defaultdict
 import hashlib
+from functools import lru_cache
+from zoneinfo import ZoneInfo
 from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 import io
@@ -61,6 +63,29 @@ def posted_date(v):
         return date.fromisoformat(str(v)[:10])
     except ValueError:
         raise ValueError(f'无法识别日期「{v}」') from None
+
+
+SALES_LOCAL_TIME = '购买时间（美国太平洋时间）'
+
+
+@lru_cache(maxsize=1)
+def pacific_zone():
+    # Ship the IANA zone with the offline browser engine as well as the desktop importer.
+    with (HERE / 'Los_Angeles.tzif').open('rb') as source:
+        return ZoneInfo.from_file(source, key='America/Los_Angeles')
+
+
+def local_purchase_time(value):
+    if isinstance(value, datetime):
+        stamp = value
+    else:
+        try:
+            stamp = datetime.fromisoformat(str(value).strip().replace('Z', '+00:00'))
+        except ValueError:
+            return None
+    if stamp.tzinfo is not None:
+        return stamp.astimezone(pacific_zone()).replace(tzinfo=None)
+    return None
 
 
 def transaction_rows(path):
@@ -230,11 +255,13 @@ def sales_report(path, period, online=None):
             continue
         if d['currency'] not in ('USD','',None):
             raise ValueError(f'销售明细第 {i} 行 US 订单币种异常：{d["currency"]}')
-        purchase_day = posted_date(d['purchase-date'])
+        local_time = local_purchase_time(d['purchase-date'])
+        d[SALES_LOCAL_TIME] = local_time
+        purchase_day = local_time.date() if local_time is not None else posted_date(d['purchase-date'])
         next_month = period + timedelta(days=calendar.monthrange(period.year, period.month)[1])
-        boundary_day = named_month_sheet and purchase_day in (period-timedelta(days=1), next_month)
+        boundary_day = named_month_sheet and local_time is None and purchase_day in (period-timedelta(days=1), next_month)
         if '来源月份' not in h and purchase_day.replace(day=1) != period and not boundary_day:
-            raise ValueError(f'销售订单第 {i} 行购买日期不属于结算月份，请使用当月销售订单报告')
+            raise ValueError(f'销售订单第 {i} 行购买日期 {purchase_day} 不属于 {period:%Y-%m}，请核对所选销售订单报告。')
         for k in ['quantity', *CFG['sales_fields'][16:24]]:
             if k in d:
                 d[k] = decimal_value(d[k])
@@ -261,6 +288,8 @@ def sales_report(path, period, online=None):
                 order['来源月份']=period.strftime('%Y-%m')
             return ['来源月份',*fields], current_orders, history+current_orders, warehouse
         raise MissingSalesMonth(f'销售合并明细中缺少 {period:%Y-%m} 的来源月份')
+    if SALES_LOCAL_TIME not in h and any(d[SALES_LOCAL_TIME] is not None for d in history):
+        h = [*h, SALES_LOCAL_TIME]
     return h, out, history, warehouse
 
 
@@ -334,6 +363,11 @@ def prepare(csvfile, pdf, sales, tmp, evidence_file=None, credentials=None, arch
     notes = history_notes
     def note(kind, row, key, msg):
         notes.append([kind,row,key,msg])
+    if SALES_LOCAL_TIME in sh:
+        shifted = sum(1 for d in orders if d.get(SALES_LOCAL_TIME) is not None and
+                      d[SALES_LOCAL_TIME].date().replace(day=1) != posted_date(d['purchase-date']).replace(day=1))
+        note('销售订单归月',None,'purchase-date',
+             f'带时区的购买时间按美国太平洋时间换算，本期有 {shifted} 行换算前后月份不同。见销售订单页原始购买时间和「{SALES_LOCAL_TIME}」。结算金额仍取交易 CSV。')
     if not has_sales:
         note('待补资料',None,'销售订单 / Vine','缺少当月销售订单报告。商品汇总暂含未拆分的 Vine 交易。')
     try:

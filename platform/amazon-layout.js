@@ -78,7 +78,7 @@ detail.getRange('F'+first+':G'+end).formulas=d.detail.map((item,i)=>{
 
 // Keep native Excel dates for the timezone-free timestamps from an XLSX report.
 // Keep timezone-bearing Amazon text intact, so an import cannot shift the day.
-const dateCols=['purchase-date','last-updated-date'].map(h=>d.salesFields.indexOf(h)).filter(i=>i>=0);
+const dateCols=['purchase-date','last-updated-date','购买时间（美国太平洋时间）'].map(h=>d.salesFields.indexOf(h)).filter(i=>i>=0);
 const salesRows=d.sales.map(row=>{
   const copy=[...row];
   for (const i of dateCols) {
