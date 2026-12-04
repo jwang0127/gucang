@@ -1,0 +1,177 @@
+[
+  {
+    "Mapping Key": "Super Early Bird",
+    "SKU": "A2",
+    "Qty": 1,
+    "Reference Unit Price": 5060,
+    "Stage": "Reward / Original Add-on / PM Add-on"
+  },
+  {
+    "Mapping Key": "Early Bird",
+    "SKU": "A2",
+    "Qty": 1,
+    "Reference Unit Price": 5450,
+    "Stage": "Reward / Original Add-on / PM Add-on"
+  },
+  {
+    "Mapping Key": "Smart Audio Bundle",
+    "SKU": "A2",
+    "Qty": 1,
+    "Reference Unit Price": 4700.2,
+    "Stage": "Reward / Original Add-on / PM Add-on"
+  },
+  {
+    "Mapping Key": "Smart Audio Bundle",
+    "SKU": "C1",
+    "Qty": 1,
+    "Reference Unit Price": 1919.8,
+    "Stage": "Reward / Original Add-on / PM Add-on"
+  },
+  {
+    "Mapping Key": "Karaoke Special",
+    "SKU": "A2",
+    "Qty": 1,
+    "Reference Unit Price": 4664.8,
+    "Stage": "Reward / Original Add-on / PM Add-on"
+  },
+  {
+    "Mapping Key": "Karaoke Special",
+    "SKU": "C1",
+    "Qty": 1,
+    "Reference Unit Price": 1852.2,
+    "Stage": "Reward / Original Add-on / PM Add-on"
+  },
+  {
+    "Mapping Key": "Karaoke Special",
+    "SKU": "A2单话筒",
+    "Qty": 1,
+    "Reference Unit Price": 343,
+    "Stage": "Reward / Original Add-on / PM Add-on"
+  },
+  {
+    "Mapping Key": "Stereo Pair",
+    "SKU": "A2",
+    "Qty": 2,
+    "Reference Unit Price": 5065,
+    "Stage": "Reward / Original Add-on / PM Add-on"
+  },
+  {
+    "Mapping Key": "Whole Home Bundle",
+    "SKU": "A2",
+    "Qty": 1,
+    "Reference Unit Price": 4806.67,
+    "Stage": "Reward / Original Add-on / PM Add-on"
+  },
+  {
+    "Mapping Key": "Whole Home Bundle",
+    "SKU": "A2",
+    "Qty": 1,
+    "Reference Unit Price": 4806.67,
+    "Stage": "Reward / Original Add-on / PM Add-on"
+  },
+  {
+    "Mapping Key": "Whole Home Bundle",
+    "SKU": "A2",
+    "Qty": 1,
+    "Reference Unit Price": 4806.66,
+    "Stage": "Reward / Original Add-on / PM Add-on"
+  },
+  {
+    "Mapping Key": "Add-on: 1 Remote",
+    "SKU": "C1",
+    "Qty": 1,
+    "Reference Unit Price": 1710,
+    "Stage": "Reward / Original Add-on / PM Add-on"
+  },
+  {
+    "Mapping Key": "Add-on: 1 Mic",
+    "SKU": "A2单话筒",
+    "Qty": 1,
+    "Reference Unit Price": 300,
+    "Stage": "Reward / Original Add-on / PM Add-on"
+  },
+  {
+    "Mapping Key": "Add-on: 2 Mics",
+    "SKU": "A2双话筒",
+    "Qty": 1,
+    "Reference Unit Price": 590,
+    "Stage": "Reward / Original Add-on / PM Add-on"
+  },
+  {
+    "Mapping Key": "Vip Secret Reward",
+    "SKU": "A2",
+    "Qty": 1,
+    "Reference Unit Price": 4670,
+    "Stage": "Reward / Original Add-on / PM Add-on"
+  },
+  {
+    "Mapping Key": "Add-on: SonicGlass Speaker",
+    "SKU": "A2",
+    "Qty": 1,
+    "Reference Unit Price": 5450,
+    "Stage": "Pledge Manager Add-on"
+  },
+  {
+    "Mapping Key": "Followers-Only Reward",
+    "SKU": "A2",
+    "Qty": 1,
+    "Reference Unit Price": 4930,
+    "Stage": "Reward / Original Add-on / PM Add-on"
+  },
+  {
+    "Mapping Key": "Add-on: Lyric Frame Speaker",
+    "SKU": "T2",
+    "Qty": 1,
+    "Reference Unit Price": 4670,
+    "Stage": "Reward / Original Add-on / PM Add-on"
+  },
+  {
+    "Mapping Key": "Add-on: Karaoke Special",
+    "SKU": "A2",
+    "Qty": 1,
+    "Reference Unit Price": 4664.8,
+    "Stage": "Reward / Original Add-on / PM Add-on"
+  },
+  {
+    "Mapping Key": "Add-on: Karaoke Special",
+    "SKU": "C1",
+    "Qty": 1,
+    "Reference Unit Price": 1852.2,
+    "Stage": "Reward / Original Add-on / PM Add-on"
+  },
+  {
+    "Mapping Key": "Add-on: Karaoke Special",
+    "SKU": "A2单话筒",
+    "Qty": 1,
+    "Reference Unit Price": 343,
+    "Stage": "Reward / Original Add-on / PM Add-on"
+  },
+  {
+    "Mapping Key": "Add-on: Record R1 Speaker",
+    "SKU": "R1",
+    "Qty": 1,
+    "Reference Unit Price": 7832,
+    "Stage": "Reward / Original Add-on / PM Add-on"
+  },
+  {
+    "Mapping Key": "Add-on: VWS Headphones X1",
+    "SKU": "X1",
+    "Qty": 1,
+    "Reference Unit Price": 3128,
+    "Stage": "Reward / Original Add-on / PM Add-on"
+  },
+  {
+    "Mapping Key": "Add-on: SonicGlass Speaker",
+    "SKU": "A2",
+    "Qty": 1,
+    "Reference Unit Price": 5060,
+    "Stage": "Original Add-on (AD:AL)"
+  },
+  {
+    "Mapping Key": "Add-on: Smart Nightstand Speaker S1",
+    "SKU": "S1",
+    "Qty": 1,
+    "Reference Unit Price": 4226,
+    "Stage": "PM Add-on"
+  }
+]

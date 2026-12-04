@@ -1,13 +1,14 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const platforms={
-  kickstarter:{title:'Kickstarter',hint:'选择结账月份。本期报告可晚于月末导出。SKU 映射可直接选择含「SKU Mapping及价格」的 OK 工作簿。',required:[
-    ['report','本期 Backer Report','.csv,.xlsx'],['mapping','SKU 映射及参考单价（可选用 OK 表）','.xlsx']],optional:[
-    ['prior','上期定稿（选择后沿用历史商品行，并追加新增 PM）','.xlsx'],
-    ['ship','截至本期累计发货明细（可选用含该表的 OK 工作簿）','.xlsx,.csv'],
-    ['check','本期人工定稿（核对手工调整和重算差额）','.xlsx'],
-    ['refund','网关退款登记（含订单号及登记退款 HKD）','.xlsx,.csv'],
-    ['payout','含「打款汇总」的本期工作簿','.xlsx']]},
+  kickstarter:{title:'Kickstarter',hint:'从上月定稿接续处理。本项目 SKU 和参考价已内置，结账按实际采购和发货期间归属。',required:[
+    ['report','本期完整 Backer Report','.csv,.xlsx'],['prior','上月收入确认定稿','.xlsx']],optional:[
+    ['prior_report','上月原始报告（上月定稿未附报告时）','.csv,.xlsx'],
+    ['ship','本期或累计仓库发货明细','.xlsx,.csv'],
+    ['refund','本期第三方网关退款登记','.xlsx,.csv'],
+    ['payout','新增打款登记或累计打款汇总','.xlsx,.csv'],
+    ['bank','银行实收（批次标识、银行到账日期、银行实收HKD）','.xlsx,.csv'],
+    ['mapping','覆盖项目默认 SKU 映射及价格','.xlsx'] ]},
   walmart:{title:'Walmart',hint:'每次处理一个付款日。选择同日的结算明细 CSV 和结算单 PDF，支持标准版及 v1；有上期退货运费结转时，补充上期 CSV。',required:[
     ['csv','本期结算明细 CSV（标准版 / v1）','.csv'],['pdf','本期结算单 PDF','.pdf']],optional:[
     ['prior','形成期初负余额的上期调整 CSV','.csv']]},
@@ -21,7 +22,7 @@ const platforms={
     ['bank','网关或银行实收流水','.csv,.tsv,.xlsx'],['rules','本地商品映射与核实规则','.json']]}
 };
 const contents={
-  kickstarter:[['商品分摊','按奖励和加购映射到 SKU，分开核对 Pledge 和 PM 两个金额池。'],['发货与确认','按仓库出库批次测算当月商品收入，列出部分发货、超发及未匹配记录。'],['打款与退款','按到账日期汇总平台净打款，单列网关退款和待核事项。']],
+  kickstarter:[['收入确认定稿','保留历史确认记录，区分期内采购、期后采购、部分发货和本月待复核收入。'],['发货差异','左侧按仓库实物汇总，右侧按应发 SKU 汇总，差异备注可追到订单和出库批次。'],['问题表与打款汇总','分别核对退款、平台净打款、银行到账和历史变化。']],
   walmart:[['按 SKU 汇总','按商品统计销量、含税收入、不含税净销售额、佣金、税额和平台打款。'],['调整与付款','保留退货运费的原始订单，核对备用金、跨期余额与结算单付款。']],
   amazon:[['结算与费用','按商品、SKU 和费用类别汇总交易。'],['Vine 与售后','添加销售订单后，可核对 Vine、退款、补发及组合拆件。']],
   tiktok:[['结算与 SKU 费用','按商品汇总核算件数、收入、费用和结算净额。'],['付款与实收','按付款 ID 核对平台打款。添加实收流水后可查看到账差额。']]
@@ -47,7 +48,11 @@ function resetResult(){
   $('status').textContent='';delete $('status').dataset.kind;
 }
 function updateReadiness(){
-  const list=platforms[mode].required;
+  const firstMonth=mode==='kickstarter'&&$('ks-initial').checked;
+  const list=platforms[mode].required.filter(([key])=>!firstMonth||key!=='prior');
+  if(mode==='kickstarter'){
+    const prior=$('kickstarter-prior');prior.disabled=firstMonth;prior.required=!firstMonth;prior.closest('label').hidden=firstMonth;
+  }
   const count=list.filter(([name])=>$(mode+'-'+name).files.length).length;
   $('fileCount').textContent='必选文件 '+count+' / '+list.length;
   $('run').disabled=busy||count<list.length;
@@ -98,7 +103,10 @@ for(const [key,cfg] of Object.entries(platforms)){
   if(key==='kickstarter'){
     const label=document.createElement('label'),input=document.createElement('input');
     label.className='statement-value';input.type='month';input.required=true;input.id='ks-month';
-    input.oninput=resetResult;label.append('结账月份',input);box.prepend(label);
+    input.oninput=resetResult;label.append('结账月份',input);
+    const choice=document.createElement('label'),initial=document.createElement('input');
+    initial.type='checkbox';initial.id='ks-initial';initial.addEventListener('change',()=>{resetResult();updateReadiness();});
+    choice.append(initial,' 首次建账（没有上月定稿）');box.prepend(label,choice);
   }
   if(key==='walmart'){
     const manual=document.createElement('details'),title=document.createElement('summary');
@@ -217,7 +225,7 @@ function platformEngine(platform,withOcr){
   job.ready=(async()=>{
     const [,,ocr]=await Promise.all([
       coreAssets().then(()=>stage('engine','计算组件已读取')),
-      Promise.all([loadScript('app-data.js?v=kickstarter-1&trace=1'),platform==='amazon'&&loadScript('amazon-layout.js')]),
+      Promise.all([loadScript('app-data.js?v=kickstarter-sop-2'),platform==='amazon'&&loadScript('amazon-layout.js')]),
       withOcr?walmartOcrAssets(text=>stage('ocr',text)).then(model=>{stage('ocr','识别组件已读取');return model;}):null
     ]);
     if(job.cancelled)throw Error('已切换计算任务');
@@ -258,7 +266,7 @@ async function buildMonthly(event){
   resetResult();
   fileProgress.start($('run').parentElement,'正在准备本次工作簿…');
   $('monthly').setAttribute('aria-busy','true');document.querySelector('.month-shell nav').inert=true;
-  const files=Object.fromEntries([...document.querySelectorAll('[data-platform="'+mode+'"] input[type=file]')].filter(i=>i.files.length).map(i=>[i.dataset.role,i.files[0]]));
+  const files=Object.fromEntries([...document.querySelectorAll('[data-platform="'+mode+'"] input[type=file]')].filter(i=>!i.disabled&&i.files.length).map(i=>[i.dataset.role,i.files[0]]));
   const controls=[...document.querySelectorAll('input:not(:disabled), button')];controls.forEach(e=>e.disabled=true);
   let job;
   try{
@@ -281,7 +289,7 @@ async function buildMonthly(event){
     });
     const blob=new Blob([res.bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
     const downloadURL=URL.createObjectURL(blob);
-    results.set(mode,{blob,url:downloadURL,name:res.name,description:res.summary+(mode==='kickstarter'?' · 商品分摊 HKD ':' · 结算净额 ')+res.total+' · 核对记录 '+res.review+' 条'});
+    results.set(mode,{blob,url:downloadURL,name:res.name,description:res.summary+(mode==='kickstarter'?' · 期内商品额 HKD ':' · 结算净额 ')+res.total+' · 核对记录 '+res.review+' 条'});
     showResult();
     fileProgress.done(res.name+' 已生成。');
     if(mode==='kickstarter'){$('status').textContent='已生成月结底稿，可下载 Excel 查看分摊、逐批发货和异常待核。';return;}
