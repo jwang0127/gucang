@@ -131,7 +131,6 @@ def run(config):
     base.mkdir(exist_ok=True, parents=True)
     issues, business, moves, checks, balances = [], [], [], [], []
     snapshot_notes = {}
-    last_updates = {}
     def warn(kind, ref, why):
         issues.append({"类别":kind, "来源":ref, "说明":why})
 
@@ -159,15 +158,14 @@ def run(config):
         if not result:
             raise ValueError(period+"快照没有有效仓库和 SKU。")
         expected=cutoff.isoformat()
-        last_updates[period]=max(updates,default="")
         reason=""
         if asof and asof!={expected}:
             reason="表内快照日期与所需月末不一致或有空值"
-        elif not asof and len(filename_dates)==1 and filename_dates[0]!=cutoff.strftime("%Y%m%d"):
-            if period=="期末" and config.get("closing_asof")==expected:
-                warn("期末查询日已人工核实",table.path.name,f"用户确认在谷仓查询的是 {expected}；文件名日期为 {filename_dates[0]}。")
-            else:
-                reason=f"文件名日期为 {filename_dates[0]}，表内没有独立的快照日期"
+        elif period=="期初" and not asof and len(filename_dates)==1 and filename_dates[0]!=cutoff.strftime("%Y%m%d"):
+            reason=f"文件名日期为 {filename_dates[0]}，表内没有独立的快照日期"
+        if reason and period=="期末":
+            warn("期末快照日期提示",table.path.name,f"{reason}。按用户选作期末的物理仓快照计算。")
+            return result
         if reason:
             if updates:reason+=f"；最新行更新时间为 {max(updates)}"
             snapshot_notes[period]=f"待补 {expected} 的{period}快照。{reason}。"
@@ -184,8 +182,6 @@ def run(config):
             opening = snap(table("opening"),"期初",first-timedelta(days=1))
         elif (base/prev/"本月快照.json").is_file():
             opening = {(w,s):v for w,s,v in json.loads((base/prev/"本月快照.json").read_text("utf-8"))}
-        if not opening:
-            warn("期初缺口","上月末快照","仍可核对全部业务单与动态。期初、理论期末与余额差额留空。")
         by_doc = defaultdict(set)
         doc_wh = defaultdict(set)
         flow_sum = defaultdict(int)
@@ -398,19 +394,24 @@ def run(config):
         hint="；".join(f"{s} × {abs(n)}（{ref}）" for s,n,ref in peers if s!=sku)
         checks.append({"状态":status,"物理仓":w,"操作":op,"单号":doc,"SKU":sku,"业务带符号量":b,"动态带符号量":f,
                        "业务减动态":delta,"同单另一侧SKU":hint,"其他发生月":"、".join(sorted(other)),"业务来源":shortrefs(refs),"动态来源":shortrefs(flow_ref[key])})
-    if (opening and closing and last_updates.get("期末") and last_updates["期末"]<first.isoformat()
-            and any(stock_delta.values()) and opening.keys()==closing.keys()
-            and all(opening[k][:2]==closing[k][:2] for k in opening)):
-        snapshot_notes["期末"]=f"待补 {end} 的期末快照。各仓各 SKU 的良品和不良品与期初完全一致，行更新时间均早于本月，但本月有库存净变动。"
-        warn("疑似重复期初快照",Path(config["closing"]).name,snapshot_notes["期末"])
-        closing={}
+    if opening and opening.keys()==closing.keys() and any(stock_delta.values()) and all(opening[k][:2]==closing[k][:2] for k in opening):
+        warn("两期快照数量相同",Path(config["closing"]).name,"上月末与本月末各仓各 SKU 数量相同，但当月有流水变动。请核实快照所选期间。")
     for w,s in sorted(set(opening)|set(closing)|{(w,s) for w,s,q in stock_delta}):
-        a=opening.get((w,s));b=closing.get((w,s)); g,u=(stock_delta[w,s,q] for q in (GOOD,BAD))
-        dg=b[0]-a[0]-g if a and b else None;du=b[1]-a[1]-u if a and b else None
-        status="缺期初" if not a else ("缺期末" if not b else ("余额差" if dg or du else "已对平"))
-        balances.append({"物理仓":w,"SKU":s,"期初良品":a[0] if a else None,"期初不良":a[1] if a else None,
-                         "良品净变动":g,"不良净变动":u,"期末良品":b[0] if b else None,"期末不良":b[1] if b else None,
-                         "良品差":dg,"不良差":du,"状态":status,"期初来源":a[2] if a else "","期末来源":b[2] if b else ""})
+        prior=opening.get((w,s))
+        end_good,end_bad,closing_source=closing.get((w,s),(0,0,"所选完整物理仓快照无此仓/SKU，按 0 计"))
+        good_change,bad_change=(stock_delta[w,s,q] for q in (GOOD,BAD))
+        begin_good,begin_bad=end_good-good_change,end_bad-bad_change
+        good_diff=begin_good-prior[0] if prior else None
+        bad_diff=begin_bad-prior[1] if prior else None
+        status=("余额差" if good_diff or bad_diff else "已对平") if prior else ("期初负数待核" if min(begin_good,begin_bad)<0 else "期初倒推")
+        balances.append({"物理仓":w,"SKU":s,"期初良品":begin_good,"期初不良":begin_bad,
+                         "良品净变动":good_change,"不良净变动":bad_change,"期末良品":end_good,"期末不良":end_bad,
+                         "良品差":good_diff,"不良差":bad_diff,"状态":status,"期初来源":"期末实存减当月流水净变动",
+                         "期末来源":closing_source,"上期快照良品":prior[0] if prior else None,
+                         "上期快照不良":prior[1] if prior else None,"上期快照来源":prior[2] if prior else None,"期初检查":"负数待核" if min(begin_good,begin_bad)<0 else "非负"})
+    negatives=sum(min(r["期初良品"],r["期初不良"])<0 for r in balances)
+    if negatives:
+        warn("倒推期初有负数",Path(config["closing"]).name,f"{negatives} 个仓库与 SKU 组合倒推后出现负数，请核对期末快照及流水覆盖。")
     out=base/month
     out.mkdir(exist_ok=True)
     history=[]

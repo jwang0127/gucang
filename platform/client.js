@@ -21,10 +21,12 @@ const contents={
 const results=new Map();
 let mode='amazon',busy=false;
 function showResult(){
+  PivotEditor.clear($('result'));
   const item=results.get(mode);
   $('result').hidden=!item;$('guide').hidden=Boolean(item);
   if(item){
     $('resultText').textContent=item.description;
+    PivotEditor.mount($('result'),item.blob,item.name);
     $('download').href=item.url;$('download').download=item.name;
   }else $('download').removeAttribute('href');
 }
@@ -139,7 +141,7 @@ async function workerMain(){
         }
         py.globals.set('controls_json',JSON.stringify(controls));
         await py.runPythonAsync("result=generate(paths,json.loads(controls_json),Path('/job'))");
-      }else await py.runPythonAsync("import sys,json\nsys.path[:0]=['/platform','/lib']\nfrom pathlib import Path\nfrom web_jobs import prepare_job,write_amazon,json_value\nresult=prepare_job(mode,json.loads(files_json))");
+      }else await py.runPythonAsync("import sys,json\nsys.path[:0]=['/platform','/app','/lib']\nfrom pathlib import Path\nfrom web_jobs import prepare_job,write_amazon,json_value\nresult=prepare_job(mode,json.loads(files_json))");
       let meta;
       if(mode==='amazon'){
         const data=JSON.parse(py.runPython("json.dumps(result,default=json_value,ensure_ascii=False)"));
@@ -167,9 +169,9 @@ $('monthly').onsubmit=async event=>{
         manual=Object.fromEntries(entries);
       }else ocr=await walmartOcrAssets();
     }
-    const dependencies=['app-data.js?v=walmart-1'];
+    const dependencies=['app-data.js?v=editable-1'];
     if(mode==='amazon')dependencies.push('amazon-layout.js');
-    const engine=globalThis.gcAssets?Promise.resolve():canLoadParts()?prepareParts():loadScript('../app/browser/engine-data.js?v=fee-pivot-1');
+    const engine=globalThis.gcAssets?Promise.resolve():canLoadParts()?prepareParts():loadScript('../app/browser/engine-data.js?v=editable-1');
     progressListener=message=>{$('status').textContent=message;};
     if(partsMessage)progressListener(partsMessage);
     try{await Promise.all([engine,...dependencies.map(loadScript)]);}finally{progressListener=null;}
@@ -184,8 +186,9 @@ $('monthly').onsubmit=async event=>{
       worker.onmessage=({data})=>{if(data.status)$('status').textContent=data.status;else if(data.error)reject(Error(data.error));else resolve(data);};
       worker.postMessage({assets,files,mode,manual,ocr:ocr?{wasm:ocr.wasm,english:ocr.english}:null});
     });
-    const downloadURL=URL.createObjectURL(new Blob([res.bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
-    results.set(mode,{url:downloadURL,name:res.name,description:res.summary+' · 结算净额 '+res.total+' · 核对记录 '+res.review+' 条'});
+    const blob=new Blob([res.bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+    const downloadURL=URL.createObjectURL(blob);
+    results.set(mode,{blob,url:downloadURL,name:res.name,description:res.summary+' · 结算净额 '+res.total+' · 核对记录 '+res.review+' 条'});
     showResult();
     if(mode==='walmart'){$('status').textContent='生成完成，可下载 Excel 查看透视表与打款核对。';return;}
     const stored=await MonthBook.put(mode,res.month,{description:res.summary+' · 净额 '+res.total,orders:res.orderIds});

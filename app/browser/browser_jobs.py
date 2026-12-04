@@ -10,6 +10,7 @@ from zipfile import BadZipFile, ZipFile, ZIP_DEFLATED
 
 from openpyxl import Workbook, load_workbook
 from openpyxl.chart import BarChart, Reference
+from openpyxl.styles.numbers import BUILTIN_FORMATS
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter as col
 from openpyxl.pivot import table as pt, cache as pc, record as pr
@@ -101,10 +102,13 @@ def pivot(wb,target,title,source,key,measures,filters=(),selected=None,chart=Fal
     cell(end,1,"总计")
     offset=len(keys)+1
     for j in range(len(fields)):cell(end,offset+j,sum(r[j] for r in totals.values()))
+    for r in range(start+1,end+1):
+        for j in range(len(fields)):
+            cell(r,offset+j,None).number_format=BUILTIN_FORMATS[1 if chart else 4]
     target.column_dimensions[col(left)].width=39
     for j in range(2,len(keys)+len(fields)+1):target.column_dimensions[col(left+j-1)].width=24
     table=pt.TableDefinition(name="Analysis"+str(cache_id or wb.index(target)+1),cacheId=cache_id or wb.index(target)+1,dataCaption="值",createdVersion=6,updatedVersion=6,
-        compact=False,outline=False,compactData=False,location=pt.Location(ref=f"{col(left)}{top+start-1}:{col(left+len(keys)+len(fields)-1)}{top+end-1}",firstHeaderRow=1,firstDataRow=1,firstDataCol=len(keys),
+        preserveFormatting=True,compact=False,outline=False,compactData=False,location=pt.Location(ref=f"{col(left)}{top+start-1}:{col(left+len(keys)+len(fields)-1)}{top+end-1}",firstHeaderRow=1,firstDataRow=1,firstDataCol=len(keys),
                              rowPageCount=len(pages),colPageCount=1 if pages else 0),
         pivotFields=pivotfields,rowFields=[pt.RowColField(x=k) for k in keys],
         rowItems=[pt.RowColItem(x=[pt.Index(v=maps[k][v]) for k,v in zip(keys,group)]) for group in totals]+[pt.RowColItem(t="grand",x=[pt.Index()])],
@@ -116,7 +120,7 @@ def pivot(wb,target,title,source,key,measures,filters=(),selected=None,chart=Fal
     table.cache=cache;target.add_pivot(table)
     if chart and totals:
         ch=BarChart();ch.title=title;ch.add_data(Reference(target,min_col=offset,max_col=len(keys)+len(fields),min_row=start,max_row=end-1),titles_from_data=True)
-        ch.set_categories(Reference(target,min_col=1,min_row=start+1,max_row=end-1));target.add_chart(ch,"G3")
+        ch.set_categories(Reference(target,min_col=1,min_row=start+1,max_row=end-1));target.add_chart(ch,col(max(7,left+len(keys)+len(fields)+1))+"3")
 
 
 def fee_book(data,out,progress=None,*,board=None,parts=None,sources=()):
@@ -215,8 +219,9 @@ def stock_book(data,out):
     receipts=source("入库底表",[r for r in data["业务"] if r["操作"]==reconcile.IN and r["数量"]],["SKU","上架时间","海柜号","物理仓","数量"])
     for name,rows in [("单据对照",data["单据"]),("其他库存变动",[r for r in data["流水"] if r["操作"] not in (reconcile.IN,reconcile.OUT,reconcile.RET)]),("导入提示",data["提示"])]:
         source(name,rows,["说明"])
-    amounts=["良品净变动","不良净变动"] if data.get("快照提示",{}).get("期末") else ["期末良品","期末不良"]
+    amounts=["良品净变动","不良净变动"] if data.get("快照提示",{}).get("期末") else ["期末良品","期末不良","期初良品","期初不良","良品净变动","不良净变动"]
     pivot(wb,overview,"库存总览 / "+data["month"],balances,"物理仓",amounts,["SKU","状态"],chart=True)
+    overview["A2"]="期初 = 期末实存 − 当月净变动。期末取所选完整物理仓快照；原表未列的仓与 SKU 组合按零计。"
     pivot(wb,received,"入库汇总",receipts,["SKU","上架时间","海柜号","物理仓"],["数量"],chart=True)
     pivot(wb,ship,"各平台发货",sent,["SKU","平台"],["数量"],["物理仓","分类"],chart=True)
     ship["A2"]=data["订单范围说明"]
@@ -225,7 +230,7 @@ def stock_book(data,out):
     else:
         ret["A1"]=data["month"]+" 本月无退货单上架记录"
     for ws in wb:
-        if ws.title not in ("库存总览","入库汇总","发货","退货","单据对照"):ws.sheet_state="hidden"
+        if ws.title not in ("库存总览","入库汇总","发货","退货","单据对照","余额底表","导入提示"):ws.sheet_state="hidden"
     wb.save(out)
 
 

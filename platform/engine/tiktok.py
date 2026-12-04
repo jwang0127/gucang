@@ -280,6 +280,9 @@ def generate(source,orders_path,outdir,gateway=None,returns=None):
     for r in rows:
         if dec(value(detail,r,dc,'总收入'))<0:refunds_by_item[item_key(r)]+=1
     cases=load_returns(wb,returns,{item_key(r) for r in rows}) if returns else {}
+    from browser_jobs import pivot,sheet as source_sheet
+    pivot_rows=[]
+    fee_pivot_rows=[]
     for r in rows:
         val=lambda *h:value(detail,r,dc,*h)
         money=lambda *h:dec(val(*h))
@@ -311,6 +314,9 @@ def generate(source,orders_path,outdir,gateway=None,returns=None):
         if unique and rev!=original:flag('订单金额差','按结算收入核算；请查订单折扣、退款及补贴。',rev-original)
         costs={h:-dec(detail.cell(r,c).value) for h,c in main_cols.items()}
         difference=-fees-sum(costs.values())
+        for category,cost in (*costs.items(),("待归类费用",difference)):
+            if cost:
+                fee_pivot_rows.append([sku,category,cost,currency,oid,sid,source.name,detail.title,r])
         if difference:
             flag('费用待归类','总费用与已分类项目不一致，差额保留待核。',difference)
         unknown=[]
@@ -331,6 +337,8 @@ def generate(source,orders_path,outdir,gateway=None,returns=None):
             flag('已核实运费','超大件包裹费已含于商家运费。',verified,'导入的核实规则')
         if ship_gap:flag('运费差额','可见运费子项与总额不符，待平台展开明细。',ship_gap)
         separate=money('Total shipping','Total shipping amount','Shipping','运费总额','总运费')
+        pivot_rows.append([month,sku,kid,currency,oid,sid,str(val('交易类型','Type') or ''),qty,rev,fees,adj,separate,net,
+                           source.name,detail.title,r])
         balance=rev+fees+adj+separate-net
         if balance:flag('单行收支差额','收入＋费用＋调整＋另列运费与结算净额有差额。',balance)
         for k,v in {'核算数量':qty or ZERO,'总收入':rev,'结算总金额':net,'总费用':fees,'调整':adj,'另列运费':separate,
@@ -463,6 +471,12 @@ def generate(source,orders_path,outdir,gateway=None,returns=None):
     for s in (detail,stm,pay,orders):
         for c in s[1]:
             if idfield(c.value):s.column_dimensions[c.column_letter].width=25
+    ledger=source_sheet(wb,"结算透视底表",["月份","商品简称","SKU ID","币种","订单或调整单号","结算单 ID","交易类型","核算数量",
+                      "收入","费用","调整","另列运费","结算净额","来源文件","原始页签","源行号"],pivot_rows)
+    pivot(wb,wb.create_sheet("结算透视"),"TikTok 收支明细（"+currency+"）",ledger,"商品简称",["收入","费用","调整","另列运费","结算净额"],["交易类型","币种"])
+    if fee_pivot_rows:
+        fee_source=source_sheet(wb,"费用项目底表",["商品简称","费用类目","费用金额","币种","订单或调整单号","结算单 ID","来源文件","原始页签","源行号"],fee_pivot_rows)
+        pivot(wb,wb.create_sheet("费用项目透视"),"TikTok 费用（扣费为正、返还为负）",fee_source,"费用类目",["费用金额"],["商品简称","币种"])
     wb.active=0
     for s in wb:s.sheet_view.tabSelected=(s==summary)
     outdir.mkdir(parents=True,exist_ok=True)

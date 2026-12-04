@@ -37,7 +37,7 @@ function render(){
     html=pending?'<article><h2>期末实存待补</h2>'+esc(pending)+'</article>':'';
     html+='<div class="cards">'+stat('期末快照在仓 · 件',bal.some(r=>r.期末良品!=null)?sum(bal,'期末良品')+sum(bal,'期末不良'):null)+(pending?stat('本月库存动态净变动 · 件',sum(mv,'变动量')):stat('有余额差 · 仓 × SKU',diff.length))+stat('缺快照 · 仓 × SKU',missing.length)+stat('单据待核 · 单 × 仓 × SKU',gaps.length)+'</div>';
     html+='<div class="split">'+bars('业务单与动态 · 核对组数',by(ck,'状态'))+(pending?bars('各物理仓 · 本月净变动',by(mv,'物理仓','变动量')):bars('期末库存 · 各物理仓件数',by(bal.filter(r=>r.期末良品!=null).map(r=>({...r,在仓:r.期末良品+r.期末不良})),'物理仓','在仓')))+'</div>';
-    html+='<article><h2>仓库与 SKU 余额</h2><p class="note">差额 = 期末快照 − 期初快照 − 当月动态净变动。良品和不良品分别核对。</p>'+table(search(bal),['物理仓','SKU','期初良品','良品净变动','期末良品','良品差','期初不良','不良净变动','期末不良','不良差','状态'])+'</article>';
+    html+='<article><h2>仓库与 SKU 余额</h2><p class="note">期初按期末实存减当月净变动倒推；如有上期快照，差额为倒推期初减上期快照实存。</p>'+table(search(bal),['物理仓','SKU','期初良品','良品净变动','期末良品','良品差','期初不良','不良净变动','期末不良','不良差','状态'])+'</article>';
     html+='<label><input id="only" type="checkbox" '+(only?'checked':'')+'> 单据明细只看差异</label>'+listing('业务单与动态 · 逐单对照',search(only?gaps:ck),['状态','操作','单号','SKU','物理仓','业务带符号量','动态带符号量','业务减动态','同单另一侧SKU','其他发生月','业务来源','动态来源']);
     if(D.提示.length)html+='<article><h2>导入提示 · 全文件</h2>'+table(D.提示,['类别','说明','来源'])+'</article>';
     after=()=>{$('only').onchange=e=>{only=e.target.checked;page=0;render()}};

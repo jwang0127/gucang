@@ -84,6 +84,9 @@ def write_amazon(commands,data,dest):
     for i,cat in enumerate(data['categories'],3):
         for c,v in zip('BCD',categories[cat]):cache['汇总'][c+str(i)]=v
     for j,c in enumerate('BCD'):cache['汇总'][c+str(3+len(data['categories']))]=sum(v[j] for v in categories.values())
+    from browser_jobs import pivot
+    ledger=wb["费用及收支明细"]
+    pivot(wb,wb.create_sheet("结算透视"),"Amazon 收支明细（USD）",ledger,"明细科目",["金额 USD"],["归属 SKU","交易类型","交易状态"])
     temp=dest.with_name('base.xlsx');wb.save(temp)
     tiktok.cache_sheets(temp,dest,wb,cache)
 

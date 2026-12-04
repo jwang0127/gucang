@@ -74,7 +74,7 @@
       '%"><div><b>'+Number(share.toFixed(1))+'%</b><small>数量一致</small></div></div><div class="legend"><p><i class="dot"></i>数量一致　<b>'+fmt(matched)+
       ' 组</b></p><p><i class="dot warn"></i>需要核对　<b>'+fmt(pending)+' 组</b></p></div></div>' : '所选仓没有可比对的单据。';
     const notes = [];
-    if(data.快照提示?.期末)notes.push(['期末快照待补 · 全月',data.快照提示.期末]);
+    if(data.快照提示?.期末)notes.push(['这份历史结果缺少期末数量','请重新导入当期物理仓库存和流水，按期末实存倒推期初。']);
     const diff=balances.filter(r=>r.状态==='余额差').length;
     if(diff)notes.push(['库存余额差异',fmt(diff)+' 个仓库与 SKU 组合的期初、期末和流水未对平。']);
     if(pending){
@@ -94,7 +94,7 @@
     const snapshot=balances.filter(r=>r.期末良品!=null && r.期末不良!=null);
     const complete=!data.快照提示?.期末 && snapshot.length && snapshot.length===balances.length;
     const net=total(scope(data.流水),'变动量');
-    const movement='当月流水净变动 '+(net>0?'+':'')+fmt(net)+' 件';
+    const movement=(balances.some(r=>r.期初来源==='期末实存减当月流水净变动')?'倒推期初 '+fmt(total(balances,'期初良品')+total(balances,'期初不良'))+' 件 · ':'')+'流水净变动 '+(net>0?'+':'')+fmt(net)+' 件';
     el('metrics').innerHTML=metric('期末在仓',complete?fmt(total(snapshot,'期末良品')+total(snapshot,'期末不良')):snapshot.length?'待核':'待补',complete?'件':'',movement)+
       [1,0,2].map(i=>metric(['订单实发','入库上架','退货上架'][i],fmt(total(groups[i],'数量')),'件',fmt(distinctOrders(groups[i]))+' 张业务单')).join('');
     const kind=kinds[series];

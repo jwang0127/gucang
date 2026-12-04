@@ -163,12 +163,13 @@ function reportLink(payload,title,hash){
       return view;
 }
 function resultLinks(id,files){
-  const div=el(id);div.replaceChildren();
+  const div=el(id);PivotEditor.clear(div);div.replaceChildren();
   for(const url of urls.get(id)||[])URL.revokeObjectURL(url);
   const fresh=[];
   for(const [name,bytes] of files){
-    const html=name.endsWith('.html'),url=URL.createObjectURL(new Blob([bytes],{type:html?'text/html;charset=utf-8':name.endsWith('.json')?'application/json':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+    const html=name.endsWith('.html'),blob=new Blob([bytes],{type:html?'text/html;charset=utf-8':name.endsWith('.json')?'application/json':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),url=URL.createObjectURL(blob);
     fresh.push(url);const a=document.createElement('a');a.href=url;a.download=name;a.textContent='下载 '+name;div.append(a);
+    if(name.endsWith('.xlsx'))PivotEditor.mount(div,blob,name);
     if(html){
       const payload=JSON.parse(utf8.decode(files.find(([key])=>key==='data.json')[1]));
       div.prepend(reportLink(payload,'打开库存月结看板',''),reportLink(payload,'查看入库与柜号','#inbound'));

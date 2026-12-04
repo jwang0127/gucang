@@ -29,6 +29,17 @@ const root=__dirname, expected=cfg.expected;
         await links.getByRole('link',{name:'下载 '+name,exact:true}).click();
         await (await download).saveAs(path);
       }
+      const editor=links.locator('.pivot-edit');
+      await editor.locator('summary').click();
+      await editor.getByLabel('数据来源').selectOption({label:'余额底表'});
+      await editor.getByLabel('汇总数值').selectOption('期末良品');
+      await editor.getByLabel('行分组').selectOption('SKU');
+      await editor.getByLabel('数字格式').selectOption('3');
+      const custom=page.waitForEvent('download');
+      await editor.getByRole('button',{name:'导出自定义透视 Excel'}).click();
+      const customized=await custom;
+      assert.ok(customized.suggestedFilename().endsWith('_自定义透视.xlsx'));
+      if(cfg.customOutput)await customized.saveAs(cfg.customOutput);
       const overview=page.waitForEvent('popup');
       await links.getByText('打开库存月结看板',{exact:true}).click();
       const board=await overview;
@@ -53,7 +64,7 @@ const root=__dirname, expected=cfg.expected;
       console.log('Stock reconciliation, receipt summary and downloads verified at',base);
       return;
     }
-    await page.getByText(expected.shipment,{exact:true}).waitFor();await page.getByText('期末快照待补',{exact:true}).waitFor();console.log('Stock quantity, coverage and stale closing snapshot verified.');
+    await page.getByText(expected.shipment,{exact:true}).waitFor();await page.getByText('已导入期末快照',{exact:true}).waitFor();console.log('Stock quantity, coverage and closing snapshot verified.');
     }
     await page.goto(base+'/index.html?v=fee-summary-8#analysis');
     await page.locator('#feeEvidence').waitFor();

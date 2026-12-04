@@ -1,0 +1,9 @@
+.pivot-edit{width:100%;margin:12px 0;padding:12px;border:1px solid #cdd9e8;border-radius:9px;background:#f7f9fc;color:#1d344e}
+.pivot-edit summary{cursor:pointer;font-weight:650}
+.pivot-edit p{margin:8px 0;font-size:14px}
+.pivot-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:10px;align-items:end}
+.pivot-fields[hidden]{display:none}
+.pivot-fields label{display:grid;gap:4px}
+.pivot-fields select,.pivot-fields button{box-sizing:border-box;width:100%;min-width:0;padding:7px;border:1px solid #a6b7ca;border-radius:5px;background:white;color:#1b3352;font:inherit}
+.pivot-fields button{cursor:pointer;font-weight:650}
+.pivot-note:empty{display:none}

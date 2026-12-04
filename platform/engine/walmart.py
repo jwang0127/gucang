@@ -54,7 +54,7 @@ def read_csv(path):
         fields = reader.fieldnames or []
         if len(set(fields)) != len(fields):
             raise ValueError('CSV 含有重复列名：' + path.name)
-        rows = [r for r in reader if r.get(TYPE)]
+        rows = [dict(r, 源行号=i) for i,r in enumerate(reader,2) if r.get(TYPE)]
     if not rows:
         raise ValueError('CSV 缺少交易记录：' + path.name)
     return fields, rows
@@ -98,7 +98,7 @@ def prior_adjustments(path, opening):
                        'Contract Category':'Contract Category', 'Product Type':'Product Type', 'Ship to country':'Ship to country'}
             item = {k:r.get(v) for k,v in mapping.items()}
             item.update(dict.fromkeys(MEASURES, ZERO))
-            item.update({TYPE:'ADJMNT', PAY:amount(r['Amount']), QTY:None, SOURCE:path.name})
+            item.update({TYPE:'ADJMNT', PAY:amount(r['Amount']), QTY:None, SOURCE:path.name, "源行号":r["源行号"]})
             converted.append(item)
         rows = converted
     if not rows or sum(r[PAY] or ZERO for r in rows) != opening:
@@ -126,7 +126,7 @@ def generate(files, controls, dest):
     wb = Workbook()
     ws = wb.active
     ws.title = '汇总'
-    cols = [*fields, SOURCE, NET]
+    cols = [*fields, SOURCE, "源行号", NET]
     detail = sheet(wb, '结算明细', cols, ([r.get(k) for k in cols] for r in rows))
     pivot(wb, ws, '按 SKU 汇总', detail, SKU, MEASURES, [TYPE], cache_id=1)
     captions = ['SKU','数量','含税收入','不含税销售','不含税退款','不含税净销售','平台打款收入','佣金','代扣代缴税']
