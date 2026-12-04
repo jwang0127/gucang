@@ -70,17 +70,7 @@ async function readScannedInvoices(records,progress){
       const skip=document.getElementById('skipOcr'),controller=new AbortController();
       skip.hidden=false;skip.onclick=()=>controller.abort();
       try{
-        const url='app/browser/ocr/assets.js?v=ocr-v1';
-        let cache,blob;
-        try{cache=await caches.open('gucang-invoice-ocr-v1');const hit=await cache.match(url);if(hit)blob=await hit.blob();}catch{}
-        const cached=Boolean(blob);
-        if(!blob)blob=await fetchPart(url,bytes=>progress('正在下载扫描票识别工具 · 已接收 '+(bytes/1000000).toFixed(1)+' MB'),controller.signal);
-        if(cached)progress('正在使用已保存的扫描票识别工具…');
-        const bundle=(await blob.text()).trimEnd(),marker='globalThis.gcOcrAssets=';
-        const start=bundle.indexOf(marker);
-        if(start<0||!bundle.endsWith(';'))throw Error('识别组件不完整');
-        globalThis.gcOcrAssets=JSON.parse(bundle.slice(start+marker.length,-1));
-        if(!cached)try{await cache?.put(url,new Response(blob));}catch{}
+        await loadOcrBundle('app/browser/ocr/assets.js?v=ocr-v1',progress,controller.signal);
       }finally{skip.hidden=true;skip.onclick=null;}
     }
     if(!globalThis.gcOcrAssets)await new Promise((resolve,reject)=>{

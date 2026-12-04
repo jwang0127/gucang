@@ -23,7 +23,36 @@ function listing(title,rows,fields){view=rows;cols=fields;const pages=Math.max(1
 function scope(rows){return rows.filter(r=>!$('wh').value||r.物理仓===$('wh').value)}
 function search(rows){const q=$('find').value.trim().toUpperCase();return q?rows.filter(r=>Object.values(r).some(v=>String(v??'').toUpperCase().includes(q))):rows}
 function download(name,blob){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1200)}
-function csv(){const quote=v=>{let s=String(v??'');if(typeof v==='string'&&/^[\s]*[=+@-]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"'};download(D.month+'_'+tab+'.csv',new Blob(['\ufeff'+[cols,...view.map(r=>cols.map(k=>r[k]))].map(r=>r.map(quote).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}))}
+const detailExport=createJobProgress({read:'整理明细',export:'生成 CSV'});
+const accountExport=createJobProgress({read:'整理录入值',export:'生成 JSON'});
+async function csv(){
+  const button=$('csv'),rows=view,fields=cols,name=D.month+'_'+tab+'.csv';
+  button.disabled=true;
+  detailExport.start(button.parentElement,'正在整理 '+rows.length+' 行明细…');
+  const quote=v=>{let s=String(v??'');if(typeof v==='string'&&/^[\s]*[=+@-]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"'};
+  try{
+    const lines=[fields.map(quote).join(',')];
+    for(let i=0;i<rows.length;i+=1000){
+      await new Promise(resolve=>setTimeout(resolve,0));
+      for(const row of rows.slice(i,i+1000))lines.push(fields.map(k=>quote(row[k])).join(','));
+      detailExport.update('read','已整理 '+Math.min(i+1000,rows.length)+' / '+rows.length+' 行。');
+    }
+    detailExport.update('export','正在生成 '+name);
+    download(name,new Blob(['\ufeff'+lines.join('\r\n')],{type:'text/csv;charset=utf-8'}));
+    detailExport.done(name+' 已生成。');
+  }catch(error){detailExport.fail(error.message);}finally{button.disabled=false;}
+}
+function exportAccount(){
+  const button=$('saveAcct'),name='账面件数_'+D.month+'.json';
+  accountExport.start(button,'正在整理本月录入值…');
+  try{
+    const values=JSON.stringify({month:D.month,account});
+    accountExport.update('export','正在写入账面件数…');
+    download(name,new Blob([values],{type:'application/json'}));
+    accountExport.done(name+' 已生成。');
+  }catch(error){accountExport.fail(error.message);}
+}
+
 const revenueKey=(w,p)=>JSON.stringify([w,p]);
 function render(){
   $('nav').innerHTML=[tabs[0],tabs[5],tabs[1],tabs[2],tabs[3],tabs[4]].map(x=>'<button aria-current="'+(x===tab)+'">'+esc(x)+'</button>').join('');
@@ -46,7 +75,7 @@ function render(){
     for(const r of sent){const key=revenueKey(r.物理仓,r.平台);if(!groups.has(key))groups.set(key,{仓:r.物理仓,平台:r.平台,实发:0,销售:0,待核:0});const g=groups.get(key);g.实发+=r.数量;if(r.分类==='销售候选')g.销售+=r.数量;else if(r.分类.includes('待核'))g.待核+=r.数量}
     const summary=by(D.订单导入明细,'出库归属').map(([m,n])=>({出库归属:m,订单数:n,商品行数:sum(D.订单导入明细.filter(r=>r.出库归属===m),'商品行数')}));
     html='<article><h2>订单文件覆盖情况 · 全文件</h2><p>'+esc(D.订单范围说明)+'</p>'+table(summary,['出库归属','订单数','商品行数'])+'<details><summary>查看原表订单、创建日期和出库日期</summary>'+table(search(scope(D.订单导入明细)),['单号','创建日期','出库日期','订单状态','物理仓','商品行数','来源'])+'</details></article>'+bars('本月订单表已覆盖的实发件数 · 分平台',by(sent,'平台','数量'))+'<article><h2>账面数量二次核对</h2><p class="note">待确认数量 = 销售候选实发 − 已确认数量。按仓、平台填入本月件数；空白表示未填。用途待核单独列示。换电脑或重新生成报告前可导出录入值。</p><button id="saveAcct">导出账面录入</button> <label>恢复录入 <input type="file" id="loadAcct" accept=".json"></label><div class="scroll"><table><thead><tr>'+['物理仓','平台','实发','销售候选','用途待核','账面已确认','待确认数量'].map(v=>'<th>'+v+'</th>').join('')+'</tr></thead><tbody>'+[...groups].map(([k,g])=>'<tr>'+[g.仓,g.平台,g.实发,g.销售,g.待核].map(v=>'<td>'+esc(v)+'</td>').join('')+'<td><input class="amt" type="number" min="0" step="1" data-k="'+esc(k)+'" data-n="'+g.销售+'" value="'+esc(account[k]??'')+'"></td><td>'+fmt(account[k]==null?null:g.销售-account[k])+'</td></tr>').join('')+'</tbody></table></div></article>'+listing('订单表逐笔发货',search(sent),['单号','日期','物理仓','平台','SKU','数量','分类','仓库依据','商品行']);
-    after=()=>{const save=()=>{try{localStorage.setItem(mem,JSON.stringify(account))}catch{}};for(const input of document.querySelectorAll('.amt'))input.onchange=()=>{if(!input.validity.valid){input.reportValidity();return}const k=input.dataset.k;if(input.value==='')delete account[k];else account[k]=Number(input.value);input.parentElement.nextElementSibling.textContent=fmt(account[k]==null?null:Number(input.dataset.n)-account[k]);save()};$('saveAcct').onclick=()=>download('账面件数_'+D.month+'.json',new Blob([JSON.stringify({month:D.month,account})]));$('loadAcct').onchange=async e=>{try{const a=JSON.parse(await e.target.files[0].text());if(a.month!==D.month||!a.account||typeof a.account!=='object'||Object.values(a.account).some(n=>!Number.isInteger(n)||n<0))throw Error();account=a.account;save();render()}catch{alert('请选择本月从本页导出的账面录入文件。')}}};
+    after=()=>{const save=()=>{try{localStorage.setItem(mem,JSON.stringify(account))}catch{}};for(const input of document.querySelectorAll('.amt'))input.onchange=()=>{if(!input.validity.valid){input.reportValidity();return}const k=input.dataset.k;if(input.value==='')delete account[k];else account[k]=Number(input.value);input.parentElement.nextElementSibling.textContent=fmt(account[k]==null?null:Number(input.dataset.n)-account[k]);save()};$('saveAcct').onclick=exportAccount;$('loadAcct').onchange=async e=>{try{const a=JSON.parse(await e.target.files[0].text());if(a.month!==D.month||!a.account||typeof a.account!=='object'||Object.values(a.account).some(n=>!Number.isInteger(n)||n<0))throw Error();account=a.account;save();render()}catch{alert('请选择本月从本页导出的账面录入文件。')}}};
   }else if(tab===tabs[2]){
     const available=[...new Set([D.month,...D.退货历史.map(r=>r.月份)])].sort();
     const returns=scope(D.退货历史).filter(r=>months.has(r.月份));

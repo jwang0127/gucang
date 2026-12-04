@@ -19,7 +19,8 @@ const contents={
   tiktok:[['结算与 SKU 费用','按商品汇总核算件数、收入、费用和结算净额。'],['付款与实收','按付款 ID 核对平台打款。添加实收流水后可查看到账差额。']]
 };
 const results=new Map();
-let mode='amazon',busy=false;
+const fileProgress=createJobProgress({engine:'准备组件',read:'读取文件',match:'核对结算',export:'生成 Excel'});
+let mode='amazon',busy=false,prepared=null;
 function showResult(){
   PivotEditor.clear($('result'));
   const item=results.get(mode);
@@ -31,6 +32,7 @@ function showResult(){
   }else $('download').removeAttribute('href');
 }
 function resetResult(){
+  fileProgress.hide();
   const old=results.get(mode);
   if(old)URL.revokeObjectURL(old.url);
   results.delete(mode);showResult();
@@ -43,6 +45,8 @@ function updateReadiness(){
   $('run').disabled=busy||count<list.length;
 }
 function showPlatform(next){
+  fileProgress.hide();
+  if(next!==mode)discardEngine(prepared);
   mode=next;const cfg=platforms[mode];
   for(const key of Object.keys(platforms)){
     const link=$(key+'Tab');
@@ -74,11 +78,12 @@ for(const [key,cfg] of Object.entries(platforms)){
     caption.textContent=label;caption.id=input.id+'-label';file.id=input.id+'-name';
     input.setAttribute('aria-labelledby',caption.id);input.setAttribute('aria-describedby',file.id);
     input.required=i===0;input.accept=accept;
+    input.addEventListener('click',()=>warmPlatform(key));
     const formats=accept.split(',').map(v=>v.slice(1).toUpperCase()).join(' / ');
     file.textContent=formats;action.className='choose';action.textContent='选择文件';action.setAttribute('aria-hidden','true');
     input.onchange=()=>{
       const selected=input.files[0];row.classList.toggle('selected',Boolean(selected));file.textContent=selected?.name||formats;
-      action.textContent=selected?'更换文件':'选择文件';resetResult();updateReadiness();
+      action.textContent=selected?'更换文件':'选择文件';resetResult();updateReadiness();if(selected)warmPlatform(key);
     };
     info.append(caption,file);row.append(info,action,input);(i?more:box).append(row);
   }
@@ -100,8 +105,11 @@ const scripts=new Map();
 function loadScript(path){
   if(!scripts.has(path)){
     const ready=new Promise((resolve,reject)=>{
-      const tag=document.createElement('script');tag.src=path;tag.onload=resolve;
-      tag.onerror=()=>{tag.remove();reject(Error('计算组件加载失败，请检查网页文件或网络后重试。'));};
+      const tag=document.createElement('script');tag.src=path;
+      const fail=()=>{clearTimeout(timer);tag.remove();reject(Error('组件加载失败，请点生成重试，或打开本机版。'));};
+      const timer=setTimeout(fail,60000);
+      tag.onload=()=>{clearTimeout(timer);resolve();};
+      tag.onerror=fail;
       document.head.append(tag);
     }).catch(error=>{scripts.delete(path);throw error;});
     scripts.set(path,ready);
@@ -109,25 +117,32 @@ function loadScript(path){
   return scripts.get(path);
 }
 async function workerMain(){
-  const unpack=s=>typeof s==='string'?Uint8Array.from(atob(s),c=>c.charCodeAt(0)):s;
+  let py;
+  const unpack=s=>typeof s!=='string'?s:typeof Uint8Array.fromBase64==='function'?Uint8Array.fromBase64(s):Uint8Array.from(atob(s),c=>c.charCodeAt(0));
   self.onmessage=async({data})=>{
     try{
       const {assets,files,mode,ocr,manual}=data;
-      self.fetch=async resource=>{
-        const name=(typeof resource==='string'?resource:resource.url||resource.href).split('/').pop();
-        if(!Object.hasOwn(assets,name))throw Error('计算组件缺失：'+name);
-        return new Response(unpack(assets[name]),{headers:{'Content-Type':name.endsWith('.wasm')?'application/wasm':name.endsWith('.json')?'application/json':'application/octet-stream'}});
-      };
-      const py=await loadPyodide({indexURL:'https://local.invalid/engine/',fullStdLib:false});
-      py.unpackArchive(unpack(assets['app.zip']),'zip',{extractDir:'/'});
-      py.unpackArchive(unpack(assets.platform),'zip',{extractDir:'/platform'});
+      if(assets){
+        self.fetch=async resource=>{
+          const name=(typeof resource==='string'?resource:resource.url||resource.href).split('/').pop();
+          if(!Object.hasOwn(assets,name))throw Error('计算组件缺失：'+name);
+          return new Response(unpack(assets[name]),{headers:{'Content-Type':name.endsWith('.wasm')?'application/wasm':name.endsWith('.json')?'application/json':'application/octet-stream'}});
+        };
+        py=await loadPyodide({indexURL:'https://local.invalid/engine/',fullStdLib:false});
+        py.unpackArchive(unpack(assets['app.zip']),'zip',{extractDir:'/'});
+        py.unpackArchive(unpack(assets.platform),'zip',{extractDir:'/platform'});
+        postMessage({ready:true});return;
+      }
       const paths={};
       for(const [role,file] of Object.entries(files)){
         if(/[\\/:\x00]/.test(file.name)||file.name==='.'||file.name==='..')throw Error('请检查文件名');
+        postMessage({step:'read',status:'正在读取 '+file.name});
         const dir='/job/input/'+role;py.FS.mkdirTree(dir);paths[role]=dir+'/'+file.name;
         py.FS.writeFile(paths[role],new Uint8Array(await file.arrayBuffer()));
       }
-      postMessage({status:'正在核对结算明细并生成 Excel…'});
+      postMessage({step:'match',status:'正在核对结算明细并生成 Excel…'});
+      const writing=()=>postMessage({step:'export',status:'正在写入 Excel 工作表和透视数据…'});
+      py.globals.set('_writing',writing);
       py.globals.set('mode',mode);py.globals.set('files_json',JSON.stringify(paths));
       if(mode==='walmart'){
         await py.runPythonAsync("import sys,json\nsys.path[:0]=['/platform','/app','/lib']\nfrom pathlib import Path\nfrom walmart import statement_image,generate\npaths={k:Path(v) for k,v in json.loads(files_json).items() }");
@@ -136,15 +151,18 @@ async function workerMain(){
           try{
             py.runPython("Path('/job/page.jpg').write_bytes(statement_image(paths['pdf']))");
             const jpeg=py.FS.readFile('/job/page.jpg');
+            postMessage({step:'match',status:'正在识别 Walmart 结算单上的三个金额…'});
             controls=await walmartAmounts(jpeg,ocr);
           }catch(e){console.warn(String(e));throw Error('未能识别结算单。请在补充核对资料中按 PDF 填写期初余额、备用金和付款金额，再生成。');}
         }
+        postMessage({step:'match',status:'正在核对 Walmart 交易并生成透视表…'});
         py.globals.set('controls_json',JSON.stringify(controls));
-        await py.runPythonAsync("result=generate(paths,json.loads(controls_json),Path('/job'))");
-      }else await py.runPythonAsync("import sys,json\nsys.path[:0]=['/platform','/app','/lib']\nfrom pathlib import Path\nfrom web_jobs import prepare_job,write_amazon,json_value\nresult=prepare_job(mode,json.loads(files_json))");
+        await py.runPythonAsync("result=generate(paths,json.loads(controls_json),Path('/job'),progress=_writing)");
+      }else await py.runPythonAsync("import sys,json\nsys.path[:0]=['/platform','/app','/lib']\nfrom pathlib import Path\nfrom web_jobs import prepare_job,write_amazon,json_value\nresult=prepare_job(mode,json.loads(files_json),progress=_writing)");
       let meta;
       if(mode==='amazon'){
         const data=JSON.parse(py.runPython("json.dumps(result,default=json_value,ensure_ascii=False)"));
+        writing();
         py.globals.set('layout_json',JSON.stringify(amazonLayout(data)));
         await py.runPythonAsync("dest=Path('/job')/('Amazon_US_'+result['month'][:7].replace('-','')+'_整理.xlsx')\nwrite_amazon(json.loads(layout_json),result,dest)");
         meta={month:data.month.slice(0,7),orderIds:[...new Set(data.rawRows.map(r=>r[data.fields.indexOf('order id')]).filter(Boolean).map(String))],file:py.runPython('str(dest)'),summary:data.month.slice(0,7)+' · '+data.rawRows.length+' 条结算明细',total:Number(data.totals[0]).toFixed(2),review:data.notes.filter(r=>['待核对','待补资料'].includes(r[0])).length};
@@ -153,51 +171,109 @@ async function workerMain(){
     }catch(e){const lines=String(e.message||e).trim().split('\n');postMessage({error:lines.at(-1)||'生成失败'});}
   };
 }
+function coreAssets(){
+  if(globalThis.gcAssets)return Promise.resolve();
+  return canLoadParts()?prepareParts():loadScript('../app/browser/engine-data.js?v=job-progress-1');
+}
+function discardEngine(job){
+  if(!job)return;
+  if(prepared===job)prepared=null;
+  if(progressListener===job.onBytes)progressListener=null;
+  job.cancelled=true;job.worker?.terminate();job.reject?.(Error('已切换计算任务'));
+  if(job.url){URL.revokeObjectURL(job.url);job.url=null;}
+}
+function platformEngine(platform,withOcr){
+  if(prepared?.platform===platform&&prepared.withOcr===withOcr)return prepared;
+  discardEngine(prepared);
+  const job={platform,withOcr,message:'正在准备本地计算组件…'};
+  prepared=job;
+  const status=text=>{
+    if(prepared!==job)return;
+    job.message=text;if(busy)fileProgress.update('engine',text);
+  };
+  const stages={engine:'正在检查计算组件…',ocr:withOcr?'正在准备扫描识别组件…':''};
+  function stage(key,text){
+    stages[key]=text;
+    status(Object.values(stages).filter(Boolean).join('　·　'));
+  }
+  job.onBytes=text=>stage('engine',text);
+  progressListener=job.onBytes;
+  job.ready=(async()=>{
+    const [,,ocr]=await Promise.all([
+      coreAssets().then(()=>stage('engine','计算组件已读取')),
+      Promise.all([loadScript('app-data.js?v=job-progress-1'),platform==='amazon'&&loadScript('amazon-layout.js')]),
+      withOcr?walmartOcrAssets(text=>stage('ocr',text)).then(model=>{stage('ocr','识别组件已读取');return model;}):null
+    ]);
+    if(job.cancelled)throw Error('已切换计算任务');
+    if(progressListener===job.onBytes)progressListener=null;
+    status('正在初始化本地计算环境…');
+    const assets={...globalThis.gcAssets,platform:globalThis.platformArchive};
+    const decode=k=>typeof assets[k]==='string'?Uint8Array.from(atob(assets[k]),c=>c.charCodeAt(0)):assets[k];
+    const code=[ocr?ocr.source:'','\n',withOcr?walmartAmounts.toString():'','\n',decode('pyodide.asm.js'),decode('pyodide.js'),platform==='amazon'?amazonLayout.toString():'','('+workerMain.toString()+')();'];
+    delete assets['pyodide.asm.js'];delete assets['pyodide.js'];
+    job.url=URL.createObjectURL(new Blob(code,{type:'text/javascript'}));
+    job.worker=new Worker(job.url);
+    let timer;
+    try{
+      await new Promise((resolve,reject)=>{
+        timer=setTimeout(()=>reject(Error('本地计算环境启动超时，请点生成重试。')),60000);
+        job.reject=reject;job.worker.onerror=e=>reject(Error(e.message||'本地计算组件无法启动'));
+        job.worker.onmessage=({data})=>data.ready?resolve():reject(Error(data.error||'计算组件初始化失败'));
+        job.worker.postMessage({assets});
+      });
+    }finally{clearTimeout(timer);}
+    job.reject=null;job.ocr=ocr?{wasm:ocr.wasm,english:ocr.english}:null;
+    status('计算组件已就绪。');
+  })().catch(error=>{discardEngine(job);throw error;});
+  return job;
+}
+function warmPlatform(platform){
+  if(busy||platform!==mode)return;
+  if(platform==='walmart'&&!$('walmart-pdf').files.length){
+    coreAssets().catch(()=>{});return;
+  }
+  const withOcr=platform==='walmart'&&['opening','reserve','paid'].every(k=>!$('wm-'+k).value);
+  const job=platformEngine(platform,withOcr);
+  job.ready.catch(()=>{});
+}
 async function buildMonthly(event){
   event?.preventDefault();if(busy||!$('monthly').reportValidity())return;
   busy=true;
   resetResult();
+  fileProgress.start($('run').parentElement,'正在准备本次工作簿…');
   $('monthly').setAttribute('aria-busy','true');document.querySelector('.month-shell nav').inert=true;
   const files=Object.fromEntries([...document.querySelectorAll('[data-platform="'+mode+'"] input[type=file]')].filter(i=>i.files.length).map(i=>[i.dataset.role,i.files[0]]));
   const controls=[...document.querySelectorAll('input:not(:disabled), button')];controls.forEach(e=>e.disabled=true);
-  $('status').textContent='正在启动本地计算组件…';
-  let worker,url;
+  let job;
   try{
-    let manual=null,ocr=null;
+    let manual=null;
     if(mode==='walmart'&&!manual){
       const entries=['opening','reserve','paid'].map(k=>[k,$('wm-'+k).value]);
       if(entries.some(([,v])=>v!=='')){
         if(entries.some(([,v])=>v===''))throw Error('手工核对时请填齐三个金额，零金额请填 0。');
         manual=Object.fromEntries(entries);
-      }else ocr=await walmartOcrAssets();
+      }
     }
-    const dependencies=['app-data.js?v=walmart-summary-1'];
-    if(mode==='amazon')dependencies.push('amazon-layout.js');
-    const engine=globalThis.gcAssets?Promise.resolve():canLoadParts()?prepareParts():loadScript('../app/browser/engine-data.js?v=wps-cache-1');
-    progressListener=message=>{$('status').textContent=message;};
-    if(partsMessage)progressListener(partsMessage);
-    try{await Promise.all([engine,...dependencies.map(loadScript)]);}finally{progressListener=null;}
-    $('status').textContent='计算组件已加载，正在启动本地计算…';
-    const assets={...globalThis.gcAssets,platform:globalThis.platformArchive};
-    const decode=k=>new TextDecoder().decode(typeof assets[k]==='string'?Uint8Array.from(atob(assets[k]),c=>c.charCodeAt(0)):assets[k]);
-    const code=[ocr?ocr.source:'', '\n',mode==='walmart'?walmartAmounts.toString():'','\n',decode('pyodide.asm.js'),decode('pyodide.js'),mode==='amazon'?amazonLayout.toString():'','('+workerMain.toString()+')();'];
-    delete assets['pyodide.asm.js'];delete assets['pyodide.js'];
-    url=URL.createObjectURL(new Blob(code,{type:'text/javascript'}));worker=new Worker(url);
+    job=platformEngine(mode,mode==='walmart'&&!manual);
+    fileProgress.update('engine',job.message);
+    await job.ready;
+    fileProgress.update('read','正在读取所选账单文件…');
     const res=await new Promise((resolve,reject)=>{
-      worker.onerror=e=>reject(Error(e.message||'计算组件无法启动'));
-      worker.onmessage=({data})=>{if(data.status)$('status').textContent=data.status;else if(data.error)reject(Error(data.error));else resolve(data);};
-      worker.postMessage({assets,files,mode,manual,ocr:ocr?{wasm:ocr.wasm,english:ocr.english}:null});
+      job.worker.onerror=e=>reject(Error(e.message||'计算组件运行失败'));
+      job.worker.onmessage=({data})=>{if(data.status)fileProgress.update(data.step,data.status);else if(data.error)reject(Error(data.error));else resolve(data);};
+      job.worker.postMessage({files,mode,manual,ocr:job.ocr});
     });
     const blob=new Blob([res.bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
     const downloadURL=URL.createObjectURL(blob);
     results.set(mode,{blob,url:downloadURL,name:res.name,description:res.summary+' · 结算净额 '+res.total+' · 核对记录 '+res.review+' 条'});
     showResult();
+    fileProgress.done(res.name+' 已生成。');
     if(mode==='walmart'){$('status').textContent='生成完成，可下载 Excel 查看透视表与打款核对。';return;}
     const stored=await MonthBook.put(mode,res.month,{description:res.summary+' · 净额 '+res.total,orders:res.orderIds});
     $('status').textContent=stored?'生成完成。本月订单可在「库存核对」查看谷仓出库依据。':'生成完成。浏览器未能保存本次月结记录，请下载 Excel。';
-  }catch(e){$('status').dataset.kind='error';$('status').textContent='无法生成：'+e.message;}
+  }catch(e){fileProgress.fail(e.message);$('status').dataset.kind='error';$('status').textContent='无法生成：'+e.message;}
   finally{
-    if(worker)worker.terminate();if(url)URL.revokeObjectURL(url);
+    discardEngine(job);
     busy=false;$('monthly').removeAttribute('aria-busy');document.querySelector('.month-shell nav').inert=false;
     controls.forEach(e=>e.disabled=false);updateReadiness();
     if(platformFromHash()!==mode)showPlatform(platformFromHash());

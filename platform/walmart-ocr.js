@@ -30,14 +30,21 @@ async function walmartAmounts(jpeg, assets) {
   }
 }
 
-async function walmartOcrAssets() {
-  await loadScript('../app/browser/ocr/assets.js');
+let walmartModel;
+function walmartOcrAssets(progress){
+  if(!walmartModel)walmartModel=unpackWalmartOcr(progress).catch(error=>{
+    walmartModel=null;throw error;
+  });
+  return walmartModel;
+}
+async function unpackWalmartOcr(progress){
+  if(location.protocol==='file:')await loadScript('../app/browser/ocr/assets.js');
+  else await loadOcrBundle('../app/browser/ocr/assets.js?v=ocr-v1',progress);
   const unpack = async value => {
-    const bytes = Uint8Array.from(atob(value),c=>c.charCodeAt(0));
+    const bytes=typeof Uint8Array.fromBase64==='function'?Uint8Array.fromBase64(value):Uint8Array.from(atob(value),c=>c.charCodeAt(0));
     return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
   };
-  const {code,wasm,english} = globalThis.gcOcrAssets;
-  const [source,binary,model] = await Promise.all([code,wasm,english].map(unpack));
+  const {code,wasm,english}=globalThis.gcOcrAssets;
+  const [source,binary,model]=await Promise.all([code,wasm,english].map(unpack));
   return {source:new TextDecoder().decode(source),wasm:binary,english:model};
 }
-

@@ -209,7 +209,7 @@ def load_returns(wb,path,relevant):
         dest.append(record);by_item[text(order),text(sku)].append(record)
     source.close();format_sheet(dest,[26,26,26,24,24,20,20,26]);return by_item
 
-def generate(source,orders_path,outdir,gateway=None,returns=None):
+def generate(source,orders_path,outdir,gateway=None,returns=None,progress=None):
     wb=load_workbook(source)
     by_name={normalized(s.title):s for s in wb}
     try: detail,stm,report,pay=[by_name[key(x)] for x in ('Order details','Statements','Reports','Payments')]
@@ -471,6 +471,7 @@ def generate(source,orders_path,outdir,gateway=None,returns=None):
     for s in (detail,stm,pay,orders):
         for c in s[1]:
             if idfield(c.value):s.column_dimensions[c.column_letter].width=25
+    if progress:progress()
     ledger=source_sheet(wb,"结算透视底表",["月份","商品简称","SKU ID","币种","订单或调整单号","结算单 ID","交易类型","核算数量",
                       "收入","费用","调整","另列运费","结算净额","来源文件","原始页签","源行号"],pivot_rows)
     pivot(wb,wb.create_sheet("结算透视"),"TikTok 收支明细（"+currency+"）",ledger,"商品简称",["收入","费用","调整","另列运费","结算净额"],["交易类型","币种"])

@@ -77,3 +77,30 @@ function prepareParts(){
   }
   return partsPromise;
 }
+
+async function loadOcrBundle(path,progress,signal){
+  if(globalThis.gcOcrAssets)return;
+  const url=new URL(path,document.baseURI).href;
+  let cache;
+  try{cache=await caches.open('gucang-invoice-ocr-v1');}catch{}
+  function parse(bundle){
+    const text=bundle.trimEnd(),marker='globalThis.gcOcrAssets=';
+    const start=text.indexOf(marker);
+    if(start<0||!text.endsWith(';'))throw Error('识别组件不完整，请重试。');
+    const assets=JSON.parse(text.slice(start+marker.length,-1));
+    if(!assets.code||!assets.wasm||!assets.english)throw Error('识别组件缺少模型，请重试。');
+    return assets;
+  }
+  try{
+    const hit=await cache?.match(url);
+    if(hit){
+      globalThis.gcOcrAssets=parse(await hit.text());
+      progress('正在使用已保存的扫描识别组件…');
+      return;
+    }
+  }catch{}
+  if(signal?.aborted)throw Error('已取消下载。');
+  const blob=await fetchPart(url,bytes=>progress('正在下载扫描识别组件 · 已接收 '+(bytes/1000000).toFixed(1)+' MB'),signal);
+  globalThis.gcOcrAssets=parse(await blob.text());
+  try{await cache?.put(url,new Response(blob));}catch{}
+}

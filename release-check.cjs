@@ -25,7 +25,8 @@ const root=__dirname, expected=cfg.expected;
     await page.locator('#stockBatch').setInputFiles(orderFiles);
     assert.equal(await page.locator('#orders').evaluate(e=>e.files.length),1);
     if(orderFiles.length===2)assert.equal(await page.locator('#orders_extra').evaluate(e=>e.files.length),1);
-    await page.locator('#stockRun').click();await page.locator('#stockLinks a').first().waitFor();console.log('Stock data generated.',await page.locator('#monthCards').innerText());
+    assert.equal(await page.locator('.job-progress:visible,#feeProgress:visible').count(),0);
+    await page.locator('#stockRun').click();await page.locator('#stockLinks a').first().waitFor();await page.locator('#stock .job-progress[data-state=done]').waitFor();
     if(process.argv.includes('--stock-only')){
       const links=page.locator('#stockLinks');
       for(const [name,path] of Object.entries(cfg.stockOutputs||{})){
@@ -42,6 +43,7 @@ const root=__dirname, expected=cfg.expected;
       const custom=page.waitForEvent('download');
       await editor.getByRole('button',{name:'导出自定义透视 Excel'}).click();
       const customized=await custom;
+      await editor.locator('.job-progress[data-state=done]').waitFor();
       assert.ok(customized.suggestedFilename().endsWith('_自定义透视.xlsx'));
       if(cfg.customOutput)await customized.saveAs(cfg.customOutput);
       const overview=page.waitForEvent('popup');
@@ -70,10 +72,22 @@ const root=__dirname, expected=cfg.expected;
       assert.equal(await report.getByText('仅动态上架 · 件',{exact:true}).count(),0);
       await report.getByRole('button',{name:'月结差异',exact:true}).click();
       await report.getByText('业务单与动态 · 逐单对照').waitFor();
+      const csv=report.waitForEvent('download');
+      await report.locator('#csv').click();
+      assert.ok((await csv).suggestedFilename().endsWith('.csv'));
+      await report.locator('.job-progress[data-state=done]').waitFor();
+      await report.getByRole('button',{name:'平台发货与收入',exact:true}).click();
+      const account=report.waitForEvent('download');
+      await report.locator('#saveAcct').click();
+      assert.ok((await account).suggestedFilename().endsWith('.json'));
+      await report.locator('.job-progress[data-state=done]').filter({hasText:'生成 JSON'}).waitFor();
       console.log('Stock reconciliation, receipt summary and downloads verified at',base);
       return;
     }
-    await page.getByText(expected.shipment,{exact:true}).waitFor();await page.getByText('已导入期末快照',{exact:true}).waitFor();console.log('Stock quantity, coverage and closing snapshot verified.');
+    const stockRecord=await page.evaluate(async month=>(await MonthBook.all()).get('stock/'+month),cfg.stock.month);
+    const shipment=await page.evaluate(record=>CostModel.shipment(record),stockRecord);
+    assert.equal(shipment,expected.shipment);assert.ok(!stockRecord['快照提示']?.['期末']);
+
     }
     await page.goto(base+'/index.html?v=fee-summary-8#analysis');
     await page.locator('#feeEvidence').waitFor();
@@ -123,7 +137,7 @@ const root=__dirname, expected=cfg.expected;
       assert.ok(total.includes(expected.usd));
     }
     await page.reload();await page.locator('#lastFeeLinks a').waitFor();
-    assert.match(await page.locator('#feeProgressTitle').innerText(),/上次处理/);
+    assert.ok(await page.locator('#feeProgress').isHidden());
     console.log('Fee report and download verified at',base);
     if(process.argv.includes('--pivot-only'))return;
     for(const mode of ['amazon','tiktok']){

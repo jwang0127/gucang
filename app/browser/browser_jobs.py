@@ -360,7 +360,9 @@ def handle(cmd,progress=None):
         return {**({"board":fee_board.from_prepared(data)} if mode=="fee" else {"blocks":blocks}),"files":[[str(ROOT/name),name]],"totals":" · ".join(c+" "+format(sum(r[j+2] for r in data["groups"]),",.2f") for j,c in enumerate(data["currencies"])),"issues":len(data["issues"])}
     cfg={k:str(ROOT/"input"/k/file) for k,file in cmd["inputs"].items()}
     cfg.update(month=cmd["month"],output=str(HISTORY))
+    if progress:progress("match","正在核对库存动态与入库、发货、退货单据…")
     dest=reconcile.run(cfg);data=json.loads((dest/"data.json").read_text())
+    if progress:progress("export","正在生成月结透视 Excel…")
     stock_book(data,dest/"月结透视.xlsx")
     history={}
     for p in [dest.parent/"本月快照.json",dest.parent/"退货归档.json",dest/"data.json"]:

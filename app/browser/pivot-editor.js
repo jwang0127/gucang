@@ -8,7 +8,7 @@ const PivotEditor = (() => {
     else{
       if(!fallback)fallback=new Promise((resolve,reject)=>{
         const tag=document.createElement('script');
-        tag.src=new URL('engine-data.js?v=wps-cache-1',directory);
+        tag.src=new URL('engine-data.js?v=job-progress-1',directory);
         tag.onload=resolve;tag.onerror=()=>{tag.remove();reject(Error('计算组件读取失败'));};
         document.head.append(tag);
       }).catch(e=>{fallback=null;throw e;});
@@ -35,8 +35,9 @@ const PivotEditor = (() => {
           const options=JSON.parse(await py.runPythonAsync("import sys,json\nsys.path[:0]=['/app','/lib']\nimport pivot_editor\njson.dumps(pivot_editor.source_options('/result.xlsx'),ensure_ascii=False)"));
           postMessage({options});
         }else{
+          py.globals.set('_progress',(step,message)=>postMessage({step,message}));
           py.globals.set('selection',JSON.stringify(data.selection));
-          await py.runPythonAsync("pivot_editor.export('/result.xlsx',json.loads(selection),'/custom.xlsx')");
+          await py.runPythonAsync("pivot_editor.export('/result.xlsx',json.loads(selection),'/custom.xlsx',progress=_progress)");
           const bin=py.FS.readFile('/custom.xlsx');
           postMessage({bin},[bin.buffer]);
         }
@@ -58,7 +59,9 @@ const PivotEditor = (() => {
     for(const [label,id] of [['1,234.56','4'],['1,235','3'],['1234.56','2'],['1235','1']])format.add(new Option(label,id));
     const run=document.createElement('button');run.type='button';run.textContent='导出自定义透视 Excel';fields.append(run);
     let worker,url,fileUrl,options=[],version=0;
+    const progress=createJobProgress({read:'读取底表',group:'按字段汇总',export:'生成 Excel'});
     function stop(){
+      progress.hide();
       version++;worker?.terminate();worker=null;
       if(url)URL.revokeObjectURL(url);if(fileUrl)URL.revokeObjectURL(fileUrl);
       url=null;fileUrl=null;fields.hidden=true;
@@ -84,9 +87,10 @@ const PivotEditor = (() => {
         const code=['pyodide.asm.js','pyodide.js'].map(k=>typeof assets[k]==='string'?atob(assets[k]):assets[k]);
         url=URL.createObjectURL(new Blob([...code,'\n('+workerMain.toString()+')()'],{type:'text/javascript'}));
         worker=new Worker(url);
-        worker.onerror=e=>{note.textContent=e.message||'读取失败，请合起后重试。';run.disabled=false;};
+        worker.onerror=e=>{progress.fail(e.message||'生成失败');note.textContent=e.message||'读取失败，请合起后重试。';run.disabled=false;};
         worker.onmessage=({data})=>{
-          if(data.error){note.textContent=data.error;run.disabled=false;return;}
+          if(data.step){progress.update(data.step,data.message);return;}
+          if(data.error){progress.fail(data.error);note.textContent=data.error;run.disabled=false;return;}
           if(data.options){
             options=data.options;note.textContent=options.length?'':'本期工作簿没有可调整的透视数据。';
             if(!options.length)return;
@@ -96,7 +100,7 @@ const PivotEditor = (() => {
             if(fileUrl)URL.revokeObjectURL(fileUrl);
             fileUrl=URL.createObjectURL(new Blob([data.bin],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
             const a=document.createElement('a');a.href=fileUrl;a.download=name.replace(/\.xlsx$/i,'')+'_自定义透视.xlsx';
-            a.textContent='下载自定义透视 Excel';note.replaceChildren(a);a.click();run.disabled=false;
+            a.textContent='下载自定义透视 Excel';note.replaceChildren(a);a.click();progress.done('自定义透视 Excel 已生成。');run.disabled=false;
           }
         };
         const pack={...assets};delete pack['pyodide.asm.js'];delete pack['pyodide.js'];
@@ -104,7 +108,9 @@ const PivotEditor = (() => {
       }catch(e){note.textContent=e.message;}
     };
     run.onclick=()=>{
-      const opt=options[source.selectedIndex];run.disabled=true;note.textContent='正在保留明细并生成数据透视表…';
+      if(run.disabled)return;
+      progress.start(fields,'正在读取所选工作表的明细…');
+      const opt=options[source.selectedIndex];run.disabled=true;note.textContent='';
       worker.postMessage({selection:{file:name,source:opt.name,ref:opt.ref,group:group.value,value:value.value,format:format.value}});
     };
     box.dispose=stop;

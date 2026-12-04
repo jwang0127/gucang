@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="zh-CN" data-engine="app/browser/engine-data.js?v=wps-cache-1">
+<html lang="zh-CN" data-engine="app/browser/engine-data.js?v=job-progress-1">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file: 'wasm-unsafe-eval'; worker-src blob:; style-src 'self' file:; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
   <title>月结 · 谷仓费用合并</title><link rel="stylesheet" href="app/browser/workspace.css?v=progress-history-1">
-<link rel="stylesheet" href="app/browser/navigation.css?v=issue-links-1"><link rel="stylesheet" href="app/browser/cost-board.css?v=2"><link rel="stylesheet" href="app/browser/pivot-editor.css?v=1"></head>
+<link rel="stylesheet" href="app/browser/navigation.css?v=issue-links-1"><link rel="stylesheet" href="app/browser/cost-board.css?v=job-progress-1"><link rel="stylesheet" href="app/browser/pivot-editor.css?v=1"><link rel="stylesheet" href="app/browser/job-progress.css?v=1"></head>
 <body>
 <header class="month-shell"><a class="month-brand" href="index.html" aria-label="月结首页"><i class="mark" aria-hidden="true"><b></b><b></b><b></b></i>月结</a>
 <nav aria-label="月结业务"><div class="month-group" role="group" aria-labelledby="warehouse-group"><span id="warehouse-group">谷仓</span><a id="feeTab" href="#fee" aria-current="page">费用合并</a><a id="stockTab" href="#stock">库存核对</a></div>
@@ -15,7 +15,6 @@
 <a href="https://pcn11co6xis9.feishu.cn/wiki/Jj6kww6clibPtzkNmQOc6POjnvb" target="_blank" rel="noopener noreferrer">月结各平台问题底表 ↗</a>
 <a href="https://pcn11co6xis9.feishu.cn/wiki/TsmdweK4Li7Y9NkTa97ci4JAnJy" target="_blank" rel="noopener noreferrer">月结各平台问题汇总 ↗</a></div>
 
-  <section class="month-overview" aria-labelledby="monthBoardTitle"><header><h2 id="monthBoardTitle">月结进度</h2><input type="month" id="boardMonth" aria-label="查看核对月份"></header><div id="monthCards"></div></section>
   <section id="fee" aria-labelledby="feeTitle">
     <header class="intro"><h1 id="feeTitle">谷仓费用合并</h1><p>按账期合并费用，按币种核对发票。</p></header>
     <div class="layout"><div class="work">
@@ -27,6 +26,10 @@
       <details id="selection" hidden><summary>已选文件</summary><ul id="billList"></ul><button id="clearBills" type="button">清空选择</button></details>
       <div class="inputs"><label for="feeEvidence"><strong>按 SKU 拆分的业务单据</strong> · 可多选</label><input id="feeEvidence" type="file" accept=".xlsx" multiple><small>选择订单列表、退货列表、入库单列表和仓租 SKU 明细，可分次从不同文件夹添加，支持跨期导出。退货按退货单号查申报商品，拦截按 Associated Order No 查订单渠道，调拨按目的仓入库单的跟踪号和上架件数核对。月初仓租可能需补上月最后一天。下载后可在「归属复核」查看匹配来源，在「待确认」查看缺什么资料。</small><details id="evidenceList" hidden><summary id="evidenceCount"></summary><ul id="evidenceNames"></ul><button id="clearEvidence" type="button">清空业务单据</button></details></div>
       <details><summary>关联历史核对资料 <em>可选</em></summary><p>可选择库存月结生成的 data.json，或以往保存的已核资料 JSON。</p><input type="file" id="importData" multiple accept=".json" aria-label="历史核对资料"></details>
+
+      <div id="lastFeeLinks" class="outputs" aria-label="上次生成的费用工作簿"></div>
+      <div id="reviewBox" hidden><h2>发票识别结果</h2><p>系统读取票面并匹配账单。点击文件名可对照原票；留空的字段会在工作簿中标为待核。</p><div class="table-scroll" tabindex="0" aria-label="发票清单"><table><thead><tr><th>文件</th><th>对应账单</th><th>发票号</th><th>币种</th><th>票面金额</th></tr></thead><tbody id="review"></tbody></table></div></div>
+      <div class="actions"><button class="primary" id="feeRun">生成费用工作簿</button></div>
       <section id="feeProgress" aria-label="费用合并进度" hidden>
         <header><strong id="feeProgressTitle">本次处理进度</strong><span id="feePhase" role="status"></span></header>
         <ol><li data-step="engine">准备工具</li><li data-step="scan">读取文件</li><li data-step="review">复核发票</li><li data-step="merge">合并费用</li><li data-step="export">生成 Excel</li></ol>
@@ -35,11 +38,9 @@
         <button type="button" id="retryFee" hidden>重新尝试</button>
         <button type="button" id="skipOcr" hidden>跳过本次发票识别，直接生成待核工作簿</button>
       </section>
-      <div id="lastFeeLinks" class="outputs" aria-label="上次生成的费用工作簿"></div>
-      <div id="reviewBox" hidden><h2>发票识别结果</h2><p>系统读取票面并匹配账单。点击文件名可对照原票；留空的字段会在工作簿中标为待核。</p><div class="table-scroll" tabindex="0" aria-label="发票清单"><table><thead><tr><th>文件</th><th>对应账单</th><th>发票号</th><th>币种</th><th>票面金额</th></tr></thead><tbody id="review"></tbody></table></div></div>
-      <div class="actions"><button class="primary" id="feeRun">生成费用工作簿</button></div><div id="feeLinks" class="outputs"></div>
+<div id="feeLinks" class="outputs"></div>
     </div><aside><h2>谷仓原始资料</h2><p class="source-shortcuts"><a href="https://oms.goodcang.com/finance/billing" target="_blank" rel="noopener noreferrer">下载账单 ↗</a> · <a href="https://oms.goodcang.com/finance/invoice" target="_blank" rel="noopener noreferrer">下载发票 ↗</a> · <a href="https://oms.goodcang.com/finance/warehouse_rent" target="_blank" rel="noopener noreferrer">仓租 SKU 明细 ↗</a></p><div class="filetree" aria-label="账单目录示例"><strong>月度账单</strong><ul><li>上半月账期<ul><li>原始账单 <b>XLSX</b></li><li>对应发票 <b>PDF</b></li></ul></li><li>下半月账期<ul><li>原始账单 <b>XLSX</b></li><li>对应发票 <b>PDF</b></li></ul></li></ul></div><div class="aside-note">ZIP 可直接导入。多期发票可一起导入。系统会按申请单和各币种票面合计匹配对应账单。</div><div id="localFee"></div></aside></div>
-    <details class="board-section"><summary>打开已生成的费用底表</summary><label for="savedFeeReport">选择费用汇总工作簿</label> <input id="savedFeeReport" type="file" accept=".xlsx"><p id="savedFeeStatus" role="status"></p></details>
+    <details class="board-section"><summary>打开已生成的费用底表</summary><label>查看月份 <input type="month" id="boardMonth"></label> <label for="savedFeeReport">选择费用汇总工作簿</label> <input id="savedFeeReport" type="file" accept=".xlsx"><p id="savedFeeStatus" role="status"></p></details>
     <section class="board-section" id="feeReport" hidden><h2 id="feeReportTitle"></h2><div id="feeReportTables" class="pivot-grid"></div></section>
   </section>
   <section id="stock" hidden aria-labelledby="stockTitle">
@@ -52,14 +53,15 @@
     <details id="extraRoles"><summary>补期初、FOB 或跨月单据 <em>可选</em></summary><div class="inputs" id="stockOptional"></div></details>
     <div class="actions"><button class="primary" id="stockRun">生成库存核对报告</button></div><div id="stockLinks" class="outputs"></div><div id="lastStock" class="outputs"></div></div>
     <aside><h2>核对结果</h2><dl><dt>库存透视看板 <b>XLSX</b></dt><dd>按物理仓、平台和商品查看期末库存、发货与退货。</dd><dt>逐单对照报告 <b>HTML</b></dt><dd>按单号追踪数量差、商品编码差和原表行号。</dd></dl><div class="aside-note">首次核对可补充上月末快照，用于验证期初余额。</div><details><summary>从谷仓导出任务取数</summary><p><a href="app/browser/warehouse-export-helper.zip" download>下载 Edge 取数助手</a>。解压后，在 Edge 扩展页打开开发人员模式并加载该文件夹。在已登录的谷仓「导出任务」中收集文件，返回这里选择下载批次文件夹。</p></details><div id="localStock"></div></aside></div>
-    <details class="board-section"><summary>平台结算订单与谷仓出库</summary><div id="sharedOrders"></div></details>
+    <details class="board-section"><summary>平台结算订单与谷仓出库</summary><label>查看月份 <input type="month" id="ordersMonth"></label><div id="sharedOrders"></div></details>
   </section>
   <p id="status" role="status" aria-live="polite" aria-atomic="true"></p>
 </main>
 <footer class="rail"><span>月结</span><span>按业务单据汇总 v2</span><span>文件仅在当前浏览器中处理</span></footer>
+<script src="app/browser/job-progress.js?v=1"></script>
 <script src="app/browser/month-book.js?v=1"></script>
-<script src="app/browser/engine/manifest.js?v=wps-cache-1"></script>
-<script src="app/browser/pivot-editor.js?v=wps-cache-1"></script>
-<script src="app/browser/engine-loader.js?v=retry-2"></script>
-<script src="app/browser/invoice-ocr.js?v=cache-3"></script>
-<script src="app/browser/client.js?v=ship-wps-1"></script><script src="app/browser/cost-model.js?v=evidence-3"></script><script src="app/browser/cost-board.js?v=evidence-4"></script></body></html>
+<script src="app/browser/engine/manifest.js?v=job-progress-1"></script>
+<script src="app/browser/pivot-editor.js?v=job-progress-1"></script>
+<script src="app/browser/engine-loader.js?v=parallel-1"></script>
+<script src="app/browser/invoice-ocr.js?v=shared-ocr-1"></script>
+<script src="app/browser/client.js?v=job-progress-1"></script><script src="app/browser/cost-model.js?v=evidence-3"></script><script src="app/browser/cost-board.js?v=job-progress-1"></script></body></html>

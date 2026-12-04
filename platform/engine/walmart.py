@@ -276,7 +276,7 @@ def summary_tables(wb, ws, detail, rows, reserve, selections, pivot):
     return report
 
 
-def generate(files, controls, dest):
+def generate(files, controls, dest, progress=None):
     # Reuse the site's native Excel pivot writer, also bundled for offline use.
     from browser_jobs import pivot, sheet
     current, pdf = files['csv'], files['pdf']
@@ -298,6 +298,7 @@ def generate(files, controls, dest):
         rows.extend(prior_adjustments(prior, opening))
     estimated = current_net + opening + reserve
     difference = max(estimated, ZERO) - paid
+    if progress:progress()
     wb = Workbook()
     ws = wb.active
     ws.title = '汇总'

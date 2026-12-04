@@ -2,7 +2,7 @@
 const boardMonth=el('boardMonth'), formatMoney=new Intl.NumberFormat('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
 let loadToken=0;
 const formatCents=n=>formatMoney.format(n/100);
-function setBoardMonth(month){boardMonth.value=month;try{localStorage.setItem('cost-view-month',month);}catch{}}
+function setBoardMonth(month){boardMonth.value=el('ordersMonth').value=month;try{localStorage.setItem('cost-view-month',month);}catch{}}
 try{boardMonth.value=localStorage.getItem('cost-view-month')||el('month').value;}catch{boardMonth.value=el('month').value;}
 function node(tag,content){const e=document.createElement(tag);if(content!==undefined)e.textContent=content;return e;}
 function showTable(id,headers,rows){
@@ -52,16 +52,8 @@ function renderResult(month,report){
 async function refreshBoard(){
   const version=++loadToken,records=await MonthBook.all();
   if(version!==loadToken)return;
-  const month=boardMonth.value,stock=records.get('stock/'+month),summary=records.get('fee/'+month);
+  const month=boardMonth.value;
   const report=records.get('fee-report/'+month);
-  const cards=[
-    ['账票核对',!summary?'待导入费用':summary.invoice.length&&summary.invoice.every(v=>v==='相符')?'各账期原币差额为 0':'待复核发票'],
-    ['费用底表',report?'已生成按单据汇总':summary?'重新生成可查看新版汇总':'待生成'],
-    ['出库核对',stock?CostModel.shipment(stock):'待导入库存'],
-    ['期末库存',stock?(stock['快照提示']?.['期末']?'期末快照待补':(stock['余额']||[]).some(r=>r['良品差']||r['不良差'])?'余额有差异':'已导入期末快照'):'待导入快照'],
-    ...['amazon','tiktok'].map(k=>[k==='amazon'?'Amazon 月结':'TikTok 月结',records.get(k+'/'+month)?.description||'待生成'])
-  ];
-  el('monthCards').replaceChildren(...cards.map(([k,v])=>{const div=node('div');div.append(node('strong',k),node('small',v));return div;}));
   renderResult(month,report);
   if(location.hash==="#stock")renderOrders(month,records,CostModel.index(records));
 }
@@ -83,7 +75,10 @@ el('savedFeeReport').onchange=async e=>{
     setBoardMonth(report.month);await refreshBoard();status.textContent='已读取 '+file.name;
   }catch(err){status.textContent='无法读取：'+err.message;}finally{main.inert=false;}
 };
-boardMonth.onchange=()=>{if(boardMonth.value){setBoardMonth(boardMonth.value);refreshBoard();}};
+el('ordersMonth').value=boardMonth.value;
+for(const input of [boardMonth,el('ordersMonth')])input.onchange=()=>{
+  if(input.value){setBoardMonth(input.value);refreshBoard();}
+};
 window.addEventListener('focus',refreshBoard);
 window.addEventListener('hashchange',refreshBoard);
 (async()=>{

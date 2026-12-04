@@ -49,7 +49,7 @@ def source_options(filename):
         return [item for item in options.values() if item["measures"]]
 
 
-def export(filename, selection, dest):
+def export(filename, selection, dest, progress=None):
     options=source_options(filename)
     opt=next(x for x in options if x["name"]==selection["source"] and x["ref"]==selection["ref"])
     key,measure=selection["group"],selection["value"]
@@ -71,6 +71,7 @@ def export(filename, selection, dest):
         base=sheet(wb,"透视底表",[*opt["fields"],trace],([*row,i] for i,row in enumerate(data,top+1)))
     finally:
         original.close()
+    if progress:progress("group","正在按所选字段汇总明细…")
     pivot(wb,display,key+" / "+measure,base,key,[measure])
     display["A2"]="来源："+selection["file"]+" / "+opt["name"]+" / "+opt["ref"]
     if display._pivots:
@@ -79,5 +80,6 @@ def export(filename, selection, dest):
         table.dataFields[0].numFmtId=fmt_id
         for row in display.iter_rows(min_row=5,min_col=2,max_col=2):
             row[0].number_format=BUILTIN_FORMATS[fmt_id]
+    if progress:progress("export","正在写入底表和自定义透视表…")
     wb.save(dest)
 

@@ -1,0 +1,9 @@
+.job-progress{margin:12px 0;padding:14px 16px;border:1px solid #bacadd;border-radius:6px;background:#f5f8fc;color:#20364f;text-align:left}
+.job-progress header{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.job-progress small{font-variant-numeric:tabular-nums;color:#526680}
+.job-progress ol{display:flex;flex-wrap:wrap;gap:6px 12px;list-style:none;margin:12px 0 6px;padding:0}
+.job-progress li{flex:1 1 80px;border-top:3px solid #cbd4df;padding-top:5px;color:#526680;font-size:13px}
+.job-progress li[data-state=running]{border-color:#2867a5;color:#164c84;font-weight:700}
+.job-progress li[data-state=done]{border-color:#46758f}
+.job-progress li[data-state=error]{border-color:#ad4734;color:#883424}
+.job-progress p{margin:6px 0 0;font-size:14px;overflow-wrap:anywhere}
