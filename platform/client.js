@@ -184,7 +184,7 @@ async function buildMonthly(event,filters=null){
     }
     const dependencies=['app-data.js?v=walmart-summary-1'];
     if(mode==='amazon')dependencies.push('amazon-layout.js');
-    const engine=globalThis.gcAssets?Promise.resolve():canLoadParts()?prepareParts():loadScript('../app/browser/engine-data.js?v=editable-1');
+    const engine=globalThis.gcAssets?Promise.resolve():canLoadParts()?prepareParts():loadScript('../app/browser/engine-data.js?v=wps-cache-1');
     progressListener=message=>{$('status').textContent=message;};
     if(partsMessage)progressListener(partsMessage);
     try{await Promise.all([engine,...dependencies.map(loadScript)]);}finally{progressListener=null;}

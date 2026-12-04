@@ -42,6 +42,14 @@ function browserWorker(){
     if(typeof p!=='string'||p.split('/').some(s=>!s||s==='.'||s==='..'||/[\\:\u0000]/.test(s)))throw Error('文件路径不正确');
     return p;
   }
+  async function readLocal(file,asText=false){
+    try{return asText?await file.text():await file.arrayBuffer();}
+    catch(error){
+      if(['NotFoundError','NotReadableError'].includes(error.name))
+        throw Error('无法读取「'+file.name+'」，请从文件当前位置重新选择后再生成。');
+      throw error;
+    }
+  }
   function put(path,data){
     py.FS.mkdirTree(path.slice(0,path.lastIndexOf('/')));
     py.FS.writeFile(path,data);
@@ -52,18 +60,18 @@ function browserWorker(){
       await starting;
       if(req.evidence){
         await py.runPythonAsync("shutil.rmtree('/evidence',ignore_errors=True)");
-        for(const [i,f] of req.evidence.entries())put('/evidence/'+i+'/'+safePath(f.name),new Uint8Array(await f.arrayBuffer()));
+        for(const [i,f] of req.evidence.entries())put('/evidence/'+i+'/'+safePath(f.name),new Uint8Array(await readLocal(f)));
       }
-      if(req.boardFile)put('/tmp/fee-board.xlsx',new Uint8Array(await req.boardFile.arrayBuffer()));
+      if(req.boardFile)put('/tmp/fee-board.xlsx',new Uint8Array(await readLocal(req.boardFile)));
       if(req.files){
         await py.runPythonAsync("shutil.rmtree('/job',ignore_errors=True)\nPath('/job/input').mkdir(parents=True)\njobs.fees.KNOWN=_original_reference");
-        for(const [path,file] of req.files)put('/job/input/'+safePath(path),new Uint8Array(await file.arrayBuffer()));
+        for(const [path,file] of req.files)put('/job/input/'+safePath(path),new Uint8Array(await readLocal(file)));
       }
       for(const [path,txt] of Object.entries(req.history||{}))put('/history/'+safePath(path),txt);
       if(req.imports){
         let i=0;
         for(const file of req.imports){
-          const s=await file.text(),d=JSON.parse(s);
+          const s=await readLocal(file,true),d=JSON.parse(s);
           if(d.labels && d.invoices){
             py.globals.set('_reference',s);
             await py.runPythonAsync("jobs.fees.KNOWN=json.loads(_reference)");
@@ -303,12 +311,32 @@ for(const id of ['folder','feeFiles','stockBatch','stockFolder']){
 }
 el('clearBills').onclick=()=>{billFiles.clear();refreshBills();};
 el('importData').onchange=()=>refreshBills();
+const stockCopies=new Map();
 function refreshStock(){
+  for(const key of Object.keys(fields)){
+    const file=el(key).files[0];
+    if(!file){stockCopies.delete(key);continue;}
+    if(stockCopies.get(key)?.file===file)continue;
+    const entry={file,copy:null,error:''};
+    stockCopies.set(key,entry);
+    // Read the selected version immediately, before preparing the computation engine.
+    file.arrayBuffer().then(buffer=>{
+      entry.copy=new File([buffer],file.name,{type:file.type,lastModified:file.lastModified});
+    }).catch(()=>{
+      entry.error='无法读取「'+file.name+'」（'+fields[key]+'），请从文件当前位置重新选择。';
+    }).finally(()=>{if(stockCopies.get(key)===entry)refreshStock();});
+  }
   const missing=required.filter(k=>!el(k).files.length);
-  el('stockCount').textContent=missing.length?'还缺 '+missing.map(k=>fields[k]).join('、'):'五类文件已齐';
-  el('stockRun').disabled=!!missing.length;
+  const entries=[...stockCopies.values()],failure=entries.find(e=>e.error);
+  const pending=entries.filter(e=>!e.copy&&!e.error).length;
+  el('stockCount').textContent=failure?failure.error:pending?'正在读取 '+pending+' 份所选文件…':
+    missing.length?'还缺 '+missing.map(k=>fields[k]).join('、'):'五类文件已读入';
+  el('stockRun').disabled=!!(missing.length||failure||pending||el('selection').inert);
 }
-function setStockFile(key,file){const dt=new DataTransfer();dt.items.add(file);el(key).files=dt.files}
+function setStockFile(key,file,fromFolder=false){
+  const dt=new DataTransfer();dt.items.add(file);el(key).files=dt.files;
+  el(key).dataset.fromFolder=String(fromFolder);
+}
 function role(name){
   const explicit=/^(closing|flow|orders|returns|inbound|opening|fob|orders_extra|inbound_extra|returns_extra)__/.exec(name);
   if(explicit)return explicit[1];
@@ -324,14 +352,22 @@ function role(name){
   if(/海外仓储入库信息|入库单列表/.test(name))return 'inbound';
   if(/订单列表/.test(name)&&!/平台订单/.test(name))return 'orders';
 }
-function acceptStock(files){
+function acceptStock(files,fromFolder=false){
+  if(fromFolder)for(const key of Object.keys(fields)){
+    if(el(key).dataset.fromFolder==='true'){el(key).value='';delete el(key).dataset.fromFolder;}
+  }
   const groups=new Map(),unknown=[];
   for(const f of files){if(!/\.xlsx$/i.test(f.name)||f.name.startsWith('~$'))continue;
     const k=role(f.name);if(!k){unknown.push(f.name);continue}
     if(!groups.has(k))groups.set(k,[]);groups.get(k).push(f)}
   const choices=el('stockChoices');choices.replaceChildren();
   for(const [k,group] of groups){
-    if(group.length===1){setStockFile(k,group[0]);continue}
+    if(group.length===1){setStockFile(k,group[0],fromFolder);continue}
+    if(k==='orders'&&group.length===2&&!groups.has('orders_extra')){
+      setStockFile('orders',group[0],fromFolder);setStockFile('orders_extra',group[1],fromFolder);
+      const note=document.createElement('p');note.textContent='两份订单列表已选入，将按出库日期合并，并按单号去重。';
+      choices.append(note);continue;
+    }
     el(k).value='';
     const label=document.createElement('label'),select=document.createElement('select');
     const supplement=group.length===2&&['orders','inbound','returns'].includes(k)&&!groups.has(k+'_extra')?k+'_extra':null;
@@ -339,7 +375,7 @@ function acceptStock(files){
     for(const [i,f] of group.entries())select.add(new Option(f.webkitRelativePath||f.name,String(i)));
     select.onchange=()=>{
       if(select.value===''){el(k).value='';if(supplement)el(supplement).value=''}
-      else{const i=Number(select.value);setStockFile(k,group[i]);if(supplement){setStockFile(supplement,group[1-i]);el('extraRoles').open=true}}
+      else{const i=Number(select.value);setStockFile(k,group[i],fromFolder);if(supplement){setStockFile(supplement,group[1-i],fromFolder);el('extraRoles').open=true}}
       refreshStock();
     };
     label.append(select);choices.append(label);
@@ -349,7 +385,7 @@ function acceptStock(files){
   if(Object.keys(fields).some(k=>!required.includes(k)&&el(k).files.length))el('extraRoles').open=true;
   refreshStock();
 }
-for(const id of ['stockBatch','stockFolder'])el(id).onchange=e=>{acceptStock(e.target.files);e.target.value=''};
+for(const id of ['stockBatch','stockFolder'])el(id).onchange=e=>{if(e.target.files.length)acceptStock(e.target.files,id==='stockFolder');e.target.value=''};
 for(const mode of ['fee','stock']){
   const zone=el(mode).querySelector('.bill-picker');
   zone.addEventListener('dragover',e=>{if(e.dataTransfer.types.includes('Files')){e.preventDefault();zone.classList.add('drag-over');}});
@@ -363,7 +399,7 @@ for(const mode of ['fee','stock']){
     else{addBills(files);if(canScan())run('fee');}
   });
 }
-for(const k of Object.keys(fields))el(k).onchange=refreshStock;
+for(const k of Object.keys(fields))el(k).onchange=()=>{delete el(k).dataset.fromFolder;refreshStock();};
 refreshStock();
 function showReview(records,files,bills){
   const urlsByPath=new Map(files);
@@ -454,7 +490,7 @@ async function run(mode){
       resetScan();
       el('feeProgress').hidden=true;
       msg('正在核对库存单据并生成看板…');
-      const files=Object.entries(config).map(([k,name])=>[k+'/'+name,el(k).files[0]]);
+      const files=Object.entries(config).map(([k,name])=>[k+'/'+name,stockCopies.get(k).copy]);
       const out=await request({cmd:{mode:'stock',month:el('month').value,inputs:config},files,history:await saved()});
       const stored=await retain(out.history);
       const latest=Object.keys(out.history).find(k=>k.endsWith('/data.json'));

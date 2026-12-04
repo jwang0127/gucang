@@ -20,7 +20,11 @@ const root=__dirname, expected=cfg.expected;
     if(!process.argv.includes('--pivot-only')){
     await page.goto(base+'/index.html#stock');await page.locator('#month').fill(cfg.stock.month);
     for(const key of ['closing','flow','orders','orders_extra','returns','returns_extra','inbound','inbound_extra','fob'])
-      if(cfg.stock[key])await page.locator('#'+key).setInputFiles(cfg.stock[key]);
+      if(cfg.stock[key]&&!['orders','orders_extra'].includes(key))await page.locator('#'+key).setInputFiles(cfg.stock[key]);
+    const orderFiles=[cfg.stock.orders_extra,cfg.stock.orders].filter(Boolean);
+    await page.locator('#stockBatch').setInputFiles(orderFiles);
+    assert.equal(await page.locator('#orders').evaluate(e=>e.files.length),1);
+    if(orderFiles.length===2)assert.equal(await page.locator('#orders_extra').evaluate(e=>e.files.length),1);
     await page.locator('#stockRun').click();await page.locator('#stockLinks a').first().waitFor();console.log('Stock data generated.',await page.locator('#monthCards').innerText());
     if(process.argv.includes('--stock-only')){
       const links=page.locator('#stockLinks');
@@ -45,6 +49,11 @@ const root=__dirname, expected=cfg.expected;
       const board=await overview;
       await board.locator('#dashboard:visible').waitFor();
       assert.equal(await board.locator('table:visible').count(),0);
+      const shipping=board.locator('#metrics .metric').filter({hasText:'发货件数'});
+      assert.match(await shipping.innerText(),/579\s*件/);
+      assert.match(await shipping.innerText(),/521 单/);
+      if(cfg.stock.orders_extra)assert.doesNotMatch(await shipping.innerText(),/含流水补列/);
+
       assert.equal(await board.locator('.bars button').count(),30);
       await board.getByRole('button',{name:'入库',exact:true}).click();
       await board.getByRole('heading',{name:'入库仓库分布'}).waitFor();

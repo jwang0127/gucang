@@ -8,7 +8,7 @@ const PivotEditor = (() => {
     else{
       if(!fallback)fallback=new Promise((resolve,reject)=>{
         const tag=document.createElement('script');
-        tag.src=new URL('engine-data.js?v=editable-1',directory);
+        tag.src=new URL('engine-data.js?v=wps-cache-1',directory);
         tag.onload=resolve;tag.onerror=()=>{tag.remove();reject(Error('计算组件读取失败'));};
         document.head.append(tag);
       }).catch(e=>{fallback=null;throw e;});

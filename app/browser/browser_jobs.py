@@ -3,6 +3,7 @@ import hashlib
 import os
 import re
 import shutil
+from functools import partial
 from collections import defaultdict
 from decimal import Decimal
 from pathlib import Path
@@ -46,6 +47,13 @@ def sheet(wb,title,headers,rows):
     return ws
 
 
+def write_cache_relationships(cache, archive, manifest):
+    # openpyxl 3.1.x reads records.path before copying the assigned cache ID
+    # to its records. Bind them before it serializes the relationship target.
+    cache.records._id = cache._id
+    pc.CacheDefinition._write_rels(cache, archive, manifest)
+
+
 def pivot(wb,target,title,source,key,measures,filters=(),selected=None,chart=False, origin=(1,1), cache_id=None, compact=None):
     """Create a native Excel pivot with source records and cached visible totals."""
     top,left=origin
@@ -82,6 +90,7 @@ def pivot(wb,target,title,source,key,measures,filters=(),selected=None,chart=Fal
         if isinstance(v,(float,int,Decimal)):return pr.Number(v=float(v))
         return pr.Text(v=str(v))
     cache.records=pr.RecordList(r=[pr.Record(_fields=[record(i,v) for i,v in enumerate(row)]) for row in data])
+    cache._write_rels=partial(write_cache_relationships,cache)
     selected=selected or {}
     totals=defaultdict(lambda:[0]*len(fields))
     for row in data:
@@ -211,10 +220,12 @@ def stock_book(data,out):
     wb=Workbook();wb.remove(wb.active)
     overview,received,ship,ret=[wb.create_sheet(n) for n in ("库存总览","入库汇总","发货","退货")]
     def source(name,rows,fallback):
-        cols=list(rows[0]) if rows else fallback
+        cols=list(dict.fromkeys(k for r in rows for k in r)) if rows else fallback
         return sheet(wb,name,cols,([r.get(k) for k in cols] for r in rows))
     balances=source("余额底表",data["余额"],["物理仓","SKU","期末良品","期末不良","状态"])
-    sent=source("发货底表",[r for r in data["业务"] if r["操作"]==reconcile.OUT],["月份","物理仓","平台","分类","SKU","数量"])
+    shipment_rows=[dict(r,数量依据="订单实发",库存动态来源="") for r in data["业务"] if r["操作"]==reconcile.OUT and r["数量"]]
+    shipment_rows.extend(data.get("发货流水补列",[]))
+    sent=source("发货底表",shipment_rows,["月份","物理仓","平台","分类","SKU","数量","数量依据"])
     returns=source("退货底表",data["退货历史"],["月份","物理仓","平台","分类","SKU","数量"])
     receipts=source("入库底表",[r for r in data["业务"] if r["操作"]==reconcile.IN and r["数量"]],["SKU","上架时间","海柜号","物理仓","数量"])
     for name,rows in [("单据对照",data["单据"]),("其他库存变动",[r for r in data["流水"] if r["操作"] not in (reconcile.IN,reconcile.OUT,reconcile.RET)]),("导入提示",data["提示"])]:
@@ -223,7 +234,7 @@ def stock_book(data,out):
     pivot(wb,overview,"库存总览 / "+data["month"],balances,"物理仓",amounts,["SKU","状态"],chart=True)
     overview["A2"]="期初 = 期末实存 − 当月净变动。期末取所选完整物理仓快照；原表未列的仓与 SKU 组合按零计。"
     pivot(wb,received,"入库汇总",receipts,["SKU","上架时间","海柜号","物理仓"],["数量"],chart=True)
-    pivot(wb,ship,"各平台发货",sent,["SKU","平台"],["数量"],["物理仓","分类"],chart=True)
+    pivot(wb,ship,"各平台发货",sent,["SKU","平台"],["数量"],["物理仓","分类","数量依据"],chart=True)
     ship["A2"]=data["订单范围说明"]
     if any(r["月份"]==data["month"] for r in data["退货历史"]):
         pivot(wb,ret,"各渠道退货",returns,["SKU","分类"],["数量"],["月份","物理仓"],{"月份":data["month"]},chart=True)

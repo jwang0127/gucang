@@ -268,16 +268,25 @@ def run(config):
 
         ot=table("orders")
         oh=ot.get(["订单列表","出库单列表"],[(SHIP_ID,),("出库时间",),("销售平台",)])
+        extra=None
+        if config.get("orders_extra"):
+            extra=table("orders_extra")
+            extra_heads=extra.get(["订单列表","出库单列表"],[(SHIP_ID,),("出库时间",),("销售平台",)])
+            def month_orders(rows):
+                return len({txt(r.get(SHIP_ID)) for r in rows if day(r.get("出库时间"))[:7]==month})
+            if month_orders(extra_heads)>month_orders(oh):
+                ot,extra=extra,ot
+                oh,extra_heads=extra_heads,oh
         om=heads(oh,SHIP_ID,["出库时间","物理仓","销售平台","订单类型","订单金额","实付金额","支付金额"])
         items=ot.get(["商品信息","订单商品信息"],[(SHIP_ID,),SKU,("实发数量",)],True)
         if items is None:
             items=ot.get(["订单列表","出库单列表"],[(SHIP_ID,),SKU,("实发数量",)])
-        if config.get("orders_extra"):
-            extra=table("orders_extra")
-            extra_heads=extra.get(["订单列表","出库单列表"],[(SHIP_ID,),("出库时间",),("销售平台",)])
-            carry=heads([r for r in extra_heads if txt(r.get(SHIP_ID)) not in om and day(r.get("出库时间"))[:7]==month],
+        if extra:
+            carry=heads([r for r in extra_heads if day(r.get("出库时间"))[:7]==month
+                        and not day(om.get(txt(r.get(SHIP_ID)),{}).get("出库时间"))],
                         SHIP_ID,["出库时间","物理仓","销售平台","订单类型"])
             lines=extra.get(["商品信息","订单商品信息","订单列表","出库单列表"],[(SHIP_ID,),SKU,("实发数量",)])
+            items=[r for r in items if txt(r.get(SHIP_ID)) not in carry]
             items.extend(r for r in lines if txt(r.get(SHIP_ID)) in carry)
             om.update(carry)
         order_profiles={k:(usage(v),txt(v.get("销售平台")).upper()) for k,v in om.items()}
@@ -294,12 +303,27 @@ def run(config):
                                 "出库归属":shipped[:7] or "无有效出库日期","订单状态":txt(h.get("订单状态")),
                                 "物理仓":wh(pick(h,*WH)) or UNKNOWN,"商品行数":item_counts[doc],"来源":source(h)})
         signed=[r for r in moves if r["操作"]==OUT]
-        missing_orders=[r for r in signed if r["单号"] not in om]
+        # Supplement only orders with no in-month shipping detail. The independent
+        # document comparison below must continue using the original document rows.
+        documented={r["单号"] for r in business if r["操作"]==OUT and r["数量"]>0}
+        supplements=[]
+        for move in signed:
+            doc=move["单号"]
+            if doc in documented or not move["变动量"]:
+                continue
+            h=om.get(doc,{})
+            category,platform=order_profiles.get(doc,("用途待核",""))
+            supplements.append({"月份":month,"日期":move["日期"],"操作":OUT,"物理仓":move["物理仓"],
+                                "单号":doc,"SKU":move["SKU"],"数量":-move["变动量"],"分类":category,
+                                "平台":platform or "待补订单·平台待核","平台单号":txt(pick(h,"平台单号","平台订单号")),
+                                "参考号":txt(pick(h,"参考号","订单参考号")),"数量依据":"库存动态签出",
+                                "库存动态来源":move["来源"],"商品行":"","单头":source(h) if h else ""})
         def order_count(rows):return len({r["单号"] for r in rows})
         order_scope=(f"导入合计 {len(om)} 单、{len(items)} 商品行；按出库日期归入本月 {sum(r['出库归属']==month for r in order_audit)} 单。"
-                     f"本月动态签出 {order_count(signed)} 单、{-sum(r['变动量'] for r in signed)} 件，其中原表缺 {order_count(missing_orders)} 单、{-sum(r['变动量'] for r in missing_orders)} 件。")
-        if missing_orders:warn("发货订单覆盖不足",ot.path.name,order_scope)
-
+                     f"本月动态签出 {order_count(signed)} 单、{-sum(r['变动量'] for r in signed)} 件。")
+        if supplements:
+            order_scope+=f"已按签出流水补列 {order_count(supplements)} 单、{sum(r['数量'] for r in supplements)} 件；平台以订单证据为准。"
+            warn("发货订单覆盖不足",ot.path.name,order_scope)
         rt=table("returns")
         rh=rt.get(["退货列表"],[(RET_ID,),("完成时间","上架时间")])
         rm=heads(rh,RET_ID,["完成时间","上架时间",SHIP_ID,"退货类型","销售平台"])
@@ -422,7 +446,7 @@ def run(config):
             history.extend(json.loads(f.read_text("utf-8")))
     history.extend(r for r in prior_returns if r["月份"] not in archived)
     current_returns=[r for r in business if r["操作"]==RET]
-    payload={"month":month,"退货商品依据":return_evidence,"订单范围说明":order_scope,"订单导入明细":order_audit,"快照提示":snapshot_notes,"余额":balances,"单据":checks,"流水":moves,"业务":business,"提示":issues,
+    payload={"month":month,"发货流水补列":supplements,"退货商品依据":return_evidence,"订单范围说明":order_scope,"订单导入明细":order_audit,"快照提示":snapshot_notes,"余额":balances,"单据":checks,"流水":moves,"业务":business,"提示":issues,
              "退货历史":history+current_returns,"文件":{k:Path(config[k]).name for k in ("closing","opening","flow","orders","returns","inbound","fob","orders_extra","inbound_extra","returns_extra") if config.get(k)}}
     if not any([moves,business]):warn("当月无流水及业务","所选月份","请检查导出期间与筛选条件。")
     # Each run has its own files; earlier results and accounting entries remain available.

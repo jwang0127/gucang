@@ -91,12 +91,14 @@
   function draw() {
     const biz=scope(data.业务), balances=scope(data.余额);
     const groups=kinds.map(k=>biz.filter(r=>r.操作===k.op));
+    const supplement=scope(data.发货流水补列||[]);
+    groups[0]=groups[0].filter(r=>r.数量!==0).concat(supplement);
     const snapshot=balances.filter(r=>r.期末良品!=null && r.期末不良!=null);
     const complete=!data.快照提示?.期末 && snapshot.length && snapshot.length===balances.length;
     const net=total(scope(data.流水),'变动量');
     const movement=(balances.some(r=>r.期初来源==='期末实存减当月流水净变动')?'倒推期初 '+fmt(total(balances,'期初良品')+total(balances,'期初不良'))+' 件 · ':'')+'流水净变动 '+(net>0?'+':'')+fmt(net)+' 件';
     el('metrics').innerHTML=metric('期末在仓',complete?fmt(total(snapshot,'期末良品')+total(snapshot,'期末不良')):snapshot.length?'待核':'待补',complete?'件':'',movement)+
-      [1,0,2].map(i=>metric(['订单实发','入库上架','退货上架'][i],fmt(total(groups[i],'数量')),'件',fmt(distinctOrders(groups[i]))+' 张业务单')).join('');
+      [1,0,2].map(i=>metric(['发货件数','入库上架','退货上架'][i],fmt(total(groups[i],'数量')),'件',fmt(distinctOrders(groups[i]))+(i===0?' 单'+(supplement.length?' · 含流水补列':''):' 张业务单'))).join('');
     const kind=kinds[series];
     el('dashboard').style.setProperty('--series',kind.color);
     [...el('series').children].forEach((b,i)=>b.setAttribute('aria-pressed',String(i===series)));
