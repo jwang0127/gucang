@@ -35,11 +35,19 @@ function showTikTokIssues(issues){
   list.replaceChildren();
   section.hidden=!issues;
   if(!issues)return;
-  $('tkIssuesTitle').textContent=issues.length?'待解决问题（'+issues.length+' 条）':'本次核对没有待解决问题';
-  for(const [kind,object,reason,amount,unit,next,source] of issues){
+  const groups=new Map();
+  for(const row of issues){
+    const kind=row[0]||'其他问题';
+    if(!groups.has(kind))groups.set(kind,{count:0,example:row});
+    groups.get(kind).count++;
+  }
+  $('tkIssuesTitle').textContent=issues.length?'待解决问题（'+groups.size+' 类，共 '+issues.length+' 条）':'本次核对没有待解决问题';
+  for(const [kind,{count,example}] of groups){
+    const [,object,reason,amount,unit,next,source]=example;
     const item=document.createElement('li'),heading=document.createElement('strong');
-    heading.textContent=[kind,object].filter(Boolean).join(' · ');item.append(heading);
-    for(const line of [reason,amount==null?'':'涉及金额 '+amount+' '+(unit||''),next,source?'工作簿位置 '+source:'']){
+    heading.textContent=kind+' · '+count+' 条';item.append(heading);
+    const reference=[object,amount==null?'':amount+' '+(unit||'')].filter(Boolean).join(' · ');
+    for(const line of [(count>1?'示例：':'')+[reference,reason].filter(Boolean).join('。'),next,source?'工作簿位置 '+source:'']){
       if(!line)continue;
       const p=document.createElement('p');p.textContent=line;item.append(p);
     }
