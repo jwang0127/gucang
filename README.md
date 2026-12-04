@@ -15,7 +15,7 @@
 
 [TikTok 美国站](https://jwang0127.github.io/gucang/platform/index.html#tiktok) 使用 income 工作簿，可添加全部订单、退货退款及实收流水。没有实收流水时只核对平台付款。
 
-两种模式均可导入本机保存的商品映射与已核实规则 JSON。新增的平台计算源码在 `platform/engine/`，更新后运行 `python platform/build.py` 重建平台计算包。
+两种模式均可导入本机保存的商品映射与已核实规则 JSON。新增的平台计算源码在 `platform/engine/`，修改平台计算源码、页面交互 client.js 或 Amazon Excel 布局后，运行 `python platform/build.py` 更新平台入口和计算包。
 
 ## 按业务单据拆分费用
 

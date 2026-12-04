@@ -122,15 +122,15 @@ for(const [key,cfg] of Object.entries(platforms)){
 }
 const platformFromHash=()=>Object.hasOwn(platforms,location.hash.slice(1))?location.hash.slice(1):'amazon';
 showPlatform(platformFromHash());
+$('startupNotice')?.remove();
 const scripts=new Map();
 function loadScript(path){
   if(!scripts.has(path)){
     const ready=new Promise((resolve,reject)=>{
-      const tag=document.createElement('script');tag.src=path;
-      const fail=()=>{clearTimeout(timer);tag.remove();reject(Error('组件加载失败，请点生成重试，或打开本机版。'));};
-      const timer=setTimeout(fail,60000);
-      tag.onload=()=>{clearTimeout(timer);resolve();};
-      tag.onerror=fail;
+      const tag=document.createElement('script');
+      tag.src=path;
+      tag.onload=resolve;
+      tag.onerror=()=>{tag.remove();reject(Error('未能读取组件 '+path.split('/').pop().split('?')[0]+'，请重试。'));};
       document.head.append(tag);
     }).catch(error=>{scripts.delete(path);throw error;});
     scripts.set(path,ready);
@@ -195,9 +195,56 @@ async function workerMain(){
     }catch(e){const lines=String(e.message||e).trim().split('\n');postMessage({error:lines.at(-1)||'生成失败'});}
   };
 }
+const fullEnginePath='../app/browser/engine-data.js?v=job-progress-1&trace=1';
+let corePromise;
+async function downloadCore(){
+  if(location.protocol==='file:'){
+    await loadScript(fullEnginePath);
+    return;
+  }
+  if(canLoadParts()){
+    try{
+      await prepareParts();
+      return;
+    }catch(error){
+      progressListener?.('分包未能就绪，正在切换到完整计算包。');
+      console.warn('分包加载失败',error.message);
+    }
+  }
+  // The legacy bundle is a JSON object with a fixed assignment wrapper.
+  // Read it as data so a slow, active download can keep making progress.
+  const url=new URL(fullEnginePath,document.baseURI);
+  const label='完整计算包 engine-data.js';
+  const report=n=>progressListener?.('正在下载'+label+' · 已收到 '+(n/1000000).toFixed(1)+' MB');
+  for(let attempt=0;attempt<2;attempt++){
+    try{
+      const blob=await fetchPart(url,report);
+      const body=(await blob.text()).trim();
+      const prefix='globalThis.gcAssets=';
+      if(!body.startsWith(prefix)||!body.endsWith(';'))throw Error('文件格式不符');
+      const assets=JSON.parse(body.slice(prefix.length,-1));
+      for(const key of ['pyodide.js','pyodide.asm.js','pyodide.asm.wasm','python_stdlib.zip','pyodide-lock.json','app.zip']){
+        if(typeof assets[key]!=='string'||!assets[key])throw Error('缺少 '+key);
+      }
+      globalThis.gcAssets=assets;
+      return;
+    }catch(error){
+      if(attempt)throw Error(label+' 未能读完：'+error.message+' 所选文件已保留。');
+      progressListener?.('完整计算包下载中断，正在自动重试…');
+    }
+  }
+}
 function coreAssets(){
   if(globalThis.gcAssets)return Promise.resolve();
-  return canLoadParts()?prepareParts():loadScript('../app/browser/engine-data.js?v=job-progress-1&trace=1');
+  if(!corePromise)corePromise=downloadCore().catch(error=>{corePromise=null;throw error;});
+  return corePromise;
+}
+// Cached older HTML can still start client.js directly instead of startup.js.
+function pageAssets(platform){
+  const needs=[];
+  if(!globalThis.platformArchive)needs.push(loadScript('app-data.js?v=kickstarter-sop-2'));
+  if(platform==='amazon'&&typeof amazonLayout!=='function')needs.push(loadScript('amazon-layout.js'));
+  return Promise.all(needs);
 }
 function discardEngine(job){
   if(!job)return;
@@ -223,10 +270,10 @@ function platformEngine(platform,withOcr){
   job.onBytes=text=>stage('engine',text);
   progressListener=job.onBytes;
   job.ready=(async()=>{
-    const [,,ocr]=await Promise.all([
+    const [,ocr]=await Promise.all([
       coreAssets().then(()=>stage('engine','计算组件已读取')),
-      Promise.all([loadScript('app-data.js?v=kickstarter-sop-2'),platform==='amazon'&&loadScript('amazon-layout.js')]),
-      withOcr?walmartOcrAssets(text=>stage('ocr',text)).then(model=>{stage('ocr','识别组件已读取');return model;}):null
+      withOcr?walmartOcrAssets(text=>stage('ocr',text)).then(model=>{stage('ocr','识别组件已读取');return model;}):null,
+      pageAssets(platform)
     ]);
     if(job.cancelled)throw Error('已切换计算任务');
     if(progressListener===job.onBytes)progressListener=null;
