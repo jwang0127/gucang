@@ -18,7 +18,7 @@ const platforms={
     ['archive','跨月交易历史','.csv'],['rules','本地商品映射与核实规则','.json']]},
   tiktok:{title:'TikTok',hint:'按收入账单中的报告期间和结算日期确定月份。',required:[
     ['income','收入账单 income','.xlsx']],optional:[
-    ['orders','全部订单','.csv,.xlsx,.tsv'],['returns','退货退款订单','.xlsx'],
+    ['orders','全部订单','.csv,.xlsx,.tsv'],['history','相邻月份收入账单（核对跨月付款）','.xlsx'],['returns','退货退款订单','.xlsx'],
     ['bank','网关或银行实收流水','.csv,.tsv,.xlsx'],['rules','本地商品映射与核实规则','.json']]}
 };
 const contents={
@@ -212,7 +212,7 @@ async function workerMain(){
         await py.runPythonAsync("dest=Path('/job')/('Amazon_US_'+result['month'][:7].replace('-','')+'_整理.xlsx')\nwrite_amazon(json.loads(layout_json),result,dest)");
         meta={month:data.month.slice(0,7),orderIds:[...new Set(data.rawRows.map(r=>r[data.fields.indexOf('order id')]).filter(Boolean).map(String))],file:py.runPython('str(dest)'),summary:data.month.slice(0,7)+' · '+data.rawRows.length+' 条结算明细',total:Number(data.totals[0]).toFixed(2),review:data.notes.filter(r=>['待核对','待补资料'].includes(r[0])).length};
       }else meta=JSON.parse(py.runPython("json.dumps(result,default=json_value,ensure_ascii=False) if mode=='tiktok' else json.dumps(result,ensure_ascii=False)"));
-      const bytes=py.FS.readFile(meta.file);postMessage({view:meta.view,month:meta.month,orderIds:meta.orderIds,name:meta.file.split('/').pop(),summary:meta.summary,total:meta.total,review:meta.review,bytes},[bytes.buffer]);
+      const bytes=py.FS.readFile(meta.file);postMessage({view:meta.view,verified:meta.verified,month:meta.month,orderIds:meta.orderIds,name:meta.file.split('/').pop(),summary:meta.summary,total:meta.total,review:meta.review,bytes},[bytes.buffer]);
     }catch(e){const lines=String(e.message||e).trim().split('\n');postMessage({error:lines.at(-1)||'生成失败'});}
   };
 }
@@ -357,7 +357,7 @@ async function buildMonthly(event){
     });
     const blob=new Blob([res.bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
     const downloadURL=URL.createObjectURL(blob);
-    results.set(mode,{blob,url:downloadURL,name:res.name,description:res.summary+(mode==='kickstarter'?' · 期内商品额 HKD ':' · 结算净额 ')+res.total+' · 核对记录 '+res.review+' 条'});
+    results.set(mode,{blob,url:downloadURL,name:res.name,description:res.summary+(mode==='kickstarter'?' · 期内商品额 HKD ':' · 结算净额 ')+res.total+(mode==='tiktok'?' · 待解决 '+res.review+' 条 · 已核实 '+res.verified+' 条':' · 核对记录 '+res.review+' 条')});
     showResult();
     if(mode==='tiktok'){
       tkData=res.view;

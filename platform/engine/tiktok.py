@@ -221,7 +221,7 @@ def load_returns(wb,path,relevant):
         dest.append(record);by_item[text(order),text(sku)].append(record)
     source.close();format_sheet(dest,[26,26,26,24,24,20,20,26]);return by_item
 
-def generate(source,orders_path,outdir,gateway=None,returns=None,progress=None,with_view=False):
+def generate(source,orders_path,outdir,gateway=None,returns=None,progress=None,with_view=False,history_path=None):
     wb=load_workbook(source)
     by_name={normalized(s.title):s for s in wb}
     try: detail,stm,report,pay=[by_name[key(x)] for x in ('Order details','Statements','Reports','Payments')]
@@ -512,6 +512,8 @@ def generate(source,orders_path,outdir,gateway=None,returns=None,progress=None,w
         raw=Path(td)/'base.xlsx';ready=Path(td)/'ready.xlsx'
         from workbook_notes import tiktok as add_notes
         add_notes(wb,source.name,detail.title,currency,cache)
+        from tiktok_review import classify
+        pending,verified=classify(wb,history_path)
         cover=wb['透视汇总']
         summary['F1']='查看透视汇总 →'
         summary['F1'].hyperlink="#'透视汇总'!A1"
@@ -538,7 +540,7 @@ def generate(source,orders_path,outdir,gateway=None,returns=None,progress=None,w
     if with_view:
         from tiktok_view import dashboard
         view=dashboard(wb)
-    return dict(view=view,month=month.replace('.', '-'), orderIds=sorted({item_key(r)[0] for r in rows if item_key(r)[0]}), file=str(output.resolve()),rows=len(rows),review=issues.max_row-1,total=f'{grand("结算总金额"):,.2f}',sales=bool(orders_path),
+    return dict(view=view,month=month.replace('.', '-'), orderIds=sorted({item_key(r)[0] for r in rows if item_key(r)[0]}), file=str(output.resolve()),rows=len(rows),review=pending,verified=verified,total=f'{grand("结算总金额"):,.2f}',sales=bool(orders_path),
                 summary=f'{month} · {len(rows)} 条结算明细 · {currency}')
 
 def cache_sheets(raw,output,wb,cache):

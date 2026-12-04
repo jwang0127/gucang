@@ -5,6 +5,9 @@ from openpyxl import load_workbook
 def dashboard(wb):
     if not all(name in wb for name in ('透视汇总', '订单明细透视底表', '操作步骤', '待解决问题')):
         raise ValueError('请选择含「透视汇总」的 TikTok 月结工作簿。原始 income 账单请从「导入结算」生成。')
+    from tiktok_review import classify
+    if '已核实项目' not in wb:
+        classify(wb)
     views = []
     for target in [wb['透视汇总'], *(s for s in wb if s.title != '透视汇总')]:
         for pivot in target._pivots:
@@ -27,7 +30,7 @@ def dashboard(wb):
     ledger = wb['结算透视底表']
     period, _, _, currency = list(next(ledger.iter_rows(min_row=2, values_only=True)))[:4]
     return dict(month=period,currency=currency,views=views,steps=list(wb['操作步骤'].values),
-                logic=list(wb['操作逻辑'].values)[2:], issues=list(wb['待解决问题'].values)[2:])
+                logic=list(wb['操作逻辑'].values)[2:], verified=list(wb['已核实项目'].values)[2:], issues=list(wb['待解决问题'].values)[2:])
 
 
 def read_dashboard(path):
