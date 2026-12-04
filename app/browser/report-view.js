@@ -1,9 +1,3 @@
-window.addEventListener('message',function receive(event){
-  if(!window.opener || event.source!==window.opener || event.data?.type!=='stock-data') return;
-  window.removeEventListener('message',receive);
-  renderReport(event.data.payload);
-});
-if(window.opener)window.opener.postMessage({type:'stock-ready'},'*');
 function renderReport(payload){
 
 

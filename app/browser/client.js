@@ -171,7 +171,7 @@ function resultLinks(id,files){
     fresh.push(url);const a=document.createElement('a');a.href=url;a.download=name;a.textContent='下载 '+name;div.append(a);
     if(html){
       const payload=JSON.parse(utf8.decode(files.find(([key])=>key==='data.json')[1]));
-      div.prepend(reportLink(payload,'查看本月差异',''),reportLink(payload,'查看入库与柜号','#inbound'));
+      div.prepend(reportLink(payload,'打开库存月结看板',''),reportLink(payload,'查看入库与柜号','#inbound'));
     }
   }
   urls.set(id,fresh);
@@ -491,7 +491,7 @@ async function showSavedStock(){
   const month=el('month').value;el('lastStock').replaceChildren();
   let key;try{key=localStorage.getItem('last-stock-'+month)}catch{}
   if(!key)return;
-  try{const data=JSON.parse((await saved())[key]);if(el('month').value===month)el('lastStock').append(reportLink(data,'打开本月上次核对',''))}catch{}
+  try{const data=JSON.parse((await saved())[key]);if(el('month').value===month)el('lastStock').append(reportLink(data,'打开本月库存看板',''))}catch{}
 }
 el('month').addEventListener('change',()=>{resultLinks('stockLinks',[]);showSavedStock()});
 showSavedStock();

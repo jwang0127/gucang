@@ -5,6 +5,7 @@ import hashlib
 import gzip
 import io
 import json
+import re
 import tarfile
 from urllib.request import urlopen
 from pathlib import Path
@@ -30,6 +31,14 @@ with tarfile.open(fileobj=io.BytesIO(runtime)) as packed:
     assets = {}
     for name in ("pyodide.js", "pyodide.asm.js", "pyodide.asm.wasm", "python_stdlib.zip", "pyodide-lock.json"):
         assets[name] = base64.b64encode(packed.extractfile("package/" + name).read()).decode("ascii")
+# The downloaded HTML contains the same dashboard as the web viewer and runs offline.
+viewer = root / "app/browser"
+report = (viewer / "report-view.html").read_text("utf-8")
+report = re.sub(r'<link rel="stylesheet" href="([\w.-]+)\?[^"]+">',
+                lambda m: "<style>" + (viewer / m[1]).read_text("utf-8") + "</style>", report)
+report = re.sub(r'<script src="([\w.-]+)\?[^"]+"></script>',
+                lambda m: "<script>" + (viewer / m[1]).read_text("utf-8") + "</script>", report)
+(root / "app/report.html").write_text(report, encoding="utf-8")
 buffer = io.BytesIO()
 with ZipFile(buffer, "w", ZIP_DEFLATED) as archive:
     for package in (et_xmlfile, openpyxl, pypdf):

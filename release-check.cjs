@@ -14,7 +14,7 @@ const root=__dirname, expected=cfg.expected;
   await new Promise(r=>server.listen(0,'127.0.0.1',r));
   let browser;
   try{
-    browser=await chromium.launch({channel:'msedge',headless:true});const page=await browser.newPage();
+    browser=await chromium.launch({channel:'msedge',headless:true});const context=await browser.newContext();const page=await context.newPage();
     page.setDefaultTimeout(90000);page.on('pageerror',e=>console.error('page error',e.message));
     const base=process.argv.find(a=>a.startsWith('--live='))?.slice(7)||'http://127.0.0.1:'+server.address().port;
     if(!process.argv.includes('--pivot-only')){
@@ -29,6 +29,20 @@ const root=__dirname, expected=cfg.expected;
         await links.getByRole('link',{name:'下载 '+name,exact:true}).click();
         await (await download).saveAs(path);
       }
+      const overview=page.waitForEvent('popup');
+      await links.getByText('打开库存月结看板',{exact:true}).click();
+      const board=await overview;
+      await board.locator('#dashboard:visible').waitFor();
+      assert.equal(await board.locator('table:visible').count(),0);
+      assert.equal(await board.locator('.bars button').count(),30);
+      await board.getByRole('button',{name:'入库',exact:true}).click();
+      await board.getByRole('heading',{name:'入库仓库分布'}).waitFor();
+      await board.close();
+      const direct=await page.context().newPage();
+      await direct.goto(base+'/app/browser/report-view.html');
+      await direct.locator('#dashboard:visible').waitFor();
+      assert.equal(await direct.locator('#monthLabel').innerText(),'2026 年 11 月');
+      await direct.close();
       const popup=page.waitForEvent('popup');
       await links.getByText('查看入库与柜号',{exact:true}).click();
       const report=await popup;
