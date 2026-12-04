@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>库存月结看板 · 谷仓</title>
-<link rel="stylesheet" href="stock-dashboard.css?v=sku-1">
+<link rel="stylesheet" href="stock-dashboard.css?v=sku-2">
 <link rel="stylesheet" href="job-progress.css?v=1">
 </head>
 <body>
@@ -20,6 +20,10 @@
 <div id="skuPlot" aria-label="按件数排列的 SKU"></div></section>
 <section class="panel"><div class="panel-head"><div><h2 id="rankTitle">发货平台分布</h2><p id="rankSub" aria-live="polite"></p></div><button type="button" id="resetSku" hidden>查看全部 SKU</button></div><div id="rank"></div></section>
 </div>
+<section class="panel explore" aria-labelledby="analysisTitle">
+<div class="panel-head"><h2 id="analysisTitle">库存专题分析</h2><label>分析 SKU <select id="analysisSku"></select></label></div>
+<div id="analysisNav" role="group" aria-label="选择分析主题"></div>
+<div id="analysisCharts"></div></section>
 <div class="pair lower">
 <section class="panel"><div class="panel-head"><div><h2>单据核对</h2><p>按操作、单号、仓库和 SKU 分组，与库存流水比对</p></div></div><div id="checks"></div></section>
 <section class="panel"><div class="panel-head"><div><h2>本月核对提示</h2><p>汇总所选仓的差异及整月资料缺口</p></div></div><div id="issues"></div></section>
@@ -32,5 +36,6 @@
 </main>
 <script src="job-progress.js?v=1"></script>
 <script src="report-view.js?v=job-progress-1"></script>
-<script src="stock-dashboard.js?v=sku-1"></script>
+<script src="stock-insights.js?v=sku-2"></script>
+<script src="stock-dashboard.js?v=sku-2"></script>
 </body></html>

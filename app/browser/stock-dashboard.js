@@ -12,6 +12,7 @@
     {label:'退货上架',title:'退货',op:'售后上架',color:'#a86229',dim:'分类',rank:'退货类型分布'}
   ];
   let data, active = location.hash === '#inbound' ? 1 : 2, detailsReady = false;
+  const insights = createStockInsights();
   let chartRows = [], selectedSku = null, chartAvailable = true;
   const scope = rows => rows.filter(r => !el('warehouse').value || r.物理仓 === el('warehouse').value);
   const total = (rows, key) => rows.reduce((n,r) => n + (Number(r[key]) || 0), 0);
@@ -46,6 +47,7 @@
       button.setAttribute('aria-pressed',String(button.dataset.sku === sku));
     }
     drawRank();
+    insights.selectSku(sku);
   }
   function drawSkus() {
     const kind = metrics[active];
@@ -53,7 +55,10 @@
     const all = quantities(chartRows,'SKU');
     const query = el('skuSearch').value.trim().toUpperCase();
     const shown = all.filter(([key]) => key.toUpperCase().includes(query));
-    if (!shown.some(([key]) => key === selectedSku)) selectedSku = null;
+    if (selectedSku !== null && !shown.some(([key]) => key === selectedSku)) {
+      selectedSku = null;
+      insights.selectSku(null);
+    }
     el('skuSummary').textContent = chartAvailable ?
       (query ? '匹配 '+shown.length+' / '+all.length+' 个 SKU' : all.length+' 个 SKU')+
       ' · '+fmt(shown.reduce((sum,[,n]) => sum+n,0))+' 件'+(shown.length ? ' · 点选 SKU 查看'+kind.dim+'分布' : '') : '缺少完整期末实存';
@@ -106,7 +111,9 @@
     chartRows=active===0 ? groups[0] : groups[active].filter(r=>Number(r.数量));
     el('dashboard').style.setProperty('--series',metrics[active].color);
     drawSkus();
-    drawChecks(scope(data.单据),balances);
+    const checks=scope(data.单据);
+    drawChecks(checks,balances);
+    insights.update({groups,balances,checks,moves:scope(data.流水),pending:!!data.快照提示?.期末, warehouse:el('warehouse').value});
   }
   function openDetails() {
     if(!data || !el('drill').open)return;

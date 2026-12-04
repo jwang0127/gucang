@@ -50,7 +50,7 @@ const root=__dirname, expected=cfg.expected;
       await links.getByText('打开库存月结看板',{exact:true}).click();
       const board=await overview;
       await board.locator('#dashboard:visible').waitFor();
-      assert.equal(await board.locator('table:visible').count(),0);
+      assert.equal(await board.locator('#detailContent table:visible').count(),0);
       const shipping=board.locator('#metrics .metric').filter({hasText:'订单发货'});
       assert.match(await shipping.innerText(),/579\s*件/);
       assert.match(await shipping.innerText(),/521 单/);
@@ -64,6 +64,7 @@ const root=__dirname, expected=cfg.expected;
         const sku=board.locator('#skuPlot button').first();
         const name=await sku.getAttribute('data-sku');
         await sku.click();
+        assert.equal(await board.locator('#analysisSku').inputValue(),name);
         assert.ok((await board.locator('#rankSub').innerText()).startsWith(name+' · '));
         const count=await sku.locator('b').innerText();
         const parts=await board.locator('#rank b').allTextContents();
@@ -74,6 +75,28 @@ const root=__dirname, expected=cfg.expected;
       }
       await board.locator('#skuSearch').fill('sku-with-no-match');
       assert.equal(await board.locator('#skuPlot button').count(),0);
+      const overviewChart=board.locator('#analysisCharts section').first();
+      const compareRows=await overviewChart.locator('tbody tr').allTextContents();
+      assert.ok(compareRows.length>0);
+      const columns=await overviewChart.locator('tbody tr').evaluateAll(rows=>rows.reduce((sums,r)=>{
+        [...r.querySelectorAll('td')].forEach((c,i)=>sums[i]+=Number(c.innerText.replaceAll(',','')));
+        return sums;
+      },[0,0,0]));
+      assert.equal(columns[1],579);
+      for(const i of [0,1,2,3]){
+        await board.locator('[data-heat]').nth(i).click();
+        assert.ok(await board.locator('.heat-cell').count()>0);
+      }
+      for(const title of ['库存结构','订单与退货','核对差异']){
+        await board.locator('#analysisNav').getByRole('button',{name:title,exact:true}).click();
+        assert.equal(await board.locator('#analysisCharts h3').count(),title==='核对差异' ? 4 : 5);
+      }
+      await board.locator('#warehouse').selectOption({index:1});
+      await board.locator('#analysisNav').getByRole('button',{name:'业务对比'}).click();
+      await board.locator('#analysisSku').selectOption({index:1});
+      assert.ok(await overviewChart.locator('tbody tr').count()<=1);
+      await board.setViewportSize({width:390,height:844});
+      assert.ok(await board.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
       await board.close();
       const direct=await page.context().newPage();
       await direct.goto(base+'/app/browser/report-view.html');
