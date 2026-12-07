@@ -629,7 +629,8 @@ def reconcile_dispatch(items,events,month,report,holds,issues):
                 x['本月可确认商品额HKD']=x['Allocated Revenue']
             if not historical_time and first_ship:
                 x['Fulfilled Time']=first_ship
-            x['累计已发QTY']=x['累计匹配件数']
+            if not x.get('确认收入时间') or '累计已发QTY' not in x:
+                x['累计已发QTY']=x['累计匹配件数']
             x['确认判断']=why
             x['应收分组月份']=x.get('确认收入时间') or (month if why=='待复核本月确认' else period(x['Fulfilled Time']) or '未发货')
             x['期内应发件数']=qty
@@ -738,6 +739,9 @@ def generate(paths, month, out, progress=None):
     wb=Workbook()
     wb.remove(wb.active)
     problems=[{'类别':kind,'订单或SKU':key,'备注':why,'涉及金额或数量':v} for key,kind,why,v in issues]
+    from kickstarter_receivables import period_activity,prepare_source_rows,receivable_pivots
+    activity=period_activity(report,before,items,month,amount,purchase_month,pools)
+    problems.extend(activity)
     problems.extend({'类别':'往期对比','订单或SKU':key,'备注':field,'上期值':a,'本期值':b,'变动':d}
                     for key,field,a,b,d in changes)
     problems.extend({'类别':'退款登记','订单或SKU':r[0],'备注':r[-1],**dict(zip(REF_COLS,r))} for r in refunded)
@@ -749,33 +753,23 @@ def generate(paths, month, out, progress=None):
     posted=sum(x['Allocated Revenue'] for x in eff if x.get('确认收入时间') and x['确认收入时间']<=month)
     summary=[['结账月份',month,'平台报表为累计快照'],['期末有效商品额',net,'历史定稿及期内已确定商品行'],
              ['已登记确认商品额',posted if posted or not missing_confirmation else None,'仅汇总已填确认收入时间；未填的历史入账月份需补核'],
-             ['本月待复核可确认商品额',sum(x['本月可确认商品额HKD'] for x in eff),'收款、发货、历史确认及退款核对；财务复核后填写确认收入时间'],
+             ['本月待复核可确认商品额',sum(x['本月可确认商品额HKD'] for x in eff) if 'ship' in paths else None,'本期发货资料缺失时留空；财务复核后填写确认收入时间'],
              ['期后采购金额',sum(x['Allocated Revenue'] for x in items if x['截至月末状态']=='期后采购'),'快照保留，按实际采购月份归属'],
              ['月内网关退款HKD',sum((r[5] or ZERO) for r in refunded if period(r[1])==month) if refunded else None,'与平台退款提示分开核对'],
              ['本月商品退款冲减建议',sum(r[11] for r in refunded if period(r[1])==month) if refunded else None,'按实际HKD退款和退款时点判定，财务复核'],
              *[[k,sum(amount(r[k]) for r in report.values()),'最新Backer Report累计'] for k in MONEY]]
-    sums=write_sheet(wb,'应收汇总表',['项目','金额或期间','口径'],summary)
-    by_reward=defaultdict(lambda:[ZERO]*8)
-    reward_cols=['Backing Minimum','Bonus Support','Pledge Amount','Amount Due','Amount Paid','Pledge Manager Total','Shipping Amount','Tax']
-    for r in report.values():
-        vals=by_reward[r.get('Reward Title') or '未选奖励']
-        for i,k in enumerate(reward_cols):
-            vals[i]+=amount(r.get(k))
-    sums.append([]);sums.append(['奖励档位',*reward_cols])
-    for k,v in sorted(by_reward.items()):
-        sums.append([k,*v])
-    sums.append([]);sums.append(['履约与收入状态','财务SKU','应发数量','实物已匹配','折算已匹配','商品金额HKD','Pledge分摊','PM分摊','本月可确认HKD'])
-    by_sku=defaultdict(lambda:[ZERO]*7)
-    for x in eff:
-        vals=by_sku[x['确认判断'],x['SKU']]
-        for i,k in enumerate(['应发QTY','累计匹配实物件数','累计匹配件数','Allocated Revenue','Pledge分摊','PM分摊','本月可确认商品额HKD']):
-            vals[i]+=x[k]
-    for (state,sku),v in sorted(by_sku.items()):
-        sums.append([state,sku,*v])
-    for col in 'BCDEFGHI':
-        sums.column_dimensions[col].width=25 if col!='C' else 56
-    sheet_of_dicts(wb,tag+'最新backerreport',list(report.values()),ORDER)
+    monthly=[x for x in eff if x.get('采购所属月份')==month]
+    summary[2:2]=[
+        ['本月采购商品额（按实际采购月）',sum(x['Allocated Revenue'] for x in monthly),'包含上期快照已经出现、本期生效的采购'],
+        ['其中本次追加商品行',sum(x['Allocated Revenue'] for x in monthly if x['记录来源']!='上期定稿'),'与上期底稿比对；同一采购仅追加一次'],
+        ['其中上期已列',sum(x['Allocated Revenue'] for x in monthly if x['记录来源']=='上期定稿'),'原行继承，仅归入实际采购月'],
+        ['新出现的Backer数',len(report.keys()-before.keys()) if prior else None,'两份累计快照按 Backer Number 比对'],
+        ['本期快照缺少的历史Backer数',len(before.keys()-report.keys()) if prior else None,'历史收入保留，核实缺单原因']]
+    sums=wb.create_sheet('应收汇总表')
+    snapshots,money_fields,charge_fields=prepare_source_rows(report,before,items,month,amount,purchase_month)
+    snapshot=sheet_of_dicts(wb,tag+'最新backerreport',snapshots,ORDER)
     ledger=sheet_of_dicts(wb,tag+'收入确认定稿',items,ITEM_COLS+['应收分组月份','期内应发件数','累计匹配件数'])
+    receivable_pivots(wb,sums,snapshot,ledger,month,money_fields,charge_fields,summary)
     ship=write_sheet(wb,tag+'累计发货明细',SHIP_COLS+['反查订单已记入发货','折算底稿件数','反查差异','匹配采购行及件数','差异备注'],dispatch)
     sh=wb.create_sheet('发货差异')
     from browser_jobs import pivot

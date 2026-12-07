@@ -22,7 +22,7 @@ const platforms={
     ['bank','网关或银行实收流水','.csv,.tsv,.xlsx'],['rules','本地商品映射与核实规则','.json']]}
 };
 const contents={
-  kickstarter:[['收入确认定稿','保留历史确认记录，区分期内采购、期后采购、部分发货和本月待复核收入。'],['发货差异','左侧按仓库实物汇总，右侧按应发 SKU 汇总，差异备注可追到订单和出库批次。'],['问题表与打款汇总','分别核对退款、平台净打款、银行到账和历史变化。']],
+  kickstarter:[['应收汇总表','按奖励档位、未发货、本月已确认及确认数量生成四张 Excel 数据透视表。'],['收入确认定稿','保留历史确认记录，区分期内采购、期后采购、部分发货和本月待复核收入。'],['发货差异','左侧按仓库实物汇总，右侧按应发 SKU 汇总，差异备注可追到订单和出库批次。'],['问题表与打款汇总','分别核对退款、平台净打款、银行到账和历史变化。']],
   walmart:[['按 SKU 汇总','按商品统计销量、含税收入、不含税净销售额、佣金、税额和平台打款。'],['调整与付款','保留退货运费的原始订单，核对备用金、跨期余额与结算单付款。']],
   amazon:[['十月底稿版式','费用按 SKU 横向列示，覆盖收入、税、平台费用和打款。参考底稿的匹配规则与分摊价格会保存在此浏览器。'],['Vine 与售后','添加销售订单后，可核对 Vine、退款、补发及组合拆件。']],
   tiktok:[['底表透视汇总','按月份和商品简称查订单，按付款 ID 查结算、打款和差额。Excel 中双击汇总金额可查看明细。'],['操作步骤','查各底表的取数规则；报告指标、费用说明及导入的订单、售后资料均有独立透视。'],['付款与实收','按付款 ID 核对平台打款。添加实收流水后可查看到账差额。']]
@@ -276,7 +276,7 @@ function coreAssets(){
 // Cached older HTML can still start client.js directly instead of startup.js.
 function pageAssets(platform){
   const needs=[];
-  if(!globalThis.platformArchive)needs.push(loadScript('app-data.js?v=kickstarter-sop-2'));
+  if(!globalThis.platformArchive)needs.push(loadScript('app-data.js?v=kickstarter-sop-3'));
   if(platform==='amazon'&&typeof amazonLayout!=='function')needs.push(loadScript('amazon-layout.js'));
   return Promise.all(needs);
 }
