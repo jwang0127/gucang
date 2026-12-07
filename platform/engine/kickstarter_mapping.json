@@ -1,177 +1,245 @@
 [
   {
     "Mapping Key": "Super Early Bird",
+    "Description": "1 SonicGlass Speaker (Save 35% vs retail $999)",
     "SKU": "A2",
     "Qty": 1,
+    "Allocation Amount": 5060,
     "Reference Unit Price": 5060,
     "Stage": "Reward / Original Add-on / PM Add-on"
   },
   {
     "Mapping Key": "Early Bird",
+    "Description": "1 SonicGlass Speaker (Save 30% vs retail $999)",
     "SKU": "A2",
     "Qty": 1,
+    "Allocation Amount": 5450,
     "Reference Unit Price": 5450,
     "Stage": "Reward / Original Add-on / PM Add-on"
   },
   {
     "Mapping Key": "Smart Audio Bundle",
+    "Description": "1 Speaker + 1 Music Hub (Save 39% vs retail $1,398)",
     "SKU": "A2",
     "Qty": 1,
+    "Allocation Amount": 6620,
     "Reference Unit Price": 4700.2,
     "Stage": "Reward / Original Add-on / PM Add-on"
   },
   {
     "Mapping Key": "Smart Audio Bundle",
+    "Description": "1 Speaker + 1 Music Hub (Save 39% vs retail $1,398)",
     "SKU": "C1",
     "Qty": 1,
+    "Allocation Amount": 6620,
     "Reference Unit Price": 1919.8,
     "Stage": "Reward / Original Add-on / PM Add-on"
   },
   {
     "Mapping Key": "Karaoke Special",
+    "Description": "1 Speaker+1 Music Hub + 1 Mic (Save 40% vs retail $1.477)",
     "SKU": "A2",
     "Qty": 1,
+    "Allocation Amount": 6860,
     "Reference Unit Price": 4664.8,
     "Stage": "Reward / Original Add-on / PM Add-on"
   },
   {
     "Mapping Key": "Karaoke Special",
+    "Description": "1 Speaker+1 Music Hub + 1 Mic (Save 40% vs retail $1.477)",
     "SKU": "C1",
     "Qty": 1,
+    "Allocation Amount": 6860,
     "Reference Unit Price": 1852.2,
     "Stage": "Reward / Original Add-on / PM Add-on"
   },
   {
     "Mapping Key": "Karaoke Special",
+    "Description": "1 Speaker+1 Music Hub + 1 Mic (Save 40% vs retail $1.477)",
     "SKU": "A2单话筒",
     "Qty": 1,
+    "Allocation Amount": 6860,
     "Reference Unit Price": 343,
     "Stage": "Reward / Original Add-on / PM Add-on"
   },
   {
     "Mapping Key": "Stereo Pair",
+    "Description": "2 Speakers (Save 35% vs retail $1.998)",
     "SKU": "A2",
     "Qty": 2,
+    "Allocation Amount": 10130,
     "Reference Unit Price": 5065,
     "Stage": "Reward / Original Add-on / PM Add-on"
   },
   {
     "Mapping Key": "Whole Home Bundle",
+    "Description": "3 Speakers (Save 38% vs retail $2.997)",
     "SKU": "A2",
     "Qty": 1,
+    "Allocation Amount": 14420,
     "Reference Unit Price": 4806.67,
     "Stage": "Reward / Original Add-on / PM Add-on"
   },
   {
     "Mapping Key": "Whole Home Bundle",
+    "Description": "3 Speakers (Save 38% vs retail $2.997)",
     "SKU": "A2",
     "Qty": 1,
+    "Allocation Amount": 14420,
     "Reference Unit Price": 4806.67,
     "Stage": "Reward / Original Add-on / PM Add-on"
   },
   {
     "Mapping Key": "Whole Home Bundle",
+    "Description": "3 Speakers (Save 38% vs retail $2.997)",
     "SKU": "A2",
     "Qty": 1,
+    "Allocation Amount": 14420,
     "Reference Unit Price": 4806.66,
     "Stage": "Reward / Original Add-on / PM Add-on"
   },
   {
     "Mapping Key": "Add-on: 1 Remote",
+    "Description": "Remote Controller (Save 45% vs retail $399)",
     "SKU": "C1",
     "Qty": 1,
+    "Allocation Amount": 1710,
     "Reference Unit Price": 1710,
     "Stage": "Reward / Original Add-on / PM Add-on"
   },
   {
     "Mapping Key": "Add-on: 1 Mic",
+    "Description": "Single Microphone (Save 51% vs retail $79)",
     "SKU": "A2单话筒",
     "Qty": 1,
+    "Allocation Amount": 300,
     "Reference Unit Price": 300,
     "Stage": "Reward / Original Add-on / PM Add-on"
   },
   {
     "Mapping Key": "Add-on: 2 Mics",
+    "Description": "Dual Microphones (Save 46% vs retail $139)",
     "SKU": "A2双话筒",
     "Qty": 1,
+    "Allocation Amount": 590,
     "Reference Unit Price": 590,
     "Stage": "Reward / Original Add-on / PM Add-on"
   },
   {
     "Mapping Key": "Vip Secret Reward",
+    "Description": "1 SonicGlass Speaker (Save 40% vs retail $999)",
     "SKU": "A2",
     "Qty": 1,
+    "Allocation Amount": 4670,
     "Reference Unit Price": 4670,
     "Stage": "Reward / Original Add-on / PM Add-on"
   },
   {
     "Mapping Key": "Add-on: SonicGlass Speaker",
+    "Description": "1 x SonicGlass Speaker",
     "SKU": "A2",
     "Qty": 1,
+    "Allocation Amount": 5450,
     "Reference Unit Price": 5450,
     "Stage": "Pledge Manager Add-on"
   },
   {
     "Mapping Key": "Followers-Only Reward",
+    "Description": "1 SonicGlass Speaker (Save 38%)",
     "SKU": "A2",
     "Qty": 1,
+    "Allocation Amount": 4930,
     "Reference Unit Price": 4930,
     "Stage": "Reward / Original Add-on / PM Add-on"
   },
   {
     "Mapping Key": "Add-on: Lyric Frame Speaker",
+    "Description": null,
     "SKU": "T2",
     "Qty": 1,
+    "Allocation Amount": 4670,
     "Reference Unit Price": 4670,
     "Stage": "Reward / Original Add-on / PM Add-on"
   },
   {
     "Mapping Key": "Add-on: Karaoke Special",
+    "Description": "1 Speaker+1 Music Hub + 1 Mic (Save 40% vs retail $1.477)",
     "SKU": "A2",
     "Qty": 1,
+    "Allocation Amount": 6860,
     "Reference Unit Price": 4664.8,
     "Stage": "Reward / Original Add-on / PM Add-on"
   },
   {
     "Mapping Key": "Add-on: Karaoke Special",
+    "Description": "1 Speaker+1 Music Hub + 1 Mic (Save 40% vs retail $1.477)",
     "SKU": "C1",
     "Qty": 1,
+    "Allocation Amount": 6860,
     "Reference Unit Price": 1852.2,
     "Stage": "Reward / Original Add-on / PM Add-on"
   },
   {
     "Mapping Key": "Add-on: Karaoke Special",
+    "Description": "1 Speaker+1 Music Hub + 1 Mic (Save 40% vs retail $1.477)",
     "SKU": "A2单话筒",
     "Qty": 1,
+    "Allocation Amount": 6860,
     "Reference Unit Price": 343,
     "Stage": "Reward / Original Add-on / PM Add-on"
   },
   {
     "Mapping Key": "Add-on: Record R1 Speaker",
+    "Description": "Record R1 Speaker (Save 41% vs retail $1,699 / HK$13,320)\nAward-Winning Vinyl Bluetooth Speaker, 21.5\" Display with Dynamic Lyrics & Album Art, 2.1 Hi-Fi Stereo by Jamo, Wi-Fi & BT 5.1, Premium Home Audio Décor\nVisit the MorningBlues Store\n\n1 x Record Speaker",
     "SKU": "R1",
     "Qty": 1,
+    "Allocation Amount": 7832,
     "Reference Unit Price": 7832,
     "Stage": "Reward / Original Add-on / PM Add-on"
   },
   {
     "Mapping Key": "Add-on: VWS Headphones X1",
+    "Description": "VWS Headphones X1 （Save 33% vs retail $599）\nWireless Over Ear Bluetooth Headphones, Noise Cancelling Headphones with 40mm Jamo Drivers, Dual OLED Touchscreen, APP Control, 60H Playtime\n\n1 x VWS Headphone",
     "SKU": "X1",
     "Qty": 1,
+    "Allocation Amount": 3128,
     "Reference Unit Price": 3128,
     "Stage": "Reward / Original Add-on / PM Add-on"
   },
   {
     "Mapping Key": "Add-on: SonicGlass Speaker",
+    "Description": "1 x SonicGlass Speaker",
     "SKU": "A2",
     "Qty": 1,
+    "Allocation Amount": 5060,
     "Reference Unit Price": 5060,
     "Stage": "Original Add-on (AD:AL)"
   },
   {
     "Mapping Key": "Add-on: Smart Nightstand Speaker S1",
+    "Description": "Smart Nightstand Speaker",
     "SKU": "S1",
     "Qty": 1,
+    "Allocation Amount": 4226,
     "Reference Unit Price": 4226,
     "Stage": "PM Add-on"
+  },
+  {
+    "Mapping Key": "PM Smart Nightstand Speaker S1",
+    "Description": "[Pledge Manager Addon: 11316908] Smart Nightstand Speaker S1",
+    "SKU": "S1",
+    "Qty": 1,
+    "Allocation Amount": 4226,
+    "Reference Unit Price": 4226,
+    "Stage": "Pledge Manager Add-on"
+  },
+  {
+    "Mapping Key": "PM Remote Controller",
+    "Description": "[Pledge Manager Addon: 11254851] Remote Controller",
+    "SKU": "C1",
+    "Qty": 1,
+    "Allocation Amount": 1710,
+    "Reference Unit Price": 1710,
+    "Stage": "Pledge Manager Add-on"
   }
 ]

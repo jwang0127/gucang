@@ -7,8 +7,7 @@ const platforms={
     ['ship','仓库发货明细或谷仓订单导出（BABYLIST TOC）','.xlsx,.csv'],
     ['refund','本期第三方网关退款登记','.xlsx,.csv'],
     ['payout','新增打款登记或累计打款汇总','.xlsx,.csv'],
-    ['bank','银行实收（批次标识、银行到账日期、银行实收HKD）','.xlsx,.csv'],
-    ['mapping','覆盖项目默认 SKU 映射及价格','.xlsx'] ]},
+    ['bank','银行实收（批次标识、银行到账日期、银行实收HKD）','.xlsx,.csv'] ]},
   walmart:{title:'Walmart',hint:'每次处理一个付款日。选择同日的结算明细 CSV 和结算单 PDF，支持标准版及 v1；有上期退货运费结转时，补充上期 CSV。',required:[
     ['csv','本期结算明细 CSV（标准版 / v1）','.csv'],['pdf','本期结算单 PDF','.pdf']],optional:[
     ['prior','形成期初负余额的上期调整 CSV','.csv']]},
@@ -57,6 +56,18 @@ function showTikTokIssues(issues){
 function showResult(){
   PivotEditor.clear($('result'));
   const item=results.get(mode);
+  const mappingRows=mode==='kickstarter'&&item?.skuMapping;
+  $('ksMapping').hidden=!mappingRows;
+  const body=$('ksMappingRows');
+  body.replaceChildren();
+  if(mappingRows){
+    for(const rule of mappingRows){
+      const row=body.insertRow();
+      for(const key of ['Mapping Key','Stage','SKU','Qty','Reference Unit Price']){
+        row.insertCell().textContent=rule[key];
+      }
+    }
+  }
   const tk=mode==='tiktok';
   $('workbookAside').hidden=tk&&!item;
   $('result').hidden=!item;$('guide').hidden=tk||Boolean(item);
@@ -225,7 +236,7 @@ async function workerMain(){
         const reviewCount=await py.runPythonAsync("dest=Path('/job')/('Amazon'+result['month'][:7].replace('-','.')+' OK.xlsx')\nwrite_amazon(json.loads(layout_json),result,dest)");
         meta={templateProfile:files.template?data.templateProfile:null,month:data.month.slice(0,7),orderIds:[...new Set(data.rawRows.map(r=>r[data.fields.indexOf('order id')]).filter(Boolean).map(String))],file:py.runPython('str(dest)'),summary:data.month.slice(0,7)+' · '+data.rawRows.length+' 条结算明细',total:Number(data.totals[0]).toFixed(2),review:reviewCount};
       }else meta=JSON.parse(py.runPython("json.dumps(result,default=json_value,ensure_ascii=False) if mode=='tiktok' else json.dumps(result,ensure_ascii=False)"));
-      const bytes=py.FS.readFile(meta.file);postMessage({templateProfile:meta.templateProfile,issues:meta.issues,verified:meta.verified,month:meta.month,orderIds:meta.orderIds,name:meta.file.split('/').pop(),summary:meta.summary,total:meta.total,review:meta.review,bytes},[bytes.buffer]);
+      const bytes=py.FS.readFile(meta.file);postMessage({templateProfile:meta.templateProfile,skuMapping:meta.skuMapping,issues:meta.issues,verified:meta.verified,month:meta.month,orderIds:meta.orderIds,name:meta.file.split('/').pop(),summary:meta.summary,total:meta.total,review:meta.review,bytes},[bytes.buffer]);
     }catch(e){const lines=String(e.message||e).trim().split('\n');postMessage({error:lines.at(-1)||'生成失败'});}
   };
 }
@@ -374,7 +385,7 @@ async function buildMonthly(event){
     if(res.templateProfile){try{localStorage.setItem('amazon-template-mapping-v1',JSON.stringify(res.templateProfile));}catch{}}
     const blob=new Blob([res.bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
     const downloadURL=URL.createObjectURL(blob);
-    results.set(mode,{blob,url:downloadURL,name:res.name,issues:res.issues,description:res.summary+(mode==='kickstarter'?' · 期内商品额 HKD ':' · 结算净额 ')+res.total+(mode==='tiktok'?' · 待解决 '+res.review+' 条 · 已核实 '+res.verified+' 条':' · 核对记录 '+res.review+' 条')});
+    results.set(mode,{blob,url:downloadURL,name:res.name,skuMapping:res.skuMapping,issues:res.issues,description:res.summary+(mode==='kickstarter'?' · 期内商品额 HKD ':' · 结算净额 ')+res.total+(mode==='tiktok'?' · 待解决 '+res.review+' 条 · 已核实 '+res.verified+' 条':' · 核对记录 '+res.review+' 条')});
     showResult();
     if(mode==='tiktok'){
       $('download').click();

@@ -194,7 +194,6 @@ def write_sheet(book, title, header, rows):
         sheet.column_dimensions[get_column_letter(i)].width = min(48,max(16,len(label)*1.6+3))
     return sheet
 
-MAP_COLS = ['Mapping Key','SKU','Qty','Reference Unit Price|Reference Unit Price(HKD)']
 ITEM_COLS = ['Unique Number','Backer Number','Backer UID','SKU','应发QTY','Allocated Revenue',
              'Pledge分摊','PM分摊','Reward+Add-on来源','记录来源','采购所属月份','Fulfilled Time','确认收入时间']
 SHIP_COLS = ['UniqueNumber','订单号','订单参考号','出库时间','所属期间','原始SKU/规格','匹配SKU','实发数量']
@@ -234,6 +233,9 @@ def historic(path):
         for legacy in ('应发-已发CHECK','应发-已发Check'):
             if legacy in r:
                 r['上期应发减已发（原值）']=r.pop(legacy)
+        if r.get('记录来源')=='新增PM' and not r.get('新增订单月份'):
+            r['新增订单月份']=r.get('采购所属月份')
+            r['加购完成时间']=r.get('采购日期')
         r['记录来源'] = '上期定稿'
         result.append(r)
     if not result:
@@ -258,8 +260,10 @@ def update_items(report,before,items,rules,month,issues,changes):
     for key,r in report.items():
         old = before.get(key)
         if not old:
-            items.extend(new_items(key,r,rules,issues))
-            changes.append([key,'新增订单',None,r.get('Pledged At (UTC)'),None])
+            if before:
+                issues.append([key,'支持者编号待核','众筹已结束，上期快照未找到此编号。核对历史支持者后再归集商品。',None])
+            else:
+                items.extend(new_items(key,r,rules,issues))
             continue
         if identifier(old['Backer UID'])!=identifier(r['Backer UID']):
             raise ValueError(f'两期 Backer UID 不一致：{key}')
@@ -293,6 +297,8 @@ def update_items(report,before,items,rules,month,issues,changes):
         for item in additions:
             if review or diff:
                 item['分摊待核']='是'
+            item['新增订单月份']=item['采购所属月份']
+            item['加购完成时间']=r.get('Pledge Management At (UTC)')
             items.append(item)
     for item in items:
         key=item['Backer Number']
@@ -744,19 +750,10 @@ def manual_notes(path):
         wb.close()
     return notes
 
-def mapping_set(prior,override):
+def mapping_set():
     import json
     built=json.loads(Path(__file__).with_name('kickstarter_mapping.json').read_text(encoding='utf-8'))
-    rules=mapping(built)
-    for source,optional in ((prior,True),(override,False)):
-        if source:
-            rows=(try_table if optional else table)(source,MAP_COLS)
-            if rows:
-                rules.update(mapping(rows))
-    rows=[{'Mapping Key':key,'SKU':sku,'Qty':qty,'Reference Unit Price':price,
-           'Stage':'PM Add-on' if stage=='pm' else 'Original Add-on'}
-          for (stage,key),parts in rules.items() for sku,qty,price in parts]
-    return rules,rows
+    return mapping(built),built
 
 def generate(paths, month, out, progress=None):
     if not re.fullmatch(r'20\d{2}-(0[1-9]|1[0-2])',month):
@@ -764,7 +761,7 @@ def generate(paths, month, out, progress=None):
     prior=paths.get('prior')
     report=backers(paths['report'])
     before=backers(paths.get('prior_report') or prior) if prior else {}
-    rules,map_rows=mapping_set(prior,paths.get('mapping'))
+    rules,map_rows=mapping_set()
     issues,changes=[],[]
     items=update_items(report,before,historic(prior) if prior else [],rules,month,issues,changes)
     # Retain the complete original snapshot. Only the effective item rows enter the closing balance.
@@ -810,7 +807,14 @@ def generate(paths, month, out, progress=None):
     tag=str(int(month[-2:]))+'月'
     wb=Workbook()
     wb.remove(wb.active)
-    problems=[{'类别':kind,'订单或SKU':key,'备注':why,'涉及金额或数量':v} for key,kind,why,v in issues]
+    new_lines=[x for x in items if x.get('新增订单月份')==month and x['截至月末状态']=='期内']
+    order_count=len({(x['Backer Number'],x['加购完成时间']) for x in new_lines})
+    order_qty=sum(x['应发QTY'] for x in new_lines)
+    order_amount=sum(x['Allocated Revenue'] for x in new_lines)
+    problems=[{'类别':'本月新增订单','订单或SKU':x['Backer Number'],'完成时间':x['加购完成时间'],
+               'SKU':x['SKU'],'新增件数':x['应发QTY'],'商品额HKD':x['Allocated Revenue'],
+               '采购行ID':x['采购行ID']} for x in new_lines]
+    problems.extend({'类别':kind,'订单或SKU':key,'备注':why,'涉及金额或数量':v} for key,kind,why,v in issues)
     from kickstarter_receivables import period_activity,prepare_source_rows,receivable_pivots
     activity=period_activity(report,before,items,month,amount,purchase_month,pools)
     problems.extend(activity)
@@ -832,10 +836,12 @@ def generate(paths, month, out, progress=None):
              *[[k,sum(amount(r[k]) for r in report.values()),'最新Backer Report累计'] for k in MONEY]]
     monthly=[x for x in eff if x.get('采购所属月份')==month]
     summary[2:2]=[
+        ['本月新增订单（笔）',order_count,'老支持者加购商品；同一支持者同一次 PM 结账计一笔'],
+        ['新增商品件数',order_qty,'按新增商品行的应发数量合计'],
+        ['新增订单商品额（HKD）',order_amount,'仅加购商品，运费和税款另列'],
         ['本月采购商品额（按实际采购月）',sum(x['Allocated Revenue'] for x in monthly),'包含上期快照已经出现、本期生效的采购'],
         ['其中本次追加商品行',sum(x['Allocated Revenue'] for x in monthly if x['记录来源']!='上期定稿'),'与上期底稿比对；同一采购仅追加一次'],
         ['其中上期已列',sum(x['Allocated Revenue'] for x in monthly if x['记录来源']=='上期定稿'),'原行继承，仅归入实际采购月'],
-        ['新出现的Backer数',len(report.keys()-before.keys()) if prior else None,'两份累计快照按 Backer Number 比对'],
         ['本期快照缺少的历史Backer数',len(before.keys()-report.keys()) if prior else None,'历史收入保留，核实缺单原因']]
     sums=wb.create_sheet('应收汇总表')
     snapshots,money_fields,charge_fields=prepare_source_rows(report,before,items,month,amount,purchase_month)
@@ -923,5 +929,5 @@ def generate(paths, month, out, progress=None):
     wb.active=1
     dest=out/f'Kickstarter_{month}_月结.xlsx'
     wb.save(dest)
-    return dict(month=month,file=str(dest),summary=f'{month} · {len(report)} 条订单 · {len(eff)} 条期内商品明细',
-                total=f'{net:,.2f}',review=len(issues))
+    return dict(month=month,file=str(dest),summary=f'{month} · 本月新增订单 {order_count} 笔，新增商品 {order_qty:g} 件，商品额 HKD {order_amount:,.2f}',
+                total=f'{net:,.2f}',review=len(issues),skuMapping=map_rows)

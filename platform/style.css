@@ -25,3 +25,8 @@ aside dl dt{display:block}.work+.aside{height:100%}
 .tk-issues h2{margin:0}.tk-issues ol{padding-left:24px;margin-bottom:0}
 .tk-issues li{padding:12px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
 .tk-issues li p{margin:3px 0}
+.ks-mapping-scroll{overflow:auto;max-height:28rem;margin-top:12px}
+.ks-mapping-scroll table{width:100%;border-collapse:separate;border-spacing:0;text-align:left;font-variant-numeric:tabular-nums}
+.ks-mapping-scroll th,.ks-mapping-scroll td{padding:8px 12px;border-bottom:1px solid var(--line)}
+.ks-mapping-scroll th{position:sticky;top:0;background:white;white-space:nowrap}
+.ks-mapping-scroll :is(th,td):nth-last-child(-n+2){text-align:right}
