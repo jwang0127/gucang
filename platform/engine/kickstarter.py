@@ -225,9 +225,14 @@ def historic(path):
         if not identifier(r.get('Backer Number')).isdigit() or not r.get('SKU'):
             continue
         r['Backer Number'] = identifier(r['Backer Number'])
+        blank=[]
         for field,alias in [('应发QTY','QTY'),('Allocated Revenue','Allocated Revenue(HKD)'),
                             ('Pledge分摊','其中Pledge分摊收入(HKD)'),('PM分摊','其中PM分摊收入(HKD)')]:
-            r[field] = amount(first(r,field,alias))
+            value=first(r,field,alias)
+            if value is None:
+                blank.append(field)
+            r[field] = amount(value)
+        r['_空白原值']=blank
         r['确认收入时间'] = period(first(r,'确认收入时间','历史确认月份'))
         r['Fulfilled Time'] = first(r,'Fulfilled Time','历史底稿发货时间')
         for legacy in ('应发-已发CHECK','应发-已发Check'):
@@ -254,6 +259,7 @@ def new_items(key,row,rules,issues):
     return result
 
 def update_items(report,before,items,rules,month,issues,changes):
+    additions_for_month=[]
     for key in before.keys()-report.keys():
         issues.append([key,'最新报告缺少历史订单','保留历史商品，核对扣款或取消状态',None])
         changes.append([key,'报告缺少历史订单',1,0,None])
@@ -289,8 +295,16 @@ def update_items(report,before,items,rules,month,issues,changes):
                 continue
             for sku,qty,price in rules['pm',name]:
                 value=cents(delta*qty*price)
+                label=next((h.partition(']')[2].strip() for h in r if h.startswith('[Pledge Manager Addon:') and
+                            'Add-on: '+ALIASES.get(h.partition(']')[2].strip(),h.partition(']')[2].strip())==name),name)
                 additions.append(dict(zip(ITEM_COLS,[f'{key}-{sku}',key,r['Backer UID'],sku,delta*qty,
-                    value,ZERO,value,'PM: '+name,'新增PM',purchase_month(r,'pm') or '待核',None,None])))
+                    value,ZERO,value,'PM Add-on: '+label,'新增PM',purchase_month(r,'pm') or '待核',None,None])))
+                additions[-1].update({'Pledge Over Time':r.get('Pledge Over Time'),'PM Backer Only':r.get('Pledge Manager Backer Only'),
+                    'Pledged Status':r.get('Pledged Status'),'Pledge维度(HKD)':ZERO,'PM维度(HKD)':pools(r)[1],
+                    'Allocated Unit Price':price,'KS Fulfillment Status':r.get('Fulfillment Status') or '未提供',
+                    '旧版QTY':ZERO,'旧版收入':ZERO,'QTY变动':delta*qty,'收入变动HKD':value,
+                    '订单退款HKD(仅提示不参与求和)':sum(amount(r.get(k)) for k in MONEY[-2:]),
+                    '退款SKU状态':'退款单独核对','历史记录来源':month+' CSV相对上期定稿新增','PM新增标识':'新增PM'})
         diff = pools(r)[1]-pools(old)[1]-sum(x['Allocated Revenue'] for x in additions)
         if diff:
             issues.append([key,'PM金额池变化待核','检查折扣、升级、加购及非商品金额',diff])
@@ -299,9 +313,14 @@ def update_items(report,before,items,rules,month,issues,changes):
                 item['分摊待核']='是'
             item['新增订单月份']=item['采购所属月份']
             item['加购完成时间']=r.get('Pledge Management At (UTC)')
-            items.append(item)
+            additions_for_month.append(item)
+    items.extend(sorted(additions_for_month,key=lambda x:(str(x['加购完成时间'] or ''),x['Backer Number'])))
     for item in items:
         key=item['Backer Number']
+        if key in report and purchase_month(report[key],'pm')==month:
+            item['PM维度(HKD)']=pools(report[key])[1]
+        if key in before and key in report and identifier(item.get('Backer UID'))!=identifier(report[key]['Backer UID']):
+            issues.append([key,'底稿 UID 与快照不一致','请核对原始支持者编号与底稿 UID',None])
         # Legacy final ledgers may already contain an appended PM line recorded after closing.
         if not item.get('采购所属月份') and item.get('PM新增标识') and key in before:
             item['采购所属月份']=purchase_month(before[key],'pm') or '待核'
@@ -318,6 +337,8 @@ def update_items(report,before,items,rules,month,issues,changes):
     return items
 
 def date_key(value):
+    if isinstance(value,(int,float)) and 20000<value<90000:
+        value=from_excel(value)
     if isinstance(value,(date,datetime)):
         return value.strftime('%Y-%m-%d')
     found=re.match(r'(20\d\d)[-/\.](\d{1,2})[-/\.](\d{1,2})',str(value or ''))
@@ -492,7 +513,11 @@ def warehouse_backer(ref):
 def kickstarter_platform(value):
     return ' '.join(str(value or '').upper().split()) in ('KICKSTARTER', 'BABYLIST TOC')
 
-def gucang_ship_rows(path, month, issues):
+def confirmed_reason(value):
+    text=str(value or '').strip()
+    return text if re.search('补发|换货|重发|多发|少发',text) and not re.search('待核|疑似|可能|未匹配|核实补发|原表人工备注|是否',text) else ''
+
+def gucang_ship_rows(path, month, issues, verified):
     if path.suffix.lower() != '.xlsx':
         return None
     book = load_workbook(path, read_only=True, data_only=True)
@@ -522,7 +547,7 @@ def gucang_ship_rows(path, month, issues):
                 continue
             if not order or order in lookup:
                 raise ValueError('谷仓订单号为空或重复：'+order)
-            lookup[order] = (ref, when)
+            lookup[order] = (ref, when, confirmed_reason(row.get('备注')))
         seen, events = set(), []
         for sheet in book:
             if sheet.title == '订单列表':
@@ -535,9 +560,11 @@ def gucang_ship_rows(path, month, issues):
                 if order not in lookup:
                     continue
                 seen.add(order)
-                ref, when = lookup[order]
+                ref, when, reason = lookup[order]
                 raw = identifier(row['商品编码'])
                 sku, backer = normal_sku(raw), warehouse_backer(ref)
+                if verified is not None and reason and sku:
+                    verified[order,sku]=reason
                 qty = amount(row['实发数量'])
                 if qty <= 0:
                     issues.append([ref,'谷仓实发数量待核',order,qty])
@@ -550,9 +577,9 @@ def gucang_ship_rows(path, month, issues):
     finally:
         book.close()
 
-def ship_rows(path, optional=False, month=None, issues=None):
+def ship_rows(path, optional=False, month=None, issues=None, prior_checks=None, verified=None):
     if month:
-        joined = gucang_ship_rows(path, month, issues)
+        joined = gucang_ship_rows(path, month, issues, verified)
         if joined is not None:
             return joined
     schema=['数量|实发数量|仓库实发','UniqueNumber|Unique Number|订单参考号|订单-SKU','商品编码|匹配SKU|订单-SKU']
@@ -570,27 +597,31 @@ def ship_rows(path, optional=False, month=None, issues=None):
         when=r.get('出库时间')
         qty=amount(first(r,'实发数量','仓库实发','数量'))
         if qty:
-            result.append([f'{backer}-{sku}' if backer and sku else '',first(r,'订单号','仓库订单号'),ref,
-                           when,period(when) or period(first(r,'所属期间','所属月份')),orig,sku,qty])
+            event=[f'{backer}-{sku}' if backer and sku else '',first(r,'订单号','仓库订单号'),ref,
+                   when,period(when) or period(first(r,'所属期间','所属月份')),orig,sku,qty]
+            result.append(event)
+            if prior_checks is not None and '反查订单已记入发货' in r:
+                prior_checks[dispatch_key(event)].append((r['反查订单已记入发货'],first(r,'反查差异','差异')))
     return result
+
+def dispatch_key(r):
+    return (identifier(r[1]),r[0],r[7]) if r[1] else (r[0],r[2],str(r[3]),r[5],r[7])
 
 def merge_ship(history,current,issues):
     # Keep the maximum observed multiplicity of each dispatch line across both exports.
     from collections import Counter
-    def identity(r):
-        return (identifier(r[1]),r[0],r[7]) if r[1] else (r[0],r[2],str(r[3]),r[5],r[7])
-    left=Counter(identity(r) for r in history)
+    left=Counter(dispatch_key(r) for r in history)
     out=list(current)
     for r in current:
-        left[identity(r)]-=1
+        left[dispatch_key(r)]-=1
     for r in history:
-        k=identity(r)
+        k=dispatch_key(r)
         if left[k]>0:
             out.append(r)
             left[k]-=1
     return out
 
-def reconcile_dispatch(items,events,month,report,holds,issues,assignments):
+def reconcile_dispatch(items,events,month,report,holds,issues,assignments,verified):
     groups=defaultdict(list)
     stats=defaultdict(lambda:[ZERO,ZERO,ZERO,ZERO])
     seq=defaultdict(int)
@@ -638,8 +669,30 @@ def reconcile_dispatch(items,events,month,report,holds,issues,assignments):
         return quantity-remain
     audit=[]
     notes=[]
+    def carry_forward():
+        for key,lines in groups.items():
+            for x in lines:
+                replay=x.get('结账期间')==month
+                if replay:
+                    opening=amount(x.get('期初已发件数'))
+                elif x['记录来源']=='上期定稿' and '累计已发QTY' in x:
+                    opening=ZERO if period(x.get('Fulfilled Time'))==month else amount(x['_priorqty'])
+                else:
+                    opening=x['累计匹配件数']
+                x['期初已发件数']=opening
+                if x['记录来源']=='上期定稿' and '累计已发QTY' in x:
+                    x['_when']=None
+                    x['累计匹配实物件数']=opening
+                x['累计匹配件数']=opening
+                x['结账期间']=month
+            stats[key][1]=sum(x['期初已发件数'] for x in lines)
+            stats[key][2]=ZERO
+    opened=False
     for e in sorted(events,key=lambda v:(v[4] or '9999',str(v[3] or ''),str(v[1] or ''))):
         key,order,ref,when,m,orig,sku,qty=e
+        if not opened and (not m or m>=month):
+            carry_forward()
+            opened=True
         b=key.partition('-')[0]
         matched=equivalent=ZERO
         targets=[]
@@ -674,9 +727,14 @@ def reconcile_dispatch(items,events,month,report,holds,issues,assignments):
             detail.append('期后出库' if m and m>month else '出库日期、订单或数量待核')
             if not m and key:
                 stats[key][3]+=1
+        verified_note=verified.get((identifier(order),sku))
+        if verified_note and qty>matched and m and m<=month:
+            detail=[verified_note]
         if detail:
             notes.append([m,orig,b,order,qty,matched,matched-qty,'；'.join(detail)])
         audit.append([*e,matched,equivalent,matched-qty,'；'.join(targets),'；'.join(detail)])
+    if not opened:
+        carry_forward()
     for key,lines in groups.items():
         expected,assigned,extra,unknown=stats[key]
         diff=assigned+extra-expected
@@ -689,7 +747,9 @@ def reconcile_dispatch(items,events,month,report,holds,issues,assignments):
             if fully_previously and not x.get('确认收入时间'):
                 x['历史已发待核']='是'
             x['数量Check(订单-SKU)']=diff
-            x['数量状态']='超发' if diff>0 else '未发完' if diff<0 else '已发完'
+            gap=qty-x['累计匹配件数']
+            if x['本月匹配件数'] or not x.get('数量状态'):
+                x['数量状态']='未发完' if gap>0 else '超发' if gap<0 else '已发完'
             r=report.get(b)
             if x.get('确认收入时间'):
                 why='历史已确认'
@@ -701,15 +761,16 @@ def reconcile_dispatch(items,events,month,report,holds,issues,assignments):
                     (str(r.get('Pledge Manager Backer Only')).lower()=='true' and purchase_month(r,'pm') and
                      purchase_month(r,'pm')<=month and amount(r['Pledge Manager Total'])>0)):
                 why='收款待核'
-            elif diff or x['累计匹配件数']!=qty or not x['本月匹配件数']:
+            elif diff or x['累计匹配件数']!=qty or not x['本月匹配件数'] or not date_key(first_ship or historical_time):
                 why='超发待核' if diff>0 else '待履约或无本期核平记录'
             else:
-                why='待复核本月确认'
+                why='本月履约已确认'
+                x['确认收入时间']=month
                 x['本月可确认商品额HKD']=x['Allocated Revenue']
             if not historical_time and first_ship:
                 x['Fulfilled Time']=first_ship
-            if not x.get('确认收入时间') or '累计已发QTY' not in x:
-                x['累计已发QTY']=x['累计匹配件数']
+            if x['本月匹配件数'] or '累计已发QTY' not in x:
+                x['累计已发QTY']=x['累计匹配件数'] or None
             x['确认判断']=why
             x['应收分组月份']=period(x['Fulfilled Time']) or '未发货'
             x['期内应发件数']=qty
@@ -788,19 +849,36 @@ def generate(paths, month, out, progress=None):
     if missing_confirmation:
         issues.append(['','历史确认月份待核',f'{missing_confirmation} 行有历史发货时间，缺少确认月份；请按历史入账记录补录',None])
     for key,kind,detail,_ in issues:
-        if kind in ('原商品或升级金额变化','PM金额池变化待核','PM数量减少或缺映射','金额池待核'):
+        if kind in ('原商品或升级金额变化','PM金额池变化待核','PM数量减少或缺映射','金额池待核','底稿 UID 与快照不一致','最新报告缺少历史订单'):
             holds.add(key)
     for x in items:
         if x['Allocated Revenue']!=x['Pledge分摊']+x['PM分摊']:
             issues.append([x['Unique Number'],'历史商品分摊差额','保留定稿数值并复核',
                            x['Allocated Revenue']-x['Pledge分摊']-x['PM分摊']])
-    history=ship_rows(prior,True) if prior else []
-    current=ship_rows(paths['ship'],month=month,issues=issues) if paths.get('ship') else []
+    prior_checks=defaultdict(list)
+    history=ship_rows(prior,True,prior_checks=prior_checks) if prior else []
+    verified={}
+    current=ship_rows(paths['ship'],month=month,issues=issues,verified=verified) if paths.get('ship') else []
     events=merge_ship(history,current,issues)
     refunded,refund_holds=refund_book(prior,paths.get('refund'),items,events,month,issues)
     old_dates=[x.get('Fulfilled Time') for x in items]
     assignments=[]
-    dispatch,notes=reconcile_dispatch(items,events,month,report,holds|refund_holds,issues,assignments)
+    for source in (prior,paths.get('review')):
+        if source:
+            reader=table if source==paths.get('review') else try_table
+            rows=reader(source,['谷仓订单号|仓库单号或采购行|仓库订单号','仓库SKU|仓库规格 / SKU|SKU','逐单备注|已核差异原因|差异原因及依据'],[r'^发货差异$'])
+            for row in rows:
+                reason=first(row,'逐单备注','已核差异原因','差异原因及依据')
+                if reason and (row.get('已核差异原因') or confirmed_reason(reason)):
+                    order=first(row,'谷仓订单号','仓库单号或采购行','仓库订单号')
+                    sku=first(row,'仓库SKU','仓库规格 / SKU','SKU')
+                    if order and sku:
+                        verified[identifier(order),normal_sku(sku)]=str(reason)
+    dispatch,notes=reconcile_dispatch(items,events,month,report,holds|refund_holds,issues,assignments,verified)
+    for row in dispatch:
+        previous=prior_checks.get(dispatch_key(row))
+        if previous and row[4] and row[4]<month:
+            row[8],row[10]=previous.pop(0)
     payments,checks=settlement(prior,paths.get('payout'),paths.get('bank'),month,issues)
     for k in ('ship','refund','payout'):
         if not paths.get(k):
@@ -832,7 +910,7 @@ def generate(paths, month, out, progress=None):
     posted=sum(x['Allocated Revenue'] for x in eff if x.get('确认收入时间') and x['确认收入时间']<=month)
     summary=[['结账月份',month,'平台报表为累计快照'],['期末有效商品额',net,'历史定稿及期内已确定商品行'],
              ['已登记确认商品额',posted if posted or not missing_confirmation else None,'仅汇总已填确认收入时间；未填的历史入账月份需补核'],
-             ['本月待复核可确认商品额',sum(x['本月可确认商品额HKD'] for x in eff) if 'ship' in paths else None,'本期发货资料缺失时留空；财务复核后填写确认收入时间'],
+             ['本月已确认商品额',sum(x['Allocated Revenue'] for x in eff if x.get('确认收入时间')==month),'按确认收入时间汇总；运费、税费另列'],
              ['期后采购金额',sum(x['Allocated Revenue'] for x in items if x['截至月末状态']=='期后采购'),'快照保留，按实际采购月份归属'],
              ['月内网关退款HKD',sum((r[5] or ZERO) for r in refunded if period(r[1])==month) if refunded else None,'与平台退款提示分开核对'],
              ['本月商品退款冲减建议',sum(r[11] for r in refunded if period(r[1])==month) if refunded else None,'按实际HKD退款和退款时点判定，财务复核'],
@@ -851,7 +929,18 @@ def generate(paths, month, out, progress=None):
     for item in items:
         item['应发-已发CHECK']=item['应发减累计匹配']
     snapshot=sheet_of_dicts(wb,tag+'最新backerreport',snapshots,ORDER)
-    ledger=sheet_of_dicts(wb,tag+'收入确认定稿',items,ITEM_COLS+['应收分组月份','期内应发件数','累计匹配件数'])
+    ledger_rows=[]
+    for x in items:
+        row=dict(x)
+        for field in row.pop('_空白原值',[]):
+            if row[field]==ZERO:
+                row[field]=None
+        # Retain the manual template's adjacent fulfillment, period, check and status columns.
+        fields=list(row)
+        fields.remove('应发-已发CHECK')
+        fields.insert(fields.index('数量状态') if '数量状态' in fields else len(fields),'应发-已发CHECK')
+        ledger_rows.append({k:row[k] for k in fields})
+    ledger=sheet_of_dicts(wb,tag+'收入确认定稿',ledger_rows,ITEM_COLS+['应收分组月份','期内应发件数','累计匹配件数'])
     receivable_pivots(wb,sums,snapshot,ledger,month,money_fields,charge_fields,summary)
     ship=write_sheet(wb,tag+'累计发货明细',SHIP_COLS+['反查订单已记入发货','折算底稿件数','反查差异','匹配采购行及件数','差异备注','出库行ID'],
                      ([*row,i] for i,row in enumerate(dispatch,1)))
@@ -872,8 +961,9 @@ def generate(paths, month, out, progress=None):
             prior_comments[src_month,spec].append(msg)
     summaries=defaultdict(list)
     for e in dispatch:
-        if e[10] < 0 and e[4] and e[4]<=month:
-            summaries[e[4],e[5]].append(f"{e[0]} 余 {abs(e[10])} 件")
+        if e[10] is not None and e[10] < 0 and e[4] and e[4]<=month:
+            reason=verified.get((identifier(e[1]),e[6]))
+            summaries[e[4],e[5]].append(f"{e[0]} 余 {abs(e[10])} 件"+('（'+reason+'）' if reason else ''))
     m=''
     from openpyxl.styles import Alignment
     for idx in range(3,sh.max_row+1):
@@ -900,6 +990,9 @@ def generate(paths, month, out, progress=None):
         shipped=sum(r[7] for r in this_month)
         matched=sum(r[8] for r in this_month)
         sh['E1']=f'{month} 实发 {shipped:g} 件，归入 {matched:g} 件，差额 {matched-shipped:g} 件'
+        for col,label,value in [('P','出库期间',month),('Q','本期实发',shipped),('R','本期归入',matched),('S','归入减实发',matched-shipped)]:
+            ship[col+'1']=label
+            ship[col+'2']=value
     else:
         sh['E1']=month+(' 所传明细中没有本月出库记录' if paths.get('ship') else ' 待补本月仓库出库明细')
     sh['E2']='对应订单及差额'

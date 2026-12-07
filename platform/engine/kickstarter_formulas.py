@@ -29,12 +29,13 @@ def write_formulas(wb, ledger, ship, items, dispatch, assignments, old_dates):
         cache[sheet.title][coordinate] = result
         cell.value = '=' + expression
 
-    touched = {x['采购行ID'] for x in items if x.get('本月匹配件数') and not x.get('确认收入时间')}
+    touched = {x['采购行ID'] for x in items if x.get('本月匹配件数')}
     if not touched:
         return cache
     cols = {c.value: c.column_letter for c in ledger[1]}
     # Same summary layout as the manual ledger. Older workbooks have only the historical check.
-    audit = [a for a in assignments if a[1] in touched]
+    month=next(x['结账期间'] for x in items if x['采购行ID'] in touched)
+    audit = [a for a in assignments if a[1] in touched and dispatch[a[0]][4]==month]
     # Keep helper rows aligned with the source sheet's filter/sort by using a separate table
     # beneath the audit notes on 发货差异. Source lookups use the immutable dispatch line ID.
     detail = wb['发货差异']
@@ -68,15 +69,12 @@ def write_formulas(wb, ledger, ship, items, dispatch, assignments, old_dates):
         key = cell('采购行ID')
         q = cell('累计已发QTY')
         check = cell('应发-已发CHECK')
-        formula(ledger,q,f'SUMIF({rng("A")},{key},{rng("C")})',x['累计匹配件数'])
+        formula(ledger,q,f'{cell("期初已发件数")}+SUMIF({rng("A")},{key},{rng("C")})',x['累计匹配件数'])
         if not old_dates[n-2] and x.get('Fulfilled Time'):
             formula(ledger,cell('Fulfilled Time'),f'IFERROR(INDEX({rng("D")},MATCH({key},{rng("E")},0)),"")',excel_date(x['Fulfilled Time']))
         diff = x['应发QTY']-x['累计匹配件数']
         formula(ledger,check,f'ROUND({cell("应发QTY")}-{q},2)',diff)
-        # The existing group-level status also surfaces unallocated over-shipments.
-        group = cell('数量Check(订单-SKU)')
-        formula(ledger,cell('数量状态'),f'IF({group}>0,"超发",IF({group}<0,"未发完",IF({check}>0,"未发完",IF({check}<0,"超发","已发完"))))',
-                '超发' if x['数量Check(订单-SKU)']>0 else '未发完' if x['数量Check(订单-SKU)']<0 or diff>0 else '已发完')
+        formula(ledger,cell('数量状态'),f'IF({check}>0,"未发完",IF({check}<0,"超发","已发完"))',x['数量状态'])
     return cache
 
 

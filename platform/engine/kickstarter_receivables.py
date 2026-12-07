@@ -38,8 +38,12 @@ def prepare_source_rows(report,before,items,month,amount,purchase_month):
             x['Late Pledge']=x.get('Late Pledge') or (r or {}).get('Late Pledge') or 'false'
             x['待发货筛选']='未发货' if x['截至月末状态']=='期内' and not x.get('Fulfilled Time') else '其他'
             x['已确认所属月']=x.get('确认收入时间') if x['截至月末状态']=='期内' else None
-            x['应发减累计匹配']=x['期内应发件数']-x['累计匹配件数']
+            x['应发减累计匹配']=x['期内应发件数']-amount(x.get('累计已发QTY'))
             for raw,field in charges.items():
+                if x['记录来源']=='上期定稿' and field in x and (raw=='Bonus Support' or not r or purchase_month(r,'pm')!=month):
+                    if x[field] is not None:
+                        x[field]=amount(x[field])
+                    continue
                 if r is not None:
                     use=before.get(key,{}) if raw!='Bonus Support' and purchase_month(r,'pm')>month else r
                     x[field]=amount(use.get(raw)) if x is base else 0
@@ -82,7 +86,7 @@ def receivable_pivots(wb,sheet,snapshot,ledger,month,money,charges,summary):
     fields=['期内应发件数',*charges,'Allocated Revenue','Pledge分摊','PM分摊']
     top=add('未发货商品',ledger,'SKU',fields,{'待发货筛选':'未发货'},top,612)
     top=add('本月已确认商品',ledger,['Late Pledge','SKU'],fields,{'已确认所属月':month},top,613)
-    add('本月已确认数量核对',ledger,'SKU',['Allocated Revenue','期内应发件数','累计匹配件数','应发减累计匹配'],
+    add('本月已确认数量核对',ledger,'SKU',['Allocated Revenue','期内应发件数','累计已发QTY','应发减累计匹配'],
         {'已确认所属月':month},top,614)
     for i,row in enumerate([['月结核对','金额或期间','口径'],*summary],1):
         for j,value in enumerate(row,12):
