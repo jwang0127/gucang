@@ -27,6 +27,19 @@ const contents={
   amazon:[['十月底稿版式','费用按 SKU 横向列示，覆盖收入、税、平台费用和打款。参考底稿的匹配规则与分摊价格会保存在此浏览器。'],['Vine 与售后','添加销售订单后，可核对 Vine、退款、补发及组合拆件。']],
   tiktok:[['底表透视汇总','按月份和商品简称查订单，按付款 ID 查结算、打款和差额。Excel 中双击汇总金额可查看明细。'],['操作步骤','查各底表的取数规则；报告指标、费用说明及导入的订单、售后资料均有独立透视。'],['付款与实收','按付款 ID 核对平台打款。添加实收流水后可查看到账差额。']]
 };
+function isShopify(key){return key==='shopify-us'||key==='shopify-ca';}
+for(const [key,region,currency] of [['shopify-us','美国站','USD'],['shopify-ca','加拿大站','CAD / USD']]){
+  platforms[key]={
+    title:'Shopify '+region,
+    hint:'将本期订单和网关流水粘贴到本站工作簿，填写「站点配置」B3 结算月后选择文件。',
+    required:[['book','本站本期工作簿','.xlsx,.xlsm'],['prior','往月审核定稿或最终快照（可多选）','.xlsx,.xlsm,.json']],
+    optional:[['discounts','Shopify 折扣码导出表','.xlsx']]
+  };
+  contents[key]=[['订单明细与汇总','按 SKU 拆分套餐、分摊折扣，并按上期审核结果处理补入订单和跨期退款。'],
+                 ['网关对账（'+currency+'）',region==='加拿大站'?'分别核对 CAD 交易和 USD 结算，列出当月争议流水。':'核对 USD 收款、未匹配流水、争议及汇率差。'],
+                 ['审核与结转','下载草稿，在 Excel 审核「收入确认」等字段。随后选择“审核后生成定稿”，重新计算凭证并下载下月快照。']];
+}
+function finalizing(key){return isShopify(key)&&$(key+'-final').checked;}
 const results=new Map();
 const fileProgress=createJobProgress({engine:'准备组件',read:'读取文件',match:'核对结算',export:'生成 Excel'});
 let mode='amazon',busy=false,prepared=null;
@@ -74,9 +87,14 @@ function showResult(){
   $('result').hidden=!item;$('guide').hidden=tk||Boolean(item);
   showTikTokIssues(tk&&item?item.issues:null);
   $('run').textContent=tk?'生成并下载 Excel':'生成月结工作簿';
+  if(isShopify(mode))$('run').textContent=finalizing(mode)?'生成定稿与快照':'生成月结草稿';
+  const snapshot=$('snapshotDownload');
+  snapshot.hidden=!item?.snapshotURL;
+  if(item?.snapshotURL){snapshot.href=item.snapshotURL;snapshot.download=item.snapshotName;}
+  else snapshot.removeAttribute('href');
   if(item){
     $('resultText').textContent=item.description;
-    if(!tk && mode!=='kickstarter')PivotEditor.mount($('result'),item.blob,item.name);
+    if(!tk && mode!=='kickstarter'&&!isShopify(mode))PivotEditor.mount($('result'),item.blob,item.name);
     $('download').href=item.url;$('download').download=item.name;
   }else $('download').removeAttribute('href');
 }
@@ -84,12 +102,22 @@ function resetResult(){
   fileProgress.hide();
   const old=results.get(mode);
   if(old)URL.revokeObjectURL(old.url);
+  if(old?.snapshotURL)URL.revokeObjectURL(old.snapshotURL);
   results.delete(mode);showResult();
   $('status').textContent='';delete $('status').dataset.kind;
 }
 function updateReadiness(){
   const firstMonth=mode==='kickstarter'&&$('ks-initial').checked;
-  const list=platforms[mode].required.filter(([key])=>!firstMonth||key!=='prior');
+  let skipPrior=firstMonth;
+  if(isShopify(mode)){
+    const final=finalizing(mode),first=$(mode+'-first'),prior=$(mode+'-prior'),discounts=$(mode+'-discounts');
+    skipPrior=final||first.checked;
+    first.disabled=final;first.closest('label').hidden=final;
+    prior.disabled=skipPrior;prior.required=!skipPrior;prior.closest('label').hidden=skipPrior;
+    discounts.disabled=final;discounts.closest('details').hidden=final;
+  }
+  if(isShopify(mode)){const keep=$(mode+'-keep');keep.disabled=!finalizing(mode);keep.closest('label').hidden=keep.disabled;}
+  const list=platforms[mode].required.filter(([key])=>!skipPrior||key!=='prior');
   if(mode==='kickstarter'){
     const prior=$('kickstarter-prior');prior.disabled=firstMonth;prior.required=!firstMonth;prior.closest('label').hidden=firstMonth;
   }
@@ -110,7 +138,7 @@ function showPlatform(next){
     box.hidden=box.dataset.platform!==mode;
     for(const input of box.querySelectorAll('input'))input.disabled=box.hidden;
   }
-  document.title='月结 · '+cfg.title+(mode==='kickstarter'?'':' 美国站');
+  document.title='月结 · '+cfg.title+(mode==='kickstarter'||isShopify(mode)?'':' 美国站');
   $('formTitle').textContent=cfg.title+' 月结';$('periodHint').textContent=cfg.hint;
   $('contents').replaceChildren();
   for(const [title,detail] of contents[mode]){
@@ -130,17 +158,30 @@ for(const [key,cfg] of Object.entries(platforms)){
     row.className='file-choice';row.htmlFor=input.id=key+'-'+name;input.type='file';input.dataset.role=name;
     caption.textContent=label;caption.id=input.id+'-label';file.id=input.id+'-name';
     input.setAttribute('aria-labelledby',caption.id);input.setAttribute('aria-describedby',file.id);
-    input.required=i===0;input.accept=accept;
+    input.required=i===0;input.accept=accept;input.multiple=isShopify(key)&&name==='prior';
     input.addEventListener('click',()=>warmPlatform(key));
     const formats=accept.split(',').map(v=>v.slice(1).toUpperCase()).join(' / ');
     let emptyLabel=formats;
     if(key==='amazon'&&name==='template'){try{const saved=JSON.parse(localStorage.getItem('amazon-template-mapping-v1')||'null');if(saved?.name)emptyLabel='已沿用 '+saved.name+' 的匹配及价格规则';}catch{}}
     file.textContent=emptyLabel;action.className='choose';action.textContent='选择文件';action.setAttribute('aria-hidden','true');
     input.onchange=()=>{
-      const selected=input.files[0];row.classList.toggle('selected',Boolean(selected));file.textContent=selected?.name||emptyLabel;
+      const selected=input.files[0];row.classList.toggle('selected',Boolean(selected));file.textContent=input.files.length>1?Array.from(input.files,f=>f.name).join('、'):selected?.name||emptyLabel;
       action.textContent=selected?'更换文件':'选择文件';resetResult();updateReadiness();if(selected)warmPlatform(key);
     };
     info.append(caption,file);row.append(info,action,input);(i?more:box).append(row);
+  }
+  if(isShopify(key)){
+    const options=document.createElement('fieldset');
+    const legend=document.createElement('legend');legend.textContent='处理方式';options.append(legend);
+    for(const [suffix,title] of [['draft','生成月结草稿'],['final','审核后生成定稿'],['first','首次建账，无上期结转'],['keep','保留已审核的凭证底稿（取消勾选则重算）']]){
+      const row=document.createElement('label'),input=document.createElement('input');
+      input.id=key+'-'+suffix;
+      input.type=['keep','first'].includes(suffix)?'checkbox':'radio';
+      if(input.type==='radio')input.name=key+'-operation';
+      input.checked=suffix==='draft';input.onchange=()=>{resetResult();updateReadiness();};
+      row.append(input,' '+title);options.append(row);
+    }
+    options.className='shopify-operation';box.prepend(options);
   }
   if(key==='kickstarter'){
     const label=document.createElement('label'),input=document.createElement('input');
@@ -225,6 +266,9 @@ async function workerMain(){
         postMessage({step:'match',status:'正在核对 Walmart 交易并生成透视表…'});
         py.globals.set('controls_json',JSON.stringify(controls));
         await py.runPythonAsync("result=generate(paths,json.loads(controls_json),Path('/job'),progress=_writing)");
+      }else if(mode==='shopify-us'||mode==='shopify-ca'){
+        py.globals.set('options_json',JSON.stringify(manual));
+        await py.runPythonAsync("import sys,json\nsys.path[:0]=['/platform','/app','/lib']\nfrom pathlib import Path\nfrom shopify_web import generate\npaths={k:Path(v) for k,v in json.loads(files_json).items()}\noptions=json.loads(options_json)\nresult=generate(paths,mode[-2:].upper(),options['action'],options['first'],Path('/job'),_writing,options['keep'])");
       }else if(mode==='kickstarter'){
         py.globals.set('period_value',manual);
         await py.runPythonAsync("import sys,json\nsys.path[:0]=['/platform','/app','/lib']\nfrom pathlib import Path\nfrom kickstarter import generate\npaths={k:Path(v) for k,v in json.loads(files_json).items()}\nresult=generate(paths,period_value,Path('/job'),progress=_writing)");
@@ -237,7 +281,8 @@ async function workerMain(){
         const reviewCount=await py.runPythonAsync("dest=Path('/job')/('Amazon'+result['month'][:7].replace('-','.')+' OK.xlsx')\nwrite_amazon(json.loads(layout_json),result,dest)");
         meta={templateProfile:files.template?data.templateProfile:null,month:data.month.slice(0,7),orderIds:[...new Set(data.rawRows.map(r=>r[data.fields.indexOf('order id')]).filter(Boolean).map(String))],file:py.runPython('str(dest)'),summary:data.month.slice(0,7)+' · '+data.rawRows.length+' 条结算明细',total:Number(data.totals[0]).toFixed(2),review:reviewCount};
       }else meta=JSON.parse(py.runPython("json.dumps(result,default=json_value,ensure_ascii=False) if mode=='tiktok' else json.dumps(result,ensure_ascii=False)"));
-      const bytes=py.FS.readFile(meta.file);postMessage({templateProfile:meta.templateProfile,skuMapping:meta.skuMapping,issues:meta.issues,verified:meta.verified,month:meta.month,orderIds:meta.orderIds,name:meta.file.split('/').pop(),summary:meta.summary,total:meta.total,review:meta.review,bytes},[bytes.buffer]);
+      const snapshot=meta.snapshot?{snapshotBytes:py.FS.readFile(meta.snapshot),snapshotName:meta.snapshot.split('/').pop()}:{};
+      const bytes=py.FS.readFile(meta.file);postMessage({...snapshot,templateProfile:meta.templateProfile,skuMapping:meta.skuMapping,issues:meta.issues,verified:meta.verified,month:meta.month,orderIds:meta.orderIds,name:meta.file.split('/').pop(),summary:meta.summary,total:meta.total,review:meta.review,bytes},[bytes.buffer]);
     }catch(e){const lines=String(e.message||e).trim().split('\n');postMessage({error:lines.at(-1)||'生成失败'});}
   };
 }
@@ -359,7 +404,7 @@ async function buildMonthly(event){
   resetResult();
   fileProgress.start($('run').parentElement,'正在准备本次工作簿…');
   $('monthly').setAttribute('aria-busy','true');document.querySelector('.month-shell nav').inert=true;
-  const files=Object.fromEntries([...document.querySelectorAll('[data-platform="'+mode+'"] input[type=file]')].filter(i=>!i.disabled&&i.files.length).map(i=>[i.dataset.role,i.files[0]]));
+  const files=Object.fromEntries([...document.querySelectorAll('[data-platform="'+mode+'"] input[type=file]')].filter(i=>!i.disabled&&i.files.length).flatMap(i=>Array.from(i.files,(file,n)=>[n?i.dataset.role+'_'+n:i.dataset.role,file])));
   if(mode==='amazon'&&!files.template){
     try{const saved=localStorage.getItem('amazon-template-mapping-v1');if(saved)files.saved_template=new File([saved],'template-rules.json');}catch{}
   }
@@ -367,6 +412,7 @@ async function buildMonthly(event){
   let job;
   try{
     let manual=mode==='kickstarter'?$('ks-month').value:null;
+    if(isShopify(mode))manual={action:finalizing(mode)?'finalize':'process',first:$(mode+'-first').checked,keep:$(mode+'-keep').checked};
     if(mode==='walmart'&&!manual){
       const entries=['opening','reserve','paid'].map(k=>[k,$('wm-'+k).value]);
       if(entries.some(([,v])=>v!=='')){
@@ -386,13 +432,15 @@ async function buildMonthly(event){
     if(res.templateProfile){try{localStorage.setItem('amazon-template-mapping-v1',JSON.stringify(res.templateProfile));}catch{}}
     const blob=new Blob([res.bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
     const downloadURL=URL.createObjectURL(blob);
-    results.set(mode,{blob,url:downloadURL,name:res.name,skuMapping:res.skuMapping,issues:res.issues,description:res.summary+(mode==='kickstarter'?' · 期内商品额 HKD ':' · 结算净额 ')+res.total+(mode==='tiktok'?' · 待解决 '+res.review+' 条 · 已核实 '+res.verified+' 条':' · 核对记录 '+res.review+' 条')});
+    const snapshotURL=res.snapshotBytes?URL.createObjectURL(new Blob([res.snapshotBytes],{type:'application/json'})):null;
+    results.set(mode,{blob,url:downloadURL,snapshotURL,snapshotName:res.snapshotName,name:res.name,skuMapping:res.skuMapping,issues:res.issues,description:isShopify(mode)?res.summary:res.summary+(mode==='kickstarter'?' · 期内商品额 HKD ':' · 结算净额 ')+res.total+(mode==='tiktok'?' · 待解决 '+res.review+' 条 · 已核实 '+res.verified+' 条':' · 核对记录 '+res.review+' 条')});
     showResult();
     if(mode==='tiktok'){
       $('download').click();
       $('result').scrollIntoView({block:'nearest'});
     }
     fileProgress.done(res.name+' 已生成。');
+    if(isShopify(mode)){$('status').textContent=res.snapshotName?'已生成审核定稿和结转快照。':'草稿已生成，请下载并审核订单明细。';return;}
     if(mode==='kickstarter'){$('status').textContent='已生成月结底稿，可下载 Excel 查看分摊、逐批发货和异常待核。';return;}
     if(mode==='walmart'){$('status').textContent='生成完成，可下载 Excel 查看透视表与打款核对。';return;}
     const stored=await MonthBook.put(mode,res.month,{description:res.summary+' · 净额 '+res.total,orders:res.orderIds});
