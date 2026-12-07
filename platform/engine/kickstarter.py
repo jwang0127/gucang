@@ -479,19 +479,87 @@ def normal_sku(value):
     sku=re.sub(r'\s*[（(](NA|EU)[)）]$','',str(value or '').strip(),flags=re.I)
     return {'A1':'A2','Q1-MIC-2':'A2双话筒','Q1-MIC-1':'A2单话筒','HUB-C1':'C1'}.get(sku,sku)
 
-def ship_rows(path, optional=False):
+def warehouse_backer(ref):
+    match = re.fullmatch(r'(?:[A-Z]{2}-)?#?(?:KS[# -]?)?(\d+)(?:-\d+)*(?:-RE)?', ref, re.I)
+    return match[1] if match else ''
+
+def kickstarter_platform(value):
+    return ' '.join(str(value or '').upper().split()) in ('KICKSTARTER', 'BABYLIST TOC')
+
+def gucang_ship_rows(path, month, issues):
+    if path.suffix.lower() != '.xlsx':
+        return None
+    book = load_workbook(path, read_only=True, data_only=True)
+    try:
+        if '订单列表' not in book.sheetnames:
+            return None
+        def records(sheet, required):
+            sheet.reset_dimensions()
+            rows = iter(sheet.values)
+            headers = [str(v or '').strip() for v in next(rows, ())]
+            if not required.issubset(headers):
+                return None
+            return (dict(zip(headers, r)) for r in rows)
+        orders = records(book['订单列表'], {'订单号','订单参考号','销售平台','出库时间'})
+        if orders is None:
+            return None
+        lookup = {}
+        for row in orders:
+            if not kickstarter_platform(row['销售平台']):
+                continue
+            order, ref = identifier(row['订单号']), identifier(row['订单参考号'])
+            when = row['出库时间']
+            if not period(when):
+                issues.append([ref,'缺少有效出库日期',order,None])
+                continue
+            if period(when) > month:
+                continue
+            if not order or order in lookup:
+                raise ValueError('谷仓订单号为空或重复：'+order)
+            lookup[order] = (ref, when)
+        seen, events = set(), []
+        for sheet in book:
+            if sheet.title == '订单列表':
+                continue
+            lines = records(sheet, {'订单号','商品编码','实发数量'})
+            if lines is None:
+                continue
+            for row in lines:
+                order = identifier(row['订单号'])
+                if order not in lookup:
+                    continue
+                seen.add(order)
+                ref, when = lookup[order]
+                raw = identifier(row['商品编码'])
+                sku, backer = normal_sku(raw), warehouse_backer(ref)
+                qty = amount(row['实发数量'])
+                if qty <= 0:
+                    issues.append([ref,'谷仓实发数量待核',order,qty])
+                    continue
+                events.append([backer+'-'+sku if backer and sku else '',order,ref,when,period(when),raw,sku,qty])
+            for order in sorted(lookup.keys()-seen):
+                issues.append([lookup[order][0],'谷仓订单缺商品明细',order,None])
+            return events
+        raise ValueError('谷仓订单列表缺少含订单号、商品编码和实发数量的商品明细表')
+    finally:
+        book.close()
+
+def ship_rows(path, optional=False, month=None, issues=None):
+    if month:
+        joined = gucang_ship_rows(path, month, issues)
+        if joined is not None:
+            return joined
     schema=['数量|实发数量|仓库实发','UniqueNumber|Unique Number|订单参考号|订单-SKU','商品编码|匹配SKU|订单-SKU']
     rows=(try_table if optional else table)(path,schema,[r'累计发货明细$|^发货明细$'])
     result=[]
     for r in rows:
-        if r.get('销售平台') and str(r['销售平台']).strip().lower()!='kickstarter':
+        if r.get('销售平台') and not kickstarter_platform(r['销售平台']):
             continue
         raw=identifier(first(r,'UniqueNumber','Unique Number','订单-SKU'))
         ref=identifier(first(r,'订单参考号','Backer Number'))
         orig=first(r,'原始SKU/规格','商品编码','匹配SKU')
         raw_match=re.fullmatch(r'(\d+)-(.+)',raw)
-        ref_match=re.fullmatch(r'(?:KS[# -]?)?(\d+)(?:-\d+)*',ref,re.I)
-        backer=raw_match[1] if raw_match else ref_match[1] if ref_match else ''
+        backer=raw_match[1] if raw_match else warehouse_backer(ref)
         sku=normal_sku(orig or (raw_match[2] if raw_match else None))
         when=r.get('出库时间')
         qty=amount(first(r,'实发数量','仓库实发','数量'))
@@ -587,6 +655,10 @@ def reconcile_dispatch(items,events,month,report,holds,issues):
             stats[key][2]+=qty-matched
             if qty!=matched:
                 detail.append(f'仓库余 {qty-matched} 件未匹配，核实补发、多发或缺少应发记录')
+                if any(x.get('Fulfilled Time') and period(x['Fulfilled Time'])<m for x in groups[key]):
+                    detail.append('该订单商品往月已有履约记录')
+                if ref and ref.upper().endswith('-RE'):
+                    detail.append('参考号含 -RE，疑似补发，待核售后凭证')
             if len(targets)>1:
                 detail.append('同一出库已按采购行拆分')
             if ref and re.search(r'-\d+$',ref):
@@ -632,7 +704,7 @@ def reconcile_dispatch(items,events,month,report,holds,issues):
             if not x.get('确认收入时间') or '累计已发QTY' not in x:
                 x['累计已发QTY']=x['累计匹配件数']
             x['确认判断']=why
-            x['应收分组月份']=x.get('确认收入时间') or (month if why=='待复核本月确认' else period(x['Fulfilled Time']) or '未发货')
+            x['应收分组月份']=period(x['Fulfilled Time']) or '未发货'
             x['期内应发件数']=qty
             if x['本月匹配件数'] and x['累计匹配件数']>x['本月匹配件数']:
                 notes.append([month,x['SKU'],b,x['采购行ID'],None,x['本月匹配件数'],None,
@@ -725,7 +797,7 @@ def generate(paths, month, out, progress=None):
             issues.append([x['Unique Number'],'历史商品分摊差额','保留定稿数值并复核',
                            x['Allocated Revenue']-x['Pledge分摊']-x['PM分摊']])
     history=ship_rows(prior,True) if prior else []
-    current=ship_rows(paths['ship']) if paths.get('ship') else []
+    current=ship_rows(paths['ship'],month=month,issues=issues) if paths.get('ship') else []
     events=merge_ship(history,current,issues)
     refunded,refund_holds=refund_book(prior,paths.get('refund'),items,events,month,issues)
     dispatch,notes=reconcile_dispatch(items,events,month,report,holds|refund_holds,issues)
@@ -811,6 +883,13 @@ def generate(paths, month, out, progress=None):
             if units>physical:
                 double=units-physical
                 sh.cell(idx,12,f'其中双话筒 {double:g} 套，抵单话筒 {2*double:g} 支').alignment=Alignment(wrap_text=True)
+    this_month=[r for r in dispatch if r[4]==month]
+    if this_month:
+        shipped=sum(r[7] for r in this_month)
+        matched=sum(r[8] for r in this_month)
+        sh['E1']=f'{month} 实发 {shipped:g} 件，归入 {matched:g} 件，差额 {matched-shipped:g} 件'
+    else:
+        sh['E1']=month+(' 所传明细中没有本月出库记录' if paths.get('ship') else ' 待补本月仓库出库明细')
     sh['E2']='对应订单及差额'
     sh['L2']='规格折算说明'
     sh.column_dimensions['E'].width=48

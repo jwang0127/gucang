@@ -4,7 +4,7 @@ const platforms={
   kickstarter:{title:'Kickstarter',hint:'从上月定稿接续处理。本项目 SKU 和参考价已内置，结账按实际采购和发货期间归属。',required:[
     ['report','本期完整 Backer Report','.csv,.xlsx'],['prior','上月收入确认定稿','.xlsx']],optional:[
     ['prior_report','上月原始报告（上月定稿未附报告时）','.csv,.xlsx'],
-    ['ship','本期或累计仓库发货明细','.xlsx,.csv'],
+    ['ship','仓库发货明细或谷仓订单导出（BABYLIST TOC）','.xlsx,.csv'],
     ['refund','本期第三方网关退款登记','.xlsx,.csv'],
     ['payout','新增打款登记或累计打款汇总','.xlsx,.csv'],
     ['bank','银行实收（批次标识、银行到账日期、银行实收HKD）','.xlsx,.csv'],
