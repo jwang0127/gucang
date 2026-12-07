@@ -590,7 +590,7 @@ def merge_ship(history,current,issues):
             left[k]-=1
     return out
 
-def reconcile_dispatch(items,events,month,report,holds,issues):
+def reconcile_dispatch(items,events,month,report,holds,issues,assignments):
     groups=defaultdict(list)
     stats=defaultdict(lambda:[ZERO,ZERO,ZERO,ZERO])
     seq=defaultdict(int)
@@ -617,7 +617,7 @@ def reconcile_dispatch(items,events,month,report,holds,issues):
         return [x for x in groups[key] if x['累计匹配件数']<x['应发QTY'] and
                 (x.get('采购所属月份') or '')<=m and
                 (not x.get('采购日期') or (date_key(day) and x['采购日期']<=date_key(day)))]
-    def use(lines,quantity,dispatch,allocations,units_per_pack=1):
+    def use(lines,quantity,dispatch,allocations,units_per_pack=1,already_used=ZERO):
         remain=quantity
         for x in lines:
             take=min(remain,x['应发QTY']-x['累计匹配件数'])
@@ -631,6 +631,7 @@ def reconcile_dispatch(items,events,month,report,holds,issues):
                 x['_when']=dispatch[3]
             x['发货匹配记录']+=' '.join([str(dispatch[1] or dispatch[2] or ''),str(dispatch[3] or ''),f'×{take}；'])
             allocations.append(f"{x['采购行ID']} × {take}")
+            assignments.append((len(audit),x['采购行ID'],take,units_per_pack,already_used+(quantity-remain)/units_per_pack))
             remain-=take
             if not remain:
                 break
@@ -653,7 +654,7 @@ def reconcile_dispatch(items,events,month,report,holds,issues):
                 open_qty=sum(x['应发QTY']-x['累计匹配件数'] for x in singles)
                 pairs=min(qty-exact,open_qty//2)
                 if pairs:
-                    used=use(singles,pairs*2,e,targets,2)
+                    used=use(singles,pairs*2,e,targets,2,exact)
                     matched+=pairs
                     equivalent+=used
                     stats[other][1]+=used
@@ -797,7 +798,9 @@ def generate(paths, month, out, progress=None):
     current=ship_rows(paths['ship'],month=month,issues=issues) if paths.get('ship') else []
     events=merge_ship(history,current,issues)
     refunded,refund_holds=refund_book(prior,paths.get('refund'),items,events,month,issues)
-    dispatch,notes=reconcile_dispatch(items,events,month,report,holds|refund_holds,issues)
+    old_dates=[x.get('Fulfilled Time') for x in items]
+    assignments=[]
+    dispatch,notes=reconcile_dispatch(items,events,month,report,holds|refund_holds,issues,assignments)
     payments,checks=settlement(prior,paths.get('payout'),paths.get('bank'),month,issues)
     for k in ('ship','refund','payout'):
         if not paths.get(k):
@@ -845,10 +848,13 @@ def generate(paths, month, out, progress=None):
         ['本期快照缺少的历史Backer数',len(before.keys()-report.keys()) if prior else None,'历史收入保留，核实缺单原因']]
     sums=wb.create_sheet('应收汇总表')
     snapshots,money_fields,charge_fields=prepare_source_rows(report,before,items,month,amount,purchase_month)
+    for item in items:
+        item['应发-已发CHECK']=item['应发减累计匹配']
     snapshot=sheet_of_dicts(wb,tag+'最新backerreport',snapshots,ORDER)
     ledger=sheet_of_dicts(wb,tag+'收入确认定稿',items,ITEM_COLS+['应收分组月份','期内应发件数','累计匹配件数'])
     receivable_pivots(wb,sums,snapshot,ledger,month,money_fields,charge_fields,summary)
-    ship=write_sheet(wb,tag+'累计发货明细',SHIP_COLS+['反查订单已记入发货','折算底稿件数','反查差异','匹配采购行及件数','差异备注'],dispatch)
+    ship=write_sheet(wb,tag+'累计发货明细',SHIP_COLS+['反查订单已记入发货','折算底稿件数','反查差异','匹配采购行及件数','差异备注','出库行ID'],
+                     ([*row,i] for i,row in enumerate(dispatch,1)))
     sh=wb.create_sheet('发货差异')
     from browser_jobs import pivot
     if dispatch:
@@ -928,6 +934,8 @@ def generate(paths, month, out, progress=None):
         sheet.sheet_properties.tabColor=color
     wb.active=1
     dest=out/f'Kickstarter_{month}_月结.xlsx'
-    wb.save(dest)
+    from kickstarter_formulas import write_formulas,save_with_results
+    formulas=write_formulas(wb,ledger,ship,items,dispatch,assignments,old_dates)
+    save_with_results(wb,dest,formulas)
     return dict(month=month,file=str(dest),summary=f'{month} · 本月新增订单 {order_count} 笔，新增商品 {order_qty:g} 件，商品额 HKD {order_amount:,.2f}',
                 total=f'{net:,.2f}',review=len(issues),skuMapping=map_rows)
