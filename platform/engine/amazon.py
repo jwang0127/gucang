@@ -203,7 +203,6 @@ class MissingSalesMonth(ValueError):
 def sales_report(path, period, online=None):
     if path is None and online is None:
         return [], [], [], ({}, [])
-    named_month_sheet = False
     warehouse = ({}, [])
     if path is None:
         keep = {'amazon-order-id','merchant-order-id','sku','promotion-ids','order-status','item-status',
@@ -222,7 +221,6 @@ def sales_report(path, period, online=None):
             if len(candidates) != 1:
                 raise ValueError('销售订单 Excel 需有且仅有一张含 amazon-order-id、sku、promotion-ids 表头的工作表')
             h, ws = candidates[0]
-            named_month_sheet = ws.title == f'{period:%Y.%m}销售订单'
             rows = list(ws.values)[1:]
             warehouse = warehouse_references(wb)
         finally:
@@ -245,8 +243,6 @@ def sales_report(path, period, online=None):
             source_period=str(d['来源月份'])[:7]
             if not re.fullmatch(r'\d{4}-(0[1-9]|1[0-2])',source_period):
                 raise ValueError(f'销售明细第 {i} 行来源月份无效')
-            if source_period>period.strftime('%Y-%m'):
-                continue
             current=source_period==period.strftime('%Y-%m')
         else:
             current=True
@@ -258,10 +254,7 @@ def sales_report(path, period, online=None):
         local_time = local_purchase_time(d['purchase-date'])
         d[SALES_LOCAL_TIME] = local_time
         purchase_day = local_time.date() if local_time is not None else posted_date(d['purchase-date'])
-        next_month = period + timedelta(days=calendar.monthrange(period.year, period.month)[1])
-        boundary_day = named_month_sheet and local_time is None and purchase_day in (period-timedelta(days=1), next_month)
-        if '来源月份' not in h and purchase_day.replace(day=1) != period and not boundary_day:
-            raise ValueError(f'销售订单第 {i} 行购买日期 {purchase_day} 不属于 {period:%Y-%m}，请核对所选销售订单报告。')
+        current = purchase_day.replace(day=1) == period and current
         for k in ['quantity', *CFG['sales_fields'][16:24]]:
             if k in d:
                 d[k] = decimal_value(d[k])
@@ -287,7 +280,7 @@ def sales_report(path, period, online=None):
             for order in current_orders:
                 order['来源月份']=period.strftime('%Y-%m')
             return ['来源月份',*fields], current_orders, history+current_orders, warehouse
-        raise MissingSalesMonth(f'销售合并明细中缺少 {period:%Y-%m} 的来源月份')
+        # Use adjacent months solely for transaction matching.
     if SALES_LOCAL_TIME not in h and any(d[SALES_LOCAL_TIME] is not None for d in history):
         h = [*h, SALES_LOCAL_TIME]
     return h, out, history, warehouse
@@ -359,7 +352,7 @@ def prepare(csvfile, pdf, sales, tmp, evidence_file=None, credentials=None, arch
         online.update(amazon_api.load_reports(credentials,month,('sales',)))
         result = sales_report(sales,month,online)
     sh, orders, history, (warehouse_codes, warehouse_refs) = result
-    has_sales=bool(sales or 'sales' in online)
+    has_sales=bool(orders)
     catalog = sop.SkuCatalog(CFG, warehouse_codes)
     raw_rows = [[d.get(k) for k in FIELDS] for d in rows]
     for d in rows:
@@ -369,13 +362,15 @@ def prepare(csvfile, pdf, sales, tmp, evidence_file=None, credentials=None, arch
     notes = history_notes
     def note(kind, row, key, msg):
         notes.append([kind,row,key,msg])
+    if len(history)>len(orders):
+        note('销售订单归月',None,'跨月销售订单',f'本期购买 {len(orders)} 行；另有 {len(history)-len(orders)} 行仅作跨月匹配，不计入本期购买。')
     if SALES_LOCAL_TIME in sh:
         shifted = sum(1 for d in orders if d.get(SALES_LOCAL_TIME) is not None and
                       d[SALES_LOCAL_TIME].date().replace(day=1) != posted_date(d['purchase-date']).replace(day=1))
         note('销售订单归月',None,'purchase-date',
              f'带时区的购买时间按美国太平洋时间换算，本期有 {shifted} 行换算前后月份不同。见销售订单页原始购买时间和「{SALES_LOCAL_TIME}」。结算金额仍取交易 CSV。')
     if not has_sales:
-        note('待补资料',None,'销售订单 / Vine','缺少当月销售订单报告。商品汇总暂含未拆分的 Vine 交易。')
+        note('待补资料',None,'销售订单 / Vine','未取得本月购买的销售订单；跨月记录仅供原单匹配，Vine 待核。')
     try:
         pdf_values,im = pdf_summary(pdf, month, tmp)
     except (ValueError, RuntimeError, OSError, subprocess.TimeoutExpired) as err:
@@ -479,11 +474,12 @@ def prepare(csvfile, pdf, sales, tmp, evidence_file=None, credentials=None, arch
                       kind, units, flag, part if counts else None, shipped*counts[part] if shipped is not None else None)
                 if not match:
                     note('待核对', None, ref, f'谷仓亚马逊订单第 {line} 行，商品编码 {part}，{status}')
+    current_lines={d['_来源行'] for d in orders}
     vine_keys, vine_groups = set(), {}
     nums = ['quantity', *CFG['sales_fields'][16:22]]
     for d in history:
         key = (d['amazon-order-id'],d['sku'])
-        if '来源月份' in sh and str(d['来源月份'])[:7]!=month.strftime('%Y-%m') and key not in relevant:
+        if d['_来源行'] not in current_lines and key not in relevant:
             continue
         promo = str(d['promotion-ids'] or '')
         matched_orders = settlement_sales.get(key, [])
@@ -595,25 +591,40 @@ def prepare(csvfile, pdf, sales, tmp, evidence_file=None, credentials=None, arch
         detail.append(dict(raw=raw,qty=q,vine=is_vine,model=model,cat=cat,assigned=assigned,basis=basis,line=i,
                            originalSku=d['_原SKU'],originalQty=d['quantity'],originalOrder=d['_原订单号'],
                            shipment=d['_发货类型'],matchedOrder=sale_key[0] if sale_key else None))
-    plans=list(CFG.get('bundles',[]))
     profile=CFG.get('template_profile',{})
-    prices=profile.get('prices',{})
-    bundle='R1&T2-S-FBM'
-    if not prices and any(r['assigned']==bundle for r in detail):
-        # Use a unique observed USD single-unit selling price for each component in the current sales export.
-        observed=defaultdict(list)
-        for d in orders:
-            model=catalog.models.get(d['sku'])
-            if model in ('R1','T2') and d['currency']=='USD' and d['quantity']==1 and d['item-status']=='Shipped' and d['item-price'] and d['item-price']>0:
-                observed[model].append(d['item-price'])
-        if all(len(set(observed[k]))==1 for k in ('R1','T2')):
-            prices={k:str(max(observed[k])) for k in ('R1','T2')}
-            profile={**profile,'prices':prices,'name':'当期美国站已发货单：各组件唯一的单件 item-price（USD）'}
-    if all(k in prices for k in ('R1','T2')) and not any(p['sku']==bundle and p['period']==month.strftime('%Y-%m') for p in plans):
-        plans.append(dict(sku=bundle,period=month.strftime('%Y-%m'),currency='USD',
-                          orders=[r['matchedOrder'] or r['originalOrder'] for r in detail if r['assigned']==bundle],
-                          components=[dict(sku=k,model=k,units=1,price=prices[k]) for k in ('R1','T2')],
-                          source=profile['name']+' · 分摊依据 B4:B5'))
+    period=month.strftime('%Y-%m')
+    if CFG.get('maintenance_upload') and profile.get('maintenanceMonth')!=period:
+        raise ValueError('维护表月份与本期交易 CSV 不一致')
+    same_period=profile.get('bundleMonth') in (None,'',period)
+    bundle_rules={k:[[sku,n,p if same_period else ''] for sku,n,p in parts] for k,parts in profile.get('bundleRules',{}).items()}
+    price_source=profile.get('name') or '待补所有折扣前单价'
+    # Legacy references only supply these prices when the sheet explicitly labels them pre-discount.
+    prices=profile.get('prices',{}) if same_period else {}
+    default_kit='R1&T2-S-FBM'
+    if period=='2026-11' and not (profile.get('bundleMonth')==period and default_kit in bundle_rules):
+        prices={'R1':'1300.99','T2':'799'}
+        bundle_rules.pop(default_kit,None)
+        price_source='用户确认的 2026-11 所有折扣前单价（USD）'
+    elif profile.get('maintenanceMonth')==period:
+        price_source='本期回传维护表 · 所有折扣前单价（USD）'
+    bundle_rules.setdefault(default_kit,[[k,1,prices.get(k,'')] for k in ('R1','T2')])
+    plans=[]
+    kit_orders=defaultdict(set)
+    for record in detail:
+        kit=record['assigned']
+        parts=catalog.parts(kit)
+        if parts or (kit and '&' in kit and kit not in catalog.models):
+            kit_orders[kit].add(record['matchedOrder'] or record['originalOrder'])
+            bundle_rules.setdefault(kit,[[k,n,''] for k,n in Counter(parts).items()])
+    for kit,parts in bundle_rules.items():
+        if len(parts)<2 or not all(p and Decimal(str(p))>0 for _,_,p in parts):continue
+        plans.append(dict(sku=kit,period=month.strftime('%Y-%m'),currency='USD',orders=kit_orders.get(kit,set()),
+                          components=[dict(sku=k,model=catalog.models.get(k,k),units=n,price=str(p)) for k,n,p in parts],
+                          source='组合分摊 · 所有折扣前单价（USD）'))
+    # Preserve explicitly scoped plans when the source identifies pre-discount prices.
+    for plan in CFG.get('bundles',[]):
+        if not any(p['sku']==plan['sku'] for p in plans) and '折扣前' in str(plan.get('source','')):
+            plans.append(plan)
     detail,held,allocation=sop.allocate(detail,FIELDS,MONEY,month,plans,catalog,note)
     counted_orders = set()
     for item in detail:
@@ -642,18 +653,18 @@ def prepare(csvfile, pdf, sales, tmp, evidence_file=None, credentials=None, arch
         note('待补资料',None,'公共费用归属','未分配金额见「费用按SKU汇总」。按需补广告SKU报表、活动关联或仓储明细。')
     split_sales=[]
     for d in history:
-        if ('来源月份' in sh and str(d['来源月份'])[:7] != month.strftime('%Y-%m')
+        if (d['_来源行'] not in current_lines
                 and (d['amazon-order-id'], d['sku']) not in relevant):
             continue
         for part, units in catalog.unit_counts(d['sku']).items():
             q=d['quantity']
             split_sales.append([d['_来源行'], d['_原订单号'], d['amazon-order-id'], d['_发货类型'], d['item-status'],
                                 d['_原SKU'], q, part, units, q*units if q is not None else None, d.get('来源月份')])
-    return dict(priorSales=prior_sales,allocationProfile=profile,month=month.isoformat(),pre=pre,fields=FIELDS,detail=detail,rawRows=raw_rows,
+    return dict(priceSource=price_source,bundleRules=bundle_rules,priorSales=prior_sales,allocationProfile=profile,month=month.isoformat(),pre=pre,fields=FIELDS,detail=detail,rawRows=raw_rows,
                 audit=audit,after=after,comparison=comparison,matchAudit=match_audit,held=held,splitSales=split_sales,
                 allocation=allocation,hashes=hashes,pdfLines=pdf_lines,runId=run_id,
                 maps=[[t,d,cat] for (t,d),cat in mapped.items()],sku=skus,models=models,categories=categories,
-                entries=[('其他交易费（净额待拆）' if s=='客服代理费CSBA' and month.strftime('%Y-%m') not in ('2026-08','2026-09') else s) for s in CFG['entries']],
+                entries=[{'客服代理费CSBA':'CSBA客户服务费','销售费用':'平台销售佣金'}.get(s,s) for s in CFG['entries']],
                 salesFields=sh or CFG['sales_fields'],sales=[[d.get(k) for k in sh] for d in orders],
                 hasSales=has_sales,vine=vine,notes=notes,pdf=pdf_values,
                 csvName=csvfile.name,pdfName=pdf.name,salesName=sales.name if sales else online.get('sales_id'),

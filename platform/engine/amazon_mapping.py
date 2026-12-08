@@ -22,8 +22,12 @@ def reference(path):
             if len(row)>=19 and row[10]:dimensions.append(list(row[10:19]))
         p=wb['分摊依据']
         prices={str(p.cell(i,1).value):str(p.cell(i,2).value) for i in (4,5) if p.cell(i,2).value}
-        if set(prices)!={'R1','T2'} or any(Decimal(x)<=0 for x in prices.values()):prices={}
-        return dict(name=Path(path).name,display=[r[7] for r in rows[1:] if r[7] and r[8]],sku=sku,rules=rules,dimensions=dimensions,prices=prices)
+        if '折扣前' not in str(p.cell(3,2).value) or set(prices)!={'R1','T2'} or any(Decimal(x)<=0 for x in prices.values()):prices={}
+        from amazon_maintenance import read_tables, merge_tables
+        profile= dict(bundleMonth=p['I1'].value if p['H1'].value=='适用月份' else None,name=Path(path).name,display=[r[7] for r in rows[1:] if r[7] and r[8]],sku=sku,rules=rules,dimensions=dimensions,prices=prices)
+        if '科目映射' in wb or '组合分摊' in wb:
+            merge_tables(profile,read_tables(wb,[s for s in ('科目映射','组合分摊') if s in wb]))
+        return profile
     finally:wb.close()
 
 
@@ -32,8 +36,10 @@ def apply(config,profile):
     rules.update({(r[0],r[1] or ''):r[2] for r in profile.get('rules',[])})
     config['rules']=[[*k,v] for k,v in rules.items()]
     config['sku'].update({compact(k):v for k,v in profile.get('sku',{}).items()})
-    config['sku'].update({'Musichub1-A-FBM':'C1','Musichub1-A-FBA':'C1','B0HFJ84MG5':'A1'})
+    for sku,model in {'Musichub1-A-FBM':'C1','Musichub1-A-FBA':'C1','B0HFJ84MG5':'A1'}.items():config['sku'].setdefault(sku,model)
     config['component_sets']['R1&T2-S-FBM']=['R1','T2']
+    for kit,parts in profile.get('bundleRules',{}).items():
+        config['component_sets'][kit]=[sku for sku,qty,_ in parts for _ in range(qty)]
     config['template_profile']=profile
 
 

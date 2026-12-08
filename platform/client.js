@@ -89,6 +89,12 @@ function showResult(){
   showTikTokIssues(tk&&item?item.issues:null);
   $('run').textContent=tk?'生成并下载 Excel':'生成月结工作簿';
   if(isShopify(mode))$('run').textContent=finalizing(mode)?'生成定稿与快照':'生成月结草稿';
+  const maintenance=$('amazonMaintenance');
+  maintenance.hidden=mode!=='amazon'||!item?.maintenanceURL;
+  if(!maintenance.hidden){
+    $('maintenanceDownload').href=item.maintenanceURL;
+    $('maintenanceDownload').download=item.maintenanceName;
+  }
   const snapshot=$('snapshotDownload');
   snapshot.hidden=!item?.snapshotURL;
   if(item?.snapshotURL){snapshot.href=item.snapshotURL;snapshot.download=item.snapshotName;}
@@ -104,6 +110,7 @@ function resetResult(){
   const old=results.get(mode);
   if(old)URL.revokeObjectURL(old.url);
   if(old?.snapshotURL)URL.revokeObjectURL(old.snapshotURL);
+  if(old?.maintenanceURL)URL.revokeObjectURL(old.maintenanceURL);
   results.delete(mode);showResult();
   $('status').textContent='';delete $('status').dataset.kind;
 }
@@ -285,10 +292,12 @@ async function workerMain(){
         writing();
         py.globals.set('layout_json',JSON.stringify(amazonLayout(data)));
         const reviewCount=await py.runPythonAsync("dest=Path('/job')/('Amazon'+result['month'][:7].replace('-','.')+' OK.xlsx')\nwrite_amazon(json.loads(layout_json),result,dest)");
-        meta={templateProfile:files.template?data.templateProfile:null,month:data.month.slice(0,7),orderIds:[...new Set(data.rawRows.map(r=>r[data.fields.indexOf('order id')]).filter(Boolean).map(String))],file:py.runPython('str(dest)'),summary:data.month.slice(0,7)+' · '+data.rawRows.length+' 条结算明细',total:Number(data.totals[0]).toFixed(2),review:reviewCount};
+        const maintenancePath=await py.runPythonAsync("from amazon_maintenance import export\nmaintenance_path=dest.with_name('Amazon '+result['month'][:7]+' 映射与分摊维护表.xlsx')\nexport(result,maintenance_path)\nstr(maintenance_path)");
+        meta={maintenancePath,templateProfile:files.template||files.maintenance?data.templateProfile:null,month:data.month.slice(0,7),orderIds:[...new Set(data.rawRows.map(r=>r[data.fields.indexOf('order id')]).filter(Boolean).map(String))],file:py.runPython('str(dest)'),summary:data.month.slice(0,7)+' · '+data.rawRows.length+' 条结算明细',total:Number(data.totals[0]).toFixed(2),review:reviewCount};
       }else meta=JSON.parse(py.runPython("json.dumps(result,default=json_value,ensure_ascii=False) if mode=='tiktok' else json.dumps(result,ensure_ascii=False)"));
       const snapshot=meta.snapshot?{snapshotBytes:py.FS.readFile(meta.snapshot),snapshotName:meta.snapshot.split('/').pop()}:{};
-      const bytes=py.FS.readFile(meta.file);postMessage({...snapshot,templateProfile:meta.templateProfile,skuMapping:meta.skuMapping,issues:meta.issues,verified:meta.verified,month:meta.month,orderIds:meta.orderIds,name:meta.file.split('/').pop(),summary:meta.summary,total:meta.total,review:meta.review,bytes},[bytes.buffer]);
+      const maintenance=meta.maintenancePath?{maintenanceBytes:py.FS.readFile(meta.maintenancePath),maintenanceName:meta.maintenancePath.split('/').pop()} : {};
+      const bytes=py.FS.readFile(meta.file);postMessage({...snapshot,...maintenance,templateProfile:meta.templateProfile,skuMapping:meta.skuMapping,issues:meta.issues,verified:meta.verified,month:meta.month,orderIds:meta.orderIds,name:meta.file.split('/').pop(),summary:meta.summary,total:meta.total,review:meta.review,bytes},[bytes.buffer]);
     }catch(e){const lines=String(e.message||e).trim().split('\n');postMessage({error:lines.at(-1)||'生成失败'});}
   };
 }
@@ -404,13 +413,14 @@ function warmPlatform(platform){
   const job=platformEngine(platform,withOcr);
   job.ready.catch(()=>{});
 }
-async function buildMonthly(event){
+async function buildMonthly(event,maintenanceFile=null){
   event?.preventDefault();if(busy||!$('monthly').reportValidity())return;
   busy=true;
-  resetResult();
+  if(!maintenanceFile)resetResult();
   fileProgress.start($('run').parentElement,'正在准备本次工作簿…');
   $('monthly').setAttribute('aria-busy','true');document.querySelector('.month-shell nav').inert=true;
   const files=Object.fromEntries([...document.querySelectorAll('[data-platform="'+mode+'"] input[type=file]')].filter(i=>!i.disabled&&i.files.length).flatMap(i=>Array.from(i.files,(file,n)=>[n?i.dataset.role+'_'+n:i.dataset.role,file])));
+  if(maintenanceFile)files.maintenance=maintenanceFile;
   if(mode==='amazon'&&!files.template){
     try{const saved=localStorage.getItem('amazon-template-mapping-v1');if(saved)files.saved_template=new File([saved],'template-rules.json');}catch{}
   }
@@ -439,7 +449,10 @@ async function buildMonthly(event){
     const blob=new Blob([res.bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
     const downloadURL=URL.createObjectURL(blob);
     const snapshotURL=res.snapshotBytes?URL.createObjectURL(new Blob([res.snapshotBytes],{type:'application/json'})):null;
-    results.set(mode,{blob,url:downloadURL,snapshotURL,snapshotName:res.snapshotName,name:res.name,skuMapping:res.skuMapping,issues:res.issues,description:isShopify(mode)?res.summary:res.summary+(mode==='kickstarter'?' · 期内商品额 HKD ':' · 结算净额 ')+res.total+(mode==='tiktok'?' · 待解决 '+res.review+' 条 · 已核实 '+res.verified+' 条':' · 核对记录 '+res.review+' 条')});
+    const maintenanceURL=res.maintenanceBytes?URL.createObjectURL(new Blob([res.maintenanceBytes],{type:blob.type})):null;
+    const previous=results.get(mode);
+    if(previous){URL.revokeObjectURL(previous.url);if(previous.maintenanceURL)URL.revokeObjectURL(previous.maintenanceURL);}
+    results.set(mode,{blob,url:downloadURL,maintenanceURL,maintenanceName:res.maintenanceName,snapshotURL,snapshotName:res.snapshotName,name:res.name,skuMapping:res.skuMapping,issues:res.issues,description:isShopify(mode)?res.summary:res.summary+(mode==='kickstarter'?' · 期内商品额 HKD ':' · 结算净额 ')+res.total+(mode==='tiktok'?' · 待解决 '+res.review+' 条 · 已核实 '+res.verified+' 条':' · 核对记录 '+res.review+' 条')});
     showResult();
     if(mode==='tiktok'){
       $('download').click();
@@ -459,5 +472,12 @@ async function buildMonthly(event){
     if(platformFromHash()!==mode)showPlatform(platformFromHash());
   }
 }
+$('amazonMaintenanceFile').onchange=async event=>{
+  const input=event.target,file=input.files[0];
+  if(file&&mode==='amazon'&&results.has(mode)){
+    await buildMonthly(null,file);
+    input.value='';
+  }
+};
 $('monthly').onsubmit=buildMonthly;
 addEventListener('hashchange',()=>{if(!busy && platformFromHash()!==mode)showPlatform(platformFromHash());});

@@ -25,11 +25,16 @@ def prepare_job(mode,files,progress=None):
         return tiktok.generate(paths['income'],paths.get('orders'),Path('/job'),paths.get('bank'),paths.get('returns'),progress=progress,history_path=paths.get('history'))
     from amazon_mapping import reference,apply
     base=reference(paths['template']) if 'template' in paths else (json.loads(paths['saved_template'].read_text('utf8')) if 'saved_template' in paths else {})
-    apply(amazon.CFG,base)
+    if 'maintenance' in paths:
+        from amazon_maintenance import read
+        base=read(paths['maintenance'],base)
+        base.setdefault('name','本机维护表')
     if 'amazon' in profile:
         # Only shop-level mapping fields are user-configurable; typed source columns are fixed.
         for field in ('sku','bundles','rules','component_sets','packs','models','expense_dimensions'):
             if field in profile['amazon']:amazon.CFG[field]=profile['amazon'][field]
+    apply(amazon.CFG,base)
+    amazon.CFG['maintenance_upload']='maintenance' in paths
     data=amazon.prepare(paths['csv'],paths['pdf'],paths.get('sales'),Path('/job'),paths.get('evidence'),archive=paths.get('archive'),reference_book=paths.get('template'))
     if 'rules' in paths:
         import hashlib
