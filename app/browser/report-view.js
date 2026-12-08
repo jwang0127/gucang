@@ -67,7 +67,7 @@ function render(){
     html+='<div class="cards">'+stat('期末快照在仓 · 件',bal.some(r=>r.期末良品!=null)?sum(bal,'期末良品')+sum(bal,'期末不良'):null)+(pending?stat('本月库存动态净变动 · 件',sum(mv,'变动量')):stat('有余额差 · 仓 × SKU',diff.length))+stat('缺快照 · 仓 × SKU',missing.length)+stat('单据待核 · 单 × 仓 × SKU',gaps.length)+'</div>';
     html+='<div class="split">'+bars('业务单与动态 · 核对组数',by(ck,'状态'))+(pending?bars('各物理仓 · 本月净变动',by(mv,'物理仓','变动量')):bars('期末库存 · 各物理仓件数',by(bal.filter(r=>r.期末良品!=null).map(r=>({...r,在仓:r.期末良品+r.期末不良})),'物理仓','在仓')))+'</div>';
     html+='<article><h2>仓库与 SKU 余额</h2><p class="note">期初按期末实存减当月净变动倒推；如有上期快照，差额为倒推期初减上期快照实存。</p>'+table(search(bal),['物理仓','SKU','期初良品','良品净变动','期末良品','良品差','期初不良','不良净变动','期末不良','不良差','状态'])+'</article>';
-    html+='<label><input id="only" type="checkbox" '+(only?'checked':'')+'> 单据明细只看差异</label>'+listing('业务单与动态 · 逐单对照',search(only?gaps:ck),['状态','操作','单号','SKU','物理仓','业务带符号量','动态带符号量','业务减动态','同单另一侧SKU','其他发生月','业务来源','动态来源']);
+    html+='<label><input id="only" type="checkbox" '+(only?'checked':'')+'> 单据明细只看差异</label>'+listing('业务单与动态 · 逐单对照',search(only?gaps:ck),['状态','查证进度','样机申请统计','全平台退货管理','操作','单号','SKU','物理仓','业务带符号量','动态带符号量','业务减动态','同单另一侧SKU','其他发生月','业务来源','动态来源']);
     if(D.提示.length)html+='<article><h2>导入提示 · 全文件</h2>'+table(D.提示,['类别','说明','来源'])+'</article>';
     after=()=>{$('only').onchange=e=>{only=e.target.checked;page=0;render()}};
   }else if(tab===tabs[1]){
@@ -111,5 +111,5 @@ $('period').textContent=D.month+' 月结　 /　数量单位为件，整机与�
 const warehouses=[...new Set([...D.余额,...D.业务,...D.退货历史].map(r=>r.物理仓))].sort();
 $('wh').innerHTML='<option value="">全部物理仓</option>'+warehouses.map(w=>'<option>'+esc(w)+'</option>').join('');
 $('wh').onchange=()=>{page=0;render()};$('find').oninput=()=>{page=0;render()};$('csv').onclick=csv;
-$('sources').innerHTML=Object.entries(D.文件).map(([k,v])=>'<p>'+({closing:'期末快照',opening:'期初快照',flow:'库存动态',orders:'订单列表',returns:'退货列表',inbound:'入库单列表',fob:'莫若 FOB',orders_extra:'跨月订单补充',inbound_extra:'跨月入库补充',returns_extra:'跨月退货补充'}[k])+' · '+esc(v)+'</p>').join('')+'<p>库存取良品可售与预占、不良品可售与预占。品质转换仅按实际有记录的一侧计算。入库和退货数量按业务单上架件数统计；库存动态按单号、仓库和 SKU 交叉核对，单边记录和数量差见「月结差异」。退货以上架或完成日期归月，跨月线索见单据对照。</p>';render();
+$('sources').innerHTML=Object.entries(D.文件).map(([k,v])=>'<p>'+({closing:'期末快照',opening:'期初快照',flow:'库存动态',orders:'订单列表',returns:'退货列表',inbound:'入库单列表',fob:'莫若 FOB',orders_extra:'跨月订单补充',inbound_extra:'跨月入库补充',returns_extra:'跨月退货补充',samples:'样机申请统计',cases:'全平台退货管理'}[k])+' · '+esc(v)+'</p>').join('')+'<p>库存取良品可售与预占、不良品可售与预占。品质转换仅按实际有记录的一侧计算。入库和退货数量按业务单上架件数统计；库存动态按单号、仓库和 SKU 交叉核对，单边记录和数量差见「月结差异」。退货以上架或完成日期归月，跨月线索见单据对照。</p>';render();
 }

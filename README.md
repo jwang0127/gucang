@@ -11,6 +11,8 @@
 
 ## 平台月结
 
+库存页的「飞书凭证核对」可导入样机申请统计、全平台退货管理两个视图的 Excel 或 UTF-8 CSV。逐单对照按完整订单号、参考号和运单查找登记，显示两张表各自的来源行。多行匹配保留全部候选。实收、上架和数量差仍由仓库凭证计算。自动核对通过本机已登录的飞书账号查证。
+
 [Amazon 美国站](https://jwang0127.github.io/gucang/platform/index.html#amazon) 使用交易 CSV 和同月汇总 PDF，可添加销售订单、售后或历史交易。扫描版 PDF 未能识别的金额会列入处理说明，供人工核对。销售订单用于核对 Vine、退款、补发和组合拆件。
 
 [TikTok 美国站](https://jwang0127.github.io/gucang/platform/index.html#tiktok) 使用 income 工作簿，可添加全部订单、退货退款及实收流水。没有实收流水时只核对平台付款。

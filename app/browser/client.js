@@ -1,10 +1,10 @@
 'use strict';
 const el=id=>document.getElementById(id);
-const fields={closing:'本月末物理仓库存',flow:'库存动态列表',orders:'订单列表',returns:'退货列表',inbound:'入库单列表',opening:'上月末库存快照',fob:'莫若 FOB / 报关明细',orders_extra:'跨月订单补充',inbound_extra:'跨月入库补充',returns_extra:'跨月退货补充'};
+const fields={samples:'样机申请统计',cases:'全平台退货管理',closing:'本月末物理仓库存',flow:'库存动态列表',orders:'订单列表',returns:'退货列表',inbound:'入库单列表',opening:'上月末库存快照',fob:'莫若 FOB / 报关明细',orders_extra:'跨月订单补充',inbound_extra:'跨月入库补充',returns_extra:'跨月退货补充'};
 const required=['closing','flow','orders','returns','inbound'];
 for(const [key,name] of Object.entries(fields)){
   const wrap=document.createElement('div'),label=document.createElement('label'),input=document.createElement('input');
-  label.htmlFor=input.id=key;label.textContent=name;input.type='file';input.accept='.xlsx';wrap.append(label,input);el(required.includes(key)?'stockInputs':'stockOptional').append(wrap);
+  label.htmlFor=input.id=key;label.textContent=name;input.type='file';const register=['samples','cases'].includes(key);input.accept=register?'.xlsx,.csv':'.xlsx';wrap.append(label,input);el(register?'registerInputs':required.includes(key)?'stockInputs':'stockOptional').append(wrap);
 }
 const today=new Date(),prev=new Date(today.getFullYear(),today.getMonth()-1,1);
 el('month').value=prev.getFullYear()+'-'+String(prev.getMonth()+1).padStart(2,'0');

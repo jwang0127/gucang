@@ -12,6 +12,7 @@ from pathlib import Path
 from openpyxl import load_workbook
 from openpyxl.utils.datetime import from_excel
 from containers import Freight
+from feishu_review import DOCUMENT_FIELDS, from_files
 
 APP = Path(__file__).resolve().parent
 FLOW = "库存动态"
@@ -420,6 +421,12 @@ def run(config):
                        "业务减动态":delta,"同单另一侧SKU":hint,"其他发生月":"、".join(sorted(other)),"业务来源":shortrefs(refs),"动态来源":shortrefs(flow_ref[key])})
     if opening and opening.keys()==closing.keys() and any(stock_delta.values()) and all(opening[k][:2]==closing[k][:2] for k in opening):
         warn("两期快照数量相同",Path(config["closing"]).name,"上月末与本月末各仓各 SKU 数量相同，但当月有流水变动。请核实快照所选期间。")
+    registers = from_files(config)
+    for row in checks:
+        doc = row["单号"]
+        header = rm.get(doc, {}) if row["操作"] == RET else om.get(doc, {})
+        keys = [doc, *(header.get(k) for k in DOCUMENT_FIELDS)]
+        row.update(registers.check(keys))
     for w,s in sorted(set(opening)|set(closing)|{(w,s) for w,s,q in stock_delta}):
         prior=opening.get((w,s))
         end_good,end_bad,closing_source=closing.get((w,s),(0,0,"所选完整物理仓快照无此仓/SKU，按 0 计"))
@@ -447,7 +454,7 @@ def run(config):
     history.extend(r for r in prior_returns if r["月份"] not in archived)
     current_returns=[r for r in business if r["操作"]==RET]
     payload={"month":month,"发货流水补列":supplements,"退货商品依据":return_evidence,"订单范围说明":order_scope,"订单导入明细":order_audit,"快照提示":snapshot_notes,"余额":balances,"单据":checks,"流水":moves,"业务":business,"提示":issues,
-             "退货历史":history+current_returns,"文件":{k:Path(config[k]).name for k in ("closing","opening","flow","orders","returns","inbound","fob","orders_extra","inbound_extra","returns_extra") if config.get(k)}}
+             "退货历史":history+current_returns,"文件":{k:Path(config[k]).name for k in ("closing","opening","flow","orders","returns","inbound","fob","orders_extra","inbound_extra","returns_extra","samples","cases") if config.get(k)}}
     if not any([moves,business]):warn("当月无流水及业务","所选月份","请检查导出期间与筛选条件。")
     # Each run has its own files; earlier results and accounting entries remain available.
     dest=Path(tempfile.mkdtemp(prefix=datetime.now().strftime("核对_%H%M%S_"),dir=out))
