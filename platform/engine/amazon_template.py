@@ -547,7 +547,7 @@ def write(data,dest,extra=None):
                       'SUMIFS 按归集键“清算费用｜”和本列 SKU 加总明细 K 列。每笔 K 列引用二次整理金额，二次整理再引用原始结算。',
                       sums['清算费用｜']['A1'],'USD','费用按SKU汇总!'+addr))
     problems=[(kind,key,msg,None,None,'按来源单据核对',notes.title+'!A1') for kind,line,key,msg in data['notes'] if kind in ('待核对','待补资料') and not ('PDF' in str(key) or str(key)==str(data['pdfName']))]
-    missing_accounts=sum(key not in accounts for key in sums)
+    missing_accounts=sum(not code or not name for _,code,name in account_rows)
     if missing_accounts:problems.append(('会计科目映射','科目编码及名称',f'{missing_accounts} 个本期归集键待维护。',None,None,'下载并回传维护表','科目映射!A1'))
     problems.extend(('PDF核对',label,'PDF项目与可归类的交易金额需核实。',value,'USD','核对退款佣金、拆分及原始PDF。','PDF逐项核对!A1') for label,value in unresolved)
     if not data['pdfLines']:problems.append(('PDF核对',data['pdfName'],'缺少可比 PDF 项目。',None,None,'查看原 PDF','PDF逐项核对!A1'))
