@@ -1,5 +1,6 @@
 """Shopify order allocation, gateway matching and voucher calculation."""
 from hashlib import sha256
+from shopify_imports import apply_source_tables
 import os
 import re
 import json
@@ -206,12 +207,13 @@ def _read_gateway_sheet_rows(wb):
 
     return paypal_rows, payoneer_rows, ocean_rows, lianlian_rows, shopify_rows
 
-def read_template(template_path):
+def read_template(template_path, source_tables=None):
 
     template_dir = os.path.dirname(template_path) or '.'
     price_map = read_sku_prices(template_path)
 
     wb = load_workbook(template_path, data_only=True)
+    apply_source_tables(wb, source_tables or {})
 
     site = 'CA'
     currency = 'CAD'
@@ -911,12 +913,14 @@ def load_gateway_data(paypal_rows, payoneer_rows, ocean_rows, lianlian_rows, sho
             continue
         gtype = (row.get(pp_cols.get('gtype', ''), '') or '').strip()
 
-        is_payment = '付款' in gtype
-        is_refund = '退款' in gtype
-        is_release = '審核解除' in gtype
+        kind = gtype.casefold()
+        is_payment = '付款' in gtype or kind in ('general payment','express checkout payment','website payment',
+                                                 'mobile payment','subscription payment','preapproved payment bill user payment')
+        is_refund = '退款' in gtype or 'refund' in kind
+        is_release = '審核解除' in gtype or '审核解除' in gtype or kind=='reversal of general account hold'
 
         is_dispute = ('糾紛' in gtype or '纠纷' in gtype
-                      or '撤銷' in gtype or '撤销' in gtype)
+                      or '撤銷' in gtype or '撤销' in gtype or any(k in kind for k in ('dispute','chargeback','payment reversal','reversal of payment')))
         is_general = gtype in ('一般付款', '一般退款', '一般')
         if not (is_payment or is_refund or is_release or is_dispute or is_general):
             continue
@@ -1559,10 +1563,11 @@ def write_accounting_voucher(template_path, voucher_data, site):
     wb.save(template_path)
     wb.close()
 
-def write_output(template_path, all_items, order_info_cache, currency, settle_month, discount_db, prev_snapshot, gateway_map=None, gateway_all=None):
+def write_output(template_path, all_items, order_info_cache, currency, settle_month, discount_db, prev_snapshot, gateway_map=None, gateway_all=None, source_tables=None):
 
     is_xlsm = template_path.lower().endswith('.xlsm')
     wb = load_workbook(template_path, keep_vba=is_xlsm)
+    apply_source_tables(wb, source_tables or {})
 
     for sname in ['订单明细', 'SKU分类汇总', '按订单汇总', '会计凭证底稿', '网关对账']:
         if sname in wb.sheetnames:
@@ -2081,8 +2086,8 @@ def write_output(template_path, all_items, order_info_cache, currency, settle_mo
     wb.save(template_path)
     wb.close()
 
-def process_month(template_path, prev_snapshot):
-    rows, name_map, sku_map, site, currency, price_map, settle_month, template_dir, paypal_rows, payoneer_rows, ocean_rows, lianlian_rows, shopify_rows = read_template(template_path)
+def process_month(template_path, prev_snapshot, source_tables=None):
+    rows, name_map, sku_map, site, currency, price_map, settle_month, template_dir, paypal_rows, payoneer_rows, ocean_rows, lianlian_rows, shopify_rows = read_template(template_path, source_tables)
 
     discount_db = load_discount_db(template_dir)
     print(f'  Discount codes loaded: {len(discount_db)}')
@@ -2294,6 +2299,8 @@ def process_month(template_path, prev_snapshot):
     if skipped:
         print(f'  Skipped: {len(skipped)} orders')
 
-    write_output(template_path, all_items, order_info_cache, currency, settle_month, discount_db, prev_snapshot, gateway_map, gateway_all)
+    write_output(template_path, all_items, order_info_cache, currency, settle_month, discount_db, prev_snapshot, gateway_map, gateway_all, source_tables)
 
-    return len(orders), len(all_items), sorted(unknown_discount_codes)
+    matched_site = {name:sum(rec['gateway']==name for group in gateway_all.values() for rec in group)
+                    for name in ('PayPal','Payoneer')}
+    return len(orders), len(all_items), sorted(unknown_discount_codes), matched_site

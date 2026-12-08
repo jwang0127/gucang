@@ -31,8 +31,9 @@ function isShopify(key){return key==='shopify-us'||key==='shopify-ca';}
 for(const [key,region,currency] of [['shopify-us','美国站','USD'],['shopify-ca','加拿大站','CAD / USD']]){
   platforms[key]={
     title:'Shopify '+region,
-    hint:'将本期订单和网关流水粘贴到本站工作簿，填写「站点配置」B3 结算月后选择文件。',
+    hint:'本站工作簿提供结算月（站点配置 B3）、SKU 简称和单价。单独上传的底稿会替换对应工作表的数据。',
     required:[['book','本站本期工作簿','.xlsx,.xlsm'],['prior','往月审核定稿或最终快照（可多选）','.xlsx,.xlsm,.json']],
+    sources:[['orders','Shopify 订单明细','.csv,.xlsx'],['paypal','PayPal（PP）交易流水','.csv,.xlsx'],['payoneer','派安盈（Payoneer）结算流水','.csv,.xlsx']],
     optional:[['discounts','Shopify 折扣码导出表','.xlsx']]
   };
   contents[key]=[['订单明细与汇总','按 SKU 拆分套餐、分摊折扣，并按上期审核结果处理补入订单和跨期退款。'],
@@ -115,6 +116,9 @@ function updateReadiness(){
     first.disabled=final;first.closest('label').hidden=final;
     prior.disabled=skipPrior;prior.required=!skipPrior;prior.closest('label').hidden=skipPrior;
     discounts.disabled=final;discounts.closest('details').hidden=final;
+    for(const [role] of platforms[mode].sources){
+      const input=$(mode+'-'+role);input.disabled=final;input.closest('label').hidden=final;
+    }
   }
   if(isShopify(mode)){const keep=$(mode+'-keep');keep.disabled=!finalizing(mode);keep.closest('label').hidden=keep.disabled;}
   const list=platforms[mode].required.filter(([key])=>!skipPrior||key!=='prior');
@@ -152,7 +156,7 @@ for(const [key,cfg] of Object.entries(platforms)){
   const box=document.createElement('div');box.dataset.platform=key;
   const more=document.createElement('details'),summary=document.createElement('summary');
   summary.textContent='补充核对资料（可选）';more.append(summary);
-  for(const [i,list] of [cfg.required,cfg.optional].entries())for(const [name,label,accept] of list){
+  for(const [i,list] of [cfg.required,cfg.sources||[],cfg.optional].entries())for(const [name,label,accept] of list){
     const row=document.createElement('label'),input=document.createElement('input'),info=document.createElement('span');
     const caption=document.createElement('strong'),file=document.createElement('small'),action=document.createElement('span');
     row.className='file-choice';row.htmlFor=input.id=key+'-'+name;input.type='file';input.dataset.role=name;
@@ -162,13 +166,15 @@ for(const [key,cfg] of Object.entries(platforms)){
     input.addEventListener('click',()=>warmPlatform(key));
     const formats=accept.split(',').map(v=>v.slice(1).toUpperCase()).join(' / ');
     let emptyLabel=formats;
+    if(isShopify(key)&&i===1)emptyLabel=formats+' · 未选择时使用工作簿内流水';
+    if(isShopify(key)&&name==='orders')emptyLabel=formats+' · 未选择时使用工作簿内订单';
     if(key==='amazon'&&name==='template'){try{const saved=JSON.parse(localStorage.getItem('amazon-template-mapping-v1')||'null');if(saved?.name)emptyLabel='已沿用 '+saved.name+' 的匹配及价格规则';}catch{}}
     file.textContent=emptyLabel;action.className='choose';action.textContent='选择文件';action.setAttribute('aria-hidden','true');
     input.onchange=()=>{
       const selected=input.files[0];row.classList.toggle('selected',Boolean(selected));file.textContent=input.files.length>1?Array.from(input.files,f=>f.name).join('、'):selected?.name||emptyLabel;
       action.textContent=selected?'更换文件':'选择文件';resetResult();updateReadiness();if(selected)warmPlatform(key);
     };
-    info.append(caption,file);row.append(info,action,input);(i?more:box).append(row);
+    info.append(caption,file);row.append(info,action,input);(i===2?more:box).append(row);
   }
   if(isShopify(key)){
     const options=document.createElement('fieldset');

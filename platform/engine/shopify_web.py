@@ -5,6 +5,7 @@ import shutil
 from pathlib import Path
 
 from openpyxl import load_workbook
+from shopify_imports import SOURCES, read_report
 from shopify_orders import (generate_accounting_voucher, load_ok_xlsm_as_snapshot,
                             process_month, write_accounting_voucher)
 
@@ -61,7 +62,11 @@ def previous_items(paths, site, month):
 def generate(paths, site, action, first_month, folder, progress, keep_voucher=False):
     source = paths['book']
     month, sheets = configuration(source, site)
-    required = {'原始数据','简称映射'} if action == 'process' else {'订单明细','按订单汇总'}
+    required = {'简称映射'} if action == 'process' else {'订单明细','按订单汇总'}
+    if action == 'process':
+        for role, name in SOURCES.items():
+            if role not in paths and name not in sheets:
+                raise ValueError(f'请上传{name}底稿，或在工作簿中提供「{name}」工作表。')
     if required - sheets:
         raise ValueError('工作簿缺少：'+'、'.join(sorted(required-sheets)))
     currency = 'USD' if site == 'US' else 'CAD'
@@ -73,7 +78,8 @@ def generate(paths, site, action, first_month, folder, progress, keep_voucher=Fa
         shutil.copyfile(paths['discounts'], folder / 'Discounts_Export_current.xlsx')
     missing = []
     if action == 'process':
-        _, _, missing = process_month(str(dest), prior)
+        tables = {name:read_report(paths[role],name) for role,name in SOURCES.items() if role in paths}
+        _, _, missing, matched_site = process_month(str(dest), prior, tables)
     # Read original formula caches before an Excel writer invalidates them.
     voucher_source = dest if action == 'process' else source
     progress()
@@ -100,6 +106,12 @@ def generate(paths, site, action, first_month, folder, progress, keep_voucher=Fa
     finally:
         book.close()
     message = f'{month} · {len(rows)} 个订单 · 订单实收 {currency} {total:,.2f} · 凭证实收 {currency} {voucher_total:,.2f}'
+    if action == 'process':
+        for role, name in SOURCES.items():
+            label = 'Shopify 订单' if role=='orders' else name
+            source_name = paths[role].name if role in paths else f'工作簿「{name}」'
+            count = f'（本站有效流水 {matched_site[name]} 条）' if name in matched_site else ''
+            message += f' · {label}：{source_name}{count}'
     if missing:
         message += ' · 未提供匹配规则的折扣码：'+'、'.join(missing)
     return dict(file=str(dest), summary=message, snapshot=str(snap_path) if snap_path else None)
