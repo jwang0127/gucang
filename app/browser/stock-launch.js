@@ -20,6 +20,6 @@
     link.rel = 'noopener';
     link.referrerPolicy = 'unsafe-url';
     link.click();
-    status.textContent = '请在新标签页查看本机投递回执。若无法连接，请在已配置月结助手的电脑上打开本站，或使用下方手动核对。';
+    status.textContent = '请在新标签页选择本期 FOB 清单；开始后可在那里查看进度和下载结果。如果无法连接，请在已安装月结助手的电脑上打开，或使用下方手动核对。';
   });
 })();

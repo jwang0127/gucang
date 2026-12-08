@@ -44,9 +44,9 @@
     <section class="board-section" id="feeReport" hidden><h2 id="feeReportTitle"></h2><div id="feeReportTables" class="pivot-grid"></div></section>
   </section>
   <section id="stock" hidden aria-labelledby="stockTitle">
-    <header class="intro"><div class="heading-copy"><h1 id="stockTitle">谷仓库存核对</h1><p>入库、发货和退货按业务单统计。库存动态按单号、物理仓和 SKU 交叉核对，差异可追到双方原表行。</p></div><span class="local-notice">文件仅在当前浏览器中处理</span></header>
+    <header class="intro"><div class="heading-copy"><h1 id="stockTitle">谷仓库存核对</h1><p>入库、发货和退货按业务单统计。库存动态按单号、物理仓和 SKU 交叉核对，差异可追到双方原表行。</p></div><span class="local-notice">核对文件在本机处理</span></header>
     <div class="layout"><div class="work"><div class="month-row"><label for="month">核对月份</label><input id="month" type="month"></div>
-    <section class="stock-launch" aria-label="自动核对"><div><strong>自动核对</strong><p>从谷仓取数，在本机 Codex 对话中补充本期 FOB 清单并查看各平台差异。</p></div><button id="launchStock" class="primary" type="button">一键启动核对</button><p id="launchStatus" role="status" aria-live="polite"></p></section>
+    <section class="stock-launch" aria-label="自动核对"><div><strong>自动核对</strong><p>在本机工作页选择本期 FOB 清单。程序通过独立 Edge 窗口从谷仓取数，完成后可下载库存及平台售后差异底稿。</p></div><button id="launchStock" class="primary" type="button">打开自动核对</button><p id="launchStatus" role="status" aria-live="polite"></p></section>
     <h2 class="manual-stock-title">手动核对</h2>
     <div class="bill-picker"><i class="upload-folder" aria-hidden="true"></i><div class="pick-copy"><strong>导入本月仓库文件</strong><small>把本月五类 Excel 一起拖到这里，系统会按文件名分类。</small></div>
     <div class="bill-choices"><label>选择文件<input id="stockBatch" type="file" accept=".xlsx" multiple></label><label>选择文件夹<input id="stockFolder" type="file" webkitdirectory multiple></label></div></div>
@@ -61,7 +61,7 @@
 </main>
 <footer class="rail"><span>月结</span><span>按业务单据汇总 v2</span><a class="month-source" href="https://github.com/jwang0127/gucang" target="_blank" rel="noopener">项目仓库 ↗</a></footer>
 <script src="app/browser/job-progress.js?v=1"></script>
-<script src="app/browser/stock-launch.js?v=2"></script>
+<script src="app/browser/stock-launch.js?v=3"></script>
 <script src="app/browser/month-book.js?v=1"></script>
 <script src="app/browser/engine/manifest.js?v=month-close-ui-2"></script>
 <script src="app/browser/pivot-editor.js?v=job-progress-1&trace=1"></script>
