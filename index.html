@@ -48,7 +48,7 @@
     <div class="layout"><div class="work"><div class="month-row"><label for="month">核对月份</label><input id="month" type="month"></div>
     <section class="stock-launch" aria-label="自动核对"><div><strong>自动核对</strong><p>在 Codex 核对对话中提供本期 FOB 清单。Codex 使用内置浏览器从谷仓取数，并在对话中交付库存、各平台底稿和售后差异。</p></div><button id="launchStock" class="primary" type="button">交给 Codex 核对</button><p id="launchStatus" role="status" aria-live="polite"></p></section>
     <h2 class="manual-stock-title">手动核对</h2>
-    <details class="board-section"><summary>飞书凭证核对</summary><p>导入两个视图的 Excel 或 CSV，逐单报告会列出匹配的登记行。自动核对使用本机已授权的飞书账号。</p><p class="source-shortcuts"><a href="https://pcn11co6xis9.feishu.cn/base/XwW7b8cu2a3jUxsyWrPcOwNEnCi?table=tbl6DcCiZp6HIl3o&amp;view=vew74jGPS1" target="_blank" rel="noopener noreferrer">样机申请统计</a> · <a href="https://pcn11co6xis9.feishu.cn/wiki/XQsKwN1OiiCzsOkrcUAcQumInTc?table=tbleMlSJvuxS4Pfh&amp;view=vewTJT9WLz" target="_blank" rel="noopener noreferrer">全平台退货管理</a></p><div class="inputs" id="registerInputs"></div></details>
+    <details class="board-section"><summary>飞书凭证核对</summary><p>导入两个视图的 Excel 或 CSV，逐单报告会列出匹配的登记行。自动核对使用本机已授权的飞书账号。</p><p class="source-shortcuts"><a href="https://pcn11co6xis9.feishu.cn/base/XwW7b8cu2a3jUxsyWrPcOwNEnCi?table=tbl6DcCiZp6HIl3o&amp;view=vew74jGPS1" target="_blank" rel="noopener noreferrer">样机申请统计</a> · <a href="https://pcn11co6xis9.feishu.cn/wiki/XQsKwN1OiiCzsOkrcUAcQumInTc?table=tbleMlSJvuxS4Pfh&amp;view=vewTJT9WLz" target="_blank" rel="noopener noreferrer">全平台退货管理</a></p><div class="inputs" id="registerInputs"></div><label for="proofKey">查本月订单号、仓单号或退货运单</label> <input id="proofKey" type="search" autocomplete="off"> <button type="button" id="findProof">查登记</button><p id="proofResult" role="status" aria-live="polite"></p></details>
     <div class="bill-picker"><i class="upload-folder" aria-hidden="true"></i><div class="pick-copy"><strong>导入本月仓库文件</strong><small>把本月五类 Excel 一起拖到这里，系统会按文件名分类。</small></div>
     <div class="bill-choices"><label>选择文件<input id="stockBatch" type="file" accept=".xlsx" multiple></label><label>选择文件夹<input id="stockFolder" type="file" webkitdirectory multiple></label></div></div>
     <p id="stockCount" class="bill-count" role="status"></p><div id="stockChoices" aria-live="polite"></div>
@@ -64,9 +64,9 @@
 <script src="app/browser/job-progress.js?v=1"></script>
 <script src="app/browser/stock-launch.js?v=4"></script>
 <script src="app/browser/month-book.js?v=1"></script>
-<script src="app/browser/engine/manifest.js?v=stock-registers-1"></script>
+<script src="app/browser/engine/manifest.js?v=stock-registers-2"></script>
 <script src="app/browser/pivot-editor.js?v=job-progress-1&trace=1"></script>
 <script src="app/browser/engine-loader.js?v=parallel-1"></script>
 <script src="app/browser/invoice-ocr.js?v=shared-ocr-1"></script>
-<script src="app/browser/client.js?v=stock-registers-1"></script><script src="app/browser/cost-model.js?v=evidence-3"></script><script src="app/browser/cost-board.js?v=job-progress-1"></script><script src="app/browser/workspace-navigation.js?v=2"></script>
+<script src="app/browser/client.js?v=stock-registers-2"></script><script src="app/browser/cost-model.js?v=evidence-3"></script><script src="app/browser/cost-board.js?v=stock-registers-2"></script><script src="app/browser/workspace-navigation.js?v=2"></script>
 </body></html>

@@ -123,7 +123,7 @@ def usage(r):
     return "用途待核"
 
 
-def run(config):
+def run(config, registers=None):
     month = config["month"]
     first = date.fromisoformat(month + "-01")
     prev = (first - timedelta(days=1)).strftime("%Y-%m")
@@ -421,7 +421,8 @@ def run(config):
                        "业务减动态":delta,"同单另一侧SKU":hint,"其他发生月":"、".join(sorted(other)),"业务来源":shortrefs(refs),"动态来源":shortrefs(flow_ref[key])})
     if opening and opening.keys()==closing.keys() and any(stock_delta.values()) and all(opening[k][:2]==closing[k][:2] for k in opening):
         warn("两期快照数量相同",Path(config["closing"]).name,"上月末与本月末各仓各 SKU 数量相同，但当月有流水变动。请核实快照所选期间。")
-    registers = from_files(config)
+    if registers is None:
+        registers = from_files(config)
     for row in checks:
         doc = row["单号"]
         header = rm.get(doc, {}) if row["操作"] == RET else om.get(doc, {})

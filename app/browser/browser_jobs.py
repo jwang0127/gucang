@@ -364,10 +364,12 @@ def handle(cmd,progress=None):
     cfg={k:str(ROOT/"input"/k/file) for k,file in cmd["inputs"].items()}
     cfg.update(month=cmd["month"],output=str(HISTORY))
     if progress:progress("match","正在核对库存动态与入库、发货、退货单据…")
-    dest=reconcile.run(cfg);data=json.loads((dest/"data.json").read_text())
+    registers = reconcile.from_files(cfg)
+    register_rows = {key: {token: sorted(lines) for token, lines in by_key.items()} for key, by_key in registers.index.items()}
+    dest=reconcile.run(cfg, registers);data=json.loads((dest/"data.json").read_text())
     if progress:progress("export","正在生成月结透视 Excel…")
     stock_book(data,dest/"月结透视.xlsx")
     history={}
     for p in [dest.parent/"本月快照.json",dest.parent/"退货归档.json",dest/"data.json"]:
         if p.is_file():history[p.relative_to(HISTORY).as_posix()]=p.read_text()
-    return {"files":[[str(dest/n),n] for n in ["月结对照.html","月结透视.xlsx","data.json"]],"history":history,"month":data["month"]}
+    return {"files":[[str(dest/n),n] for n in ["月结对照.html","月结透视.xlsx","data.json"]],"history":history,"month":data["month"],"register_rows":register_rows}

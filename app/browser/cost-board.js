@@ -23,17 +23,50 @@ function resolveBoard(board,records){
   const lookup=CostModel.index(records);
   return board.rows.map(row=>CostModel.resolve(row,lookup,board.channels,records.get('edit/'+CostModel.rowId(row)),true));
 }
+function registerLookup(records,month){
+  const registers=records.get('registers/'+month)||{};
+  const checks=new Map();
+  for(const row of records.get('stock/'+month)?.['单据']||[]){
+    const id=String(row['单号']||'').toUpperCase();
+    if(!checks.has(id))checks.set(id,row);
+  }
+  return (ref,docs=[])=>{
+    const key=String(ref).trim().toUpperCase().replace(/^#/,'');
+    const values=[];
+    for(const [name,label] of [['samples','样机申请统计'],['cases','全平台退货管理']]){
+      const found=new Set(registers[name]?.[key]||[]);
+      for(const doc of [key,...docs]){
+        const value=checks.get(String(doc).toUpperCase())?.[label];
+        if(value&&/^\d+(、\d+)*$/.test(value))for(const line of value.split('、'))found.add(line);
+      }
+      values.push(found.size?'第 '+[...found].join('、')+' 行':registers[name]?'未匹配':'待导入');
+    }
+    return values;
+  };
+}
+el('findProof').addEventListener('click',async()=>{
+  const ref=el('proofKey').value.trim(),out=el('proofResult');
+  if(!ref){out.textContent='请输入完整单号或运单号。';return;}
+  const month=el('month').value,records=await MonthBook.all();
+  if(!records.has('registers/'+month)){
+    out.textContent='请先导入两个飞书视图并生成所选月份的库存报告。';return;
+  }
+  const [sample,service]=registerLookup(records,month)(ref);
+  out.textContent='样机申请统计：'+sample+'。全平台退货管理：'+service+'。';
+});
+el('proofKey').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();el('findProof').click();}});
 function renderOrders(month,records,lookup){
   const result=[];
+  const proof=registerLookup(records,month);
   for(const platform of ['amazon','tiktok']){
     const run=records.get(platform+'/'+month);if(!run)continue;
     for(const ref of run.orders||[]){
       const docs=lookup.refs.get(ref)||new Set();const rows=[...docs].flatMap(id=>lookup.docs.get(id)||[]).filter(r=>r['操作']==='出库单签出');
-      if(!rows.length)result.push([platform,ref,[...docs].join(' / '),'待补出库商品明细','','']);
-      else for(const r of rows)result.push([platform,ref,r['单号'],r.SKU,String(r['数量']),r['商品行']]);
+      if(!rows.length)result.push([platform,ref,[...docs].join(' / '),'待补出库商品明细','','',...proof(ref,docs)]);
+      else for(const r of rows)result.push([platform,ref,r['单号'],r.SKU,String(r['数量']),r['商品行'],...proof(ref,[r['单号']])]);
     }
   }
-  if(result.length)showTable('sharedOrders',['平台','结算订单号','谷仓单号','实发 SKU','件数','库存原表行'],result);
+  if(result.length)showTable('sharedOrders',['平台','结算订单号','谷仓单号','实发 SKU','件数','库存原表行','样机申请统计','全平台退货管理'],result);
   else el('sharedOrders').textContent='本月还没有平台结算订单。生成 Amazon 或 TikTok 月结后会在这里关联库存出库记录。';
 }
 function renderResult(month,report){

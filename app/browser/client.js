@@ -481,6 +481,7 @@ async function run(mode){
       stockProgress.update('read','正在读取本次库存资料…');
       const files=Object.entries(config).map(([k,name])=>[k+'/'+name,stockCopies.get(k).copy]);
       const out=await request({cmd:{mode:'stock',month:el('month').value,inputs:config},files,history:await saved()},stockProgress.update);
+      await MonthBook.put("registers",out.month,out.register_rows||{});
       const stored=await retain(out.history);
       const latest=Object.keys(out.history).find(k=>k.endsWith('/data.json'));
       if(latest){await MonthBook.put('stock',out.month,JSON.parse(out.history[latest]));setBoardMonth(out.month);await refreshBoard();try{localStorage.setItem('last-stock-'+out.month,latest)}catch{}}
