@@ -427,6 +427,8 @@ def run(config):
         header = rm.get(doc, {}) if row["操作"] == RET else om.get(doc, {})
         keys = [doc, *(header.get(k) for k in DOCUMENT_FIELDS)]
         row.update(registers.check(keys))
+        if row["状态"] == "数量一致" and row["查证进度"] != "有登记，核对商品和实收":
+            row["查证进度"] = "数量已核平"
     for w,s in sorted(set(opening)|set(closing)|{(w,s) for w,s,q in stock_delta}):
         prior=opening.get((w,s))
         end_good,end_bad,closing_source=closing.get((w,s),(0,0,"所选完整物理仓快照无此仓/SKU，按 0 计"))

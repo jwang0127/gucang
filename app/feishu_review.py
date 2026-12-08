@@ -19,7 +19,8 @@ def identifiers(values):
         if isinstance(value, (tuple, list)):
             yield from identifiers(value)
             continue
-        for token in re.split(r"[\s,，;；、/]+", str(value or "").upper().strip()):
+        text = re.sub(r"\[([^\]]+)\]\(https?://[^)]*\)", r"\1", str(value or ""), flags=re.I)
+        for token in re.split(r"[\s,，;；、/：:]+", text.upper().strip()):
             token = token.lstrip("#")
             if len(token) >= 4 and re.fullmatch(r"[A-Z0-9_-]+", token) and re.search(r"\d", token):
                 yield token
@@ -95,4 +96,3 @@ def from_files(config):
             except Exception as exc:
                 sources.errors[key] = "读取失败：" + str(exc)
     return sources
-
