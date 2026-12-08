@@ -1,4 +1,9 @@
 /* Ledger workspace and standalone inventory report */
+.stock-launch { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; padding:16px; border:1px solid #c8d7d4; border-radius:10px; margin:12px 0 24px; }
+.stock-launch p { margin:4px 0 0; font-size:14px; line-height:1.5; }
+.stock-launch #launchStatus:not(:empty) { flex-basis:100%; }
+.stock-launch #launchStatus:empty { display:none; }
+.manual-stock-title { font-size:16px; }
 :root {
   --ink: #161b2a;
   --muted: #586276;
