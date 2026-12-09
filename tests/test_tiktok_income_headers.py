@@ -6,9 +6,18 @@ from openpyxl import Workbook
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'platform' / 'engine'))
 import tiktok
+from sku_order import sku_rank, mic_variant
 
 
 class IncomeHeadersTest(unittest.TestCase):
+    def test_sku_order_and_microphones(self):
+        expected = ['T2','R1','S1','X1','C1','A2','Q1-MIC-1','Q1-MIC-2','待分配']
+        self.assertEqual(sorted(reversed(expected),key=sku_rank),expected)
+        self.assertIsNone(mic_variant('A2 MIC'))
+        self.assertIsNone(mic_variant('MIC1','MIC2'))
+        self.assertEqual(tiktok.identify('','Single Microphone','MIC1'),'A2单话筒')
+        self.assertEqual(tiktok.identify('','双话筒','Q1-MIC-2'),'A2双话筒')
+
     def setUp(self):
         self.wb = Workbook()
         self.sheet = self.wb.active

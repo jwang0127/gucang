@@ -654,6 +654,8 @@ def prepare(csvfile, pdf, sales, tmp, evidence_file=None, credentials=None, arch
     ledger_lines = detail + held
     for r in ledger_lines:
         if r['cat']=='订单' and r['model'] not in models: models.append(r['model'])
+    from sku_order import sku_rank
+    models.sort(key=sku_rank)
     audit=sop.reports(ledger_lines,FIELDS,MONEY,note)
     if sum((r['raw'][FIELDS.index('total')] for r in ledger_lines), ZERO) != total:
         raise ArithmeticError('拆件后的合计与原始结算金额不符')

@@ -55,7 +55,7 @@ def write_cache_relationships(cache, archive, manifest):
     pc.CacheDefinition._write_rels(cache, archive, manifest)
 
 
-def pivot(wb,target,title,source,key,measures,filters=(),selected=None,chart=False, origin=(1,1), cache_id=None, compact=None):
+def pivot(wb,target,title,source,key,measures,filters=(),selected=None,chart=False, origin=(1,1), cache_id=None, compact=None, sku_rank=None):
     """Create a native Excel pivot with source records and cached visible totals."""
     top,left=origin
     def cell(r,c,value):
@@ -97,8 +97,10 @@ def pivot(wb,target,title,source,key,measures,filters=(),selected=None,chart=Fal
     for row in data:
         if all(row[names.index(f)]==v for f,v in selected.items()):
             for j,i in enumerate(fields):totals[tuple(row[k] for k in keys)][j]+=row[i] or 0
+    if sku_rank and row_names[-1] in ('SKU','原始SKU/规格'):
+        totals=dict(sorted(totals.items(),key=lambda pair:(tuple(map(str,pair[0][:-1])),sku_rank(pair[0][-1]))))
     if compact:
-        return fee_evidence.compact_pivot(target,source,top,left,compact,title,row_names,measures,keys,fields,maps,cache,pivotfields,totals,cache_id)
+        return fee_evidence.compact_pivot(target,source,top,left,compact,title,row_names,measures,keys,fields,maps,cache,pivotfields,totals,cache_id,sku_rank)
     cell(1,1,title).font=Font(size=16,bold=True,color="184D52")
     for j,p in enumerate(pages,3):
         cell(j,1,names[p]);cell(j,2,selected.get(names[p],"(全部)"))

@@ -946,13 +946,14 @@ def generate(paths, month, out, progress=None, fee_accounts=None):
                      ([*row,i] for i,row in enumerate(dispatch,1)))
     sh=wb.create_sheet('发货差异')
     from browser_jobs import pivot
+    from sku_order import sku_rank
     if dispatch:
-        pivot(wb,sh,'发货',ship,['所属期间','原始SKU/规格'],['实发数量','反查订单已记入发货','反查差异'],
+        pivot(wb,sh,'发货',ship,['所属期间','原始SKU/规格'],['实发数量','反查订单已记入发货','反查差异'],sku_rank=sku_rank,
               origin=(1,1),cache_id=501,compact=('KsShip',['实发数量','反查已记入','反查－实发']))
     else:
         sh['A1']='发货（未提供出库记录）'
     if items:
-        pivot(wb,sh,'应收',ledger,['应收分组月份','SKU'],['期内应发件数','累计匹配实物件数','累计匹配件数'],
+        pivot(wb,sh,'应收',ledger,['应收分组月份','SKU'],['期内应发件数','累计匹配实物件数','累计匹配件数'],sku_rank=sku_rank,
               origin=(1,8),cache_id=502,compact=('KsDue',['应发QTY','累计已发（实物）','折算已发QTY']))
     evidence=manual_notes(prior)+manual_notes(paths.get('ship'))
     prior_comments=defaultdict(list)

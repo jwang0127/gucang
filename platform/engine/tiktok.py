@@ -86,6 +86,8 @@ def dec(v):
     return Decimal('-'+s[1:-1] if s.startswith('(') and s.endswith(')') else s)
 def normalized(s):
     label = key(NAMES.get(text(s),s))
+    if label == 'adjustments':return 'adjustment amount'
+    if label == 'time zone':return 'timezone'
     return 'oversize package fee' if label == 'oversized package fee' else label
 def columns(sheet):
     return {normalized(c.value):c.column for c in sheet[1] if text(c.value)}
@@ -144,8 +146,12 @@ def read_orders(path,sheet_name='全部订单'):
 def identify(item,name,seller):
     hints=set()
     if item in SKU_IDS:hints.add(SKU_IDS[item])
+    from sku_order import mic_variant
+    variant=mic_variant(item,name,seller)
+    if variant and not hints and not re.search(r'组合|套装|bundle|speaker|\bkit\b|\+',text(name)+' '+text(seller),re.I):
+        return variant
     for v in (name,seller):
-        for token in re.findall(r'(?<![A-Z0-9])(A1|A2|R1|X1|T2)(?![A-Z0-9])',text(v).upper()):
+        for token in re.findall(r'(?<![A-Z0-9])(A1|A2|R1|X1|T2|S1|C1)(?![A-Z0-9])',text(v).upper()):
             hints.add('A2' if token=='A1' else token)
     if len(hints)!=1 or re.search(r'组合|bundle|\bkit\b',text(name)+' '+text(seller),re.I):return '待分配'
     return hints.pop()
@@ -275,6 +281,7 @@ def generate(source,orders_path,outdir,gateway=None,returns=None,progress=None,w
     month=read_date(dates[-1]).strftime('%Y.%m')
     currency=text(meta.get('currency'))
     rows=[r for r in range(2,detail.max_row+1) if any(c.value is not None for c in detail[r])]
+    if not rows:raise ValueError('本期收入账单没有可核对的订单明细。')
     currencies={text(value(detail,r,dc,'货币')) for r in rows}
     if not currency or currencies-{currency}:raise ValueError('报告或明细币种不一致，请按币种拆分后处理。')
     summary=wb.create_sheet('汇总',0);fee=wb.create_sheet('费用按SKU汇总',1)
@@ -450,7 +457,8 @@ def generate(source,orders_path,outdir,gateway=None,returns=None,progress=None,w
         payments.append([pid,due.get(pid),paid.get(pid),gap,'、'.join(sorted(statuses[pid])),verdict])
         if verdict!='金额相符':issue('付款核对',verdict+'；需结合历史付款／结算记录。',gap,pid=pid)
     if gateway:reconcile_bank(wb,gateway,currency,paid,issue)
-    skus=sorted(sums)
+    from sku_order import sku_rank
+    skus=sorted(sums,key=sku_rank)
     grand=lambda field:sum((s[field] for s in sums.values()),ZERO)
     def sku_sum(ws,r,c,sku_ref,src_col,number,sign='',fmt=MONEY):
         if src_col:
@@ -556,23 +564,25 @@ def generate(source,orders_path,outdir,gateway=None,returns=None,progress=None,w
     for s in wb:s.sheet_view.tabSelected=(s==summary)
     outdir.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(dir=outdir) as td:
-        raw=Path(td)/'base.xlsx';ready=Path(td)/'ready.xlsx'
+        ready=Path(td)/'ready.xlsx'
         from workbook_notes import tiktok as add_notes
         add_notes(wb,source.name,detail.title,currency,cache)
         from tiktok_review import classify
-        pending,verified=classify(wb,history_path)
+        classify(wb,history_path)
         cover=wb['透视汇总']
         summary['F1']='查看透视汇总 →'
         summary['F1'].hyperlink="#'透视汇总'!A1"
         summary['F1'].style='Hyperlink'
         wb.active=wb.index(cover)
         for tab in wb:tab.sheet_view.tabSelected=tab==cover
-        wb.save(raw)
-        cache_sheets(raw,ready,wb,cache)
+        from tiktok_template import export
+        pending_rows,verified=export(source,ready,month,currency,detail,sku_col,first,rows,skus,sums,
+                                     fee_accounts,history_path,gateway,orders_path,issues,dates,meta)
+        pending=len(pending_rows)
         count=1
         while True:
             suffix='' if count==1 else f' ({count})'
-            output=outdir/f'TikTok{month}_OK{suffix}.xlsx'
+            output=outdir/f'TikTok{month}_整理及科目映射{suffix}.xlsx'
             try:
                 with output.open('xb') as final,ready.open('rb') as result:
                     import shutil
@@ -587,7 +597,7 @@ def generate(source,orders_path,outdir,gateway=None,returns=None,progress=None,w
     if with_view:
         from tiktok_view import dashboard
         view=dashboard(wb)
-    return dict(view=view,issues=list(wb['待解决问题'].values)[3:] if pending else [],month=month.replace('.', '-'), orderIds=sorted({item_key(r)[0] for r in rows if item_key(r)[0]}), file=str(output.resolve()),rows=len(rows),review=pending,verified=verified,total=f'{grand("结算总金额"):,.2f}',sales=bool(orders_path),
+    return dict(view=view,issues=pending_rows,month=month.replace('.', '-'), orderIds=sorted({item_key(r)[0] for r in rows if item_key(r)[0]}), file=str(output.resolve()),rows=len(rows),review=pending,verified=verified,total=f'{grand("结算总金额"):,.2f}',sales=bool(orders_path),
                 summary=f'{month} · {len(rows)} 条结算明细 · {currency}')
 
 def cache_sheets(raw,output,wb,cache):

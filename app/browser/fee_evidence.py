@@ -254,7 +254,7 @@ def section_bar(ws,row,start,end,title,color,height,size=11):
     ws.row_dimensions[row].height=height
 
 
-def compact_pivot(ws,source,top,left,section,title,labels,measures,keys,fields,maps,cache,pivotfields,totals,cache_id):
+def compact_pivot(ws,source,top,left,section,title,labels,measures,keys,fields,maps,cache,pivotfields,totals,cache_id,sku_rank=None):
     name,currencies=section
     source_table=Table(displayName="Data"+name,ref=source.dimensions)
     source.auto_filter.ref=None  # The Excel table owns its filter.
@@ -266,7 +266,9 @@ def compact_pivot(ws,source,top,left,section,title,labels,measures,keys,fields,m
     ordered=[]
     for depth,k in enumerate(keys):
         values=list(maps[k])
-        if labels[depth]!="费用大项":values.sort(key=lambda v:str(v))
+        if sku_rank and labels[depth] in ('SKU','原始SKU/规格'):
+            values.sort(key=sku_rank)
+        elif labels[depth]!="费用大项":values.sort(key=lambda v:str(v))
         order={v:i for i,v in enumerate(values)};ordered.append(order)
         field=pivotfields[k];field.compact=True;field.outline=True;field.defaultSubtotal=True;field.subtotalTop=True
         field.items=[pt.FieldItem(x=maps[k][v]) for v in values]+[pt.FieldItem(t="default")]

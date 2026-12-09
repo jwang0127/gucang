@@ -3,6 +3,7 @@ from collections import defaultdict
 from decimal import Decimal, ROUND_HALF_UP
 import re
 from functools import lru_cache
+from sku_order import mic_variant
 
 ZERO = Decimal(0)
 CENT = Decimal('0.01')
@@ -49,7 +50,7 @@ class SkuCatalog:
         for code in self.codes:
             self.models.setdefault(code, code)
         for sku, code in self.pack_codes.items():
-            self.models[sku] = self.packs[code]['model']
+            self.models[sku] = mic_variant(code) or self.packs[code]['model']
 
     @lru_cache(maxsize=2048)
     def parts(self, sku):

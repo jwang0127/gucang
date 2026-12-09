@@ -25,7 +25,7 @@ const contents={
   kickstarter:[['应收汇总表','按奖励档位、未发货、本月已确认及确认数量生成四张 Excel 数据透视表。'],['收入确认定稿','保留历史确认记录，本月收款与履约核平后写入确认月份；跨期采购、缺件及退款异常单列。'],['发货差异','左侧按仓库实物汇总，右侧按应发 SKU 汇总，差异备注可追到订单和出库批次。'],['问题表与打款汇总','分别核对退款、平台净打款、银行到账和历史变化。']],
   walmart:[['按 SKU 汇总','按商品统计销量、含税收入、不含税净销售额、佣金、税额和平台打款。'],['调整与付款','保留退货运费的原始订单，核对备用金、跨期余额与结算单付款。']],
   amazon:[['十月底稿版式','费用按 SKU 横向列示，覆盖收入、税、平台费用和打款。参考底稿的匹配规则与分摊价格会保存在此浏览器。'],['Vine 与售后','添加销售订单后，可核对 Vine、退款、补发及组合拆件。']],
-  tiktok:[['底表透视汇总','按月份和商品简称查订单，按付款 ID 查结算、打款和差额。Excel 中双击汇总金额可查看明细。'],['操作步骤','查各底表的取数规则；报告指标、费用说明及导入的订单、售后资料均有独立透视。'],['付款与实收','按付款 ID 核对平台打款。添加实收流水后可查看到账差额。']]
+  tiktok:[['结算汇总','按商品简称和会计科目汇总，核对收入、费用及净额。'],['逐笔费用','从科目标注明细追溯到订单源行、英文费用字段及映射依据。'],['结算付款核对','按付款 ID 核对，跨期付款、退款及待核项目列入异常待核。']]
 };
 function isShopify(key){return key==='shopify-us'||key==='shopify-ca';}
 for(const [key,region,currency] of [['shopify-us','美国站','USD'],['shopify-ca','加拿大站','CAD / USD']]){
@@ -302,7 +302,7 @@ async function workerMain(){
     }catch(e){const lines=String(e.message||e).trim().split('\n');postMessage({error:lines.at(-1)||'生成失败'});}
   };
 }
-const fullEnginePath='../app/browser/engine-data.js?v=fee-accounts-3';
+const fullEnginePath='../app/browser/engine-data.js?v=fee-accounts-4';
 let corePromise;
 async function downloadCore(){
   if(location.protocol==='file:'){

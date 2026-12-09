@@ -9,6 +9,16 @@ from fee_accounts import FeeAccounts
 
 
 class BuiltinFeeTest(unittest.TestCase):
+    def test_affiliate_account_excludes_historical_ads(self):
+        chart = FeeAccounts()
+        rows = {(n,rule[0]) for pairs in chart.details.values() for rule,n in pairs
+                if rule[1]=='海外联盟分销佣金'}
+        self.assertEqual(len(rows),42)
+        self.assertEqual({code for n,code in rows},{'5601.32.11'})
+        self.assertEqual(chart.match('Kickstarter','Jellop','平台佣金')[:2],('',''))
+        self.assertEqual(chart.match('Kickstarter','平台佣金')[5],'已映射')
+        self.assertEqual(chart.match('TikTok','联盟店铺广告佣金')[:2],('5601.32.11','海外联盟分销佣金'))
+
     def test_default_and_local_chart_are_distinct(self):
         chart = FeeAccounts()
         self.assertIn('内置', chart.name)

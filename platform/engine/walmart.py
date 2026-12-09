@@ -205,6 +205,9 @@ def summary_view(rows, dimensions, measures, kind, by_date):
         add(totals,item)
         add(total,item)
     keys = list(groups) if by_date else sorted(groups)
+    if dimensions and dimensions[0] == SKU:
+        from sku_order import sku_rank
+        keys.sort(key=lambda group: sku_rank(group[0]))
     def numbers(values):
         return [float(v) if v is not None else None for v in values]
     return {'rows':[[*key,*numbers(groups[key])] for key in keys],

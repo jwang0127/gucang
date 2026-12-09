@@ -13,10 +13,10 @@ from sop import compact
 from tiktok import safe_cell, cache_sheets
 from browser_jobs import pivot
 from workbook_notes import front
+from sku_order import MODELS, sku_rank
 
 HERE=Path(__file__).parent
 D=lambda v: Decimal(str(v or 0))
-MODELS=['A2','C1','R1','T2','S1','X1']
 
 
 def account_label(value):
@@ -230,7 +230,7 @@ def write(data,dest,extra=None,fee_accounts=None):
         cell.number_format='#,##0.00'
     price_list=wb.create_sheet('折前单价表')
     price_list.append(['产品', '折前价格（USD）', '用途'])
-    for item, price in UNIT_PRICES.items():
+    for item, price in sorted(UNIT_PRICES.items(),key=lambda p:sku_rank(p[0])):
         price_list.append([item, D(price), '单品价 × 每套数量作为分摊基数'])
     for item, price in KIT_PRICES.items():
         price_list.append([item, D(price), '套装标价，实际入账金额取结算单'])
@@ -255,7 +255,7 @@ def write(data,dest,extra=None,fee_accounts=None):
     srcmap={i:dict(zip(FIELDS,r)) for i,r in enumerate(data['rawRows'],h+1)}
     lines=[*data['detail'],*data['held']]
     modelset={x['model'] or '未分配' for x in lines}
-    models=[*MODELS,*sorted(modelset-set(MODELS)-{'未分配'}),'未分配']
+    models=sorted([*MODELS,*sorted(modelset-set(MODELS)-{'未分配'})],key=sku_rank)+['未分配']
     s=wb['匹配表']
     maps={(r[0],str(r[1] or '')):[r[2],r[3]] for r in profile.get('rules',[])}
     for typ,desc,cat in data['maps']:maps.setdefault((typ,desc or ''),[cat,'本期匹配'])

@@ -24,11 +24,13 @@ REFUND_KEYWORDS = ['退', '丢件', '退款', '退货', 'return', 'refund', 'los
 
 PRODUCT_KEYWORDS = ['T2', 'R1', 'S1', 'X1', 'C1', 'A2']
 
-SKU_SORT_ORDER = ['T2', 'R1', 'S1', 'X1', '充电仓', 'C1', 'A2', 'A2单话筒',
-                  '配件', '测试', '运费', '延长保修', '运输险', '延保服务']
+from sku_order import sku_rank, mic_variant
 
-VOUCHER_SORT_ORDER = ['T2', 'R1', 'S1', 'X1', '充电仓', 'C1', 'A2', 'A2单话筒',
-                      '配件', '测试', '运费', '延长保修', '运输险', '延保服务']
+def _sku_rank(abbrev):
+    extras = ('充电仓', '配件', '测试', '运费', '延长保修', '运输险', '延保服务')
+    if abbrev in extras:
+        return 10 + extras.index(abbrev)
+    return sku_rank(abbrev)
 
 def safe_float(val):
     try:
@@ -271,6 +273,11 @@ def read_template(template_path, source_tables=None):
 
 def get_abbrev(lineitem_name, sku_raw, name_map, sku_map):
 
+    mapped = name_map.get(lineitem_name) or sku_map.get(sku_raw)
+    if not mapped or mapped in ('话筒', '麦克风', 'A2话筒'):
+        variant = mic_variant(sku_raw, lineitem_name)
+        if variant and not re.search(r'组合|套装|bundle|speaker|\+', lineitem_name, re.I):
+            return variant
     if lineitem_name in name_map:
         return name_map[lineitem_name]
     if sku_raw in sku_map:
@@ -1468,7 +1475,7 @@ def write_accounting_voucher(template_path, voucher_data, site, fee_export=None)
             month_key = (year_key, month)
         else:
             month_key = (9999, 9999)
-        sku_key = VOUCHER_SORT_ORDER.index(abbrev) if abbrev in VOUCHER_SORT_ORDER else 9999
+        sku_key = _sku_rank(abbrev)
         return (month_key, sku_key, abbrev)
 
     sorted_keys = sorted(voucher_data.keys(), key=_voucher_sort_key)
@@ -2297,8 +2304,6 @@ def process_month(template_path, prev_snapshot, source_tables=None):
             continue
         all_items.extend(items)
 
-    def _sku_rank(abbrev):
-        return VOUCHER_SORT_ORDER.index(abbrev) if abbrev in VOUCHER_SORT_ORDER else 9999
     all_items.sort(key=lambda x: (x['order_name'], -_sku_rank(x['sku_abbrev'])), reverse=True)
 
     print(f'  Processed items: {len(all_items)}')

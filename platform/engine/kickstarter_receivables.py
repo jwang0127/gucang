@@ -69,7 +69,8 @@ def receivable_pivots(wb,sheet,snapshot,ledger,month,money,charges,summary):
         if source.max_row==1:
             sheet.cell(top,1,title+'（暂无明细）')
             return top+4
-        pivot(wb,sheet,title,source,keys,fields,list(selection),selected=selection,origin=(top,1),cache_id=idx)
+        from sku_order import sku_rank
+        pivot(wb,sheet,title,source,keys,fields,list(selection),selected=selection,origin=(top,1),cache_id=idx,sku_rank=sku_rank)
         table=sheet._pivots[-1]
         # Excel needs a selectable empty month even before Finance posts the first row.
         for page in table.pageFields:

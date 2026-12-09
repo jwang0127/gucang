@@ -34,6 +34,10 @@ COLUMNS = (3, 4, 24, 26, 27, 28)
 LEGACY_COUPON_CHART = 'd97ed33abd182c38dcd93a74de36953d179031f0434b87cda320519051af2512'
 
 
+def historical_ad(*fields):
+    return any('jellop' in key(field) for field in fields)
+
+
 def lookup_id(label):
     # No voucher narrative or extracted item text is needed in the public build.
     return sha256(key(label).encode('utf8')).hexdigest()
@@ -44,11 +48,13 @@ class FeeAccounts:
         self.details = defaultdict(set)
         self.summaries = defaultdict(set)
         self.items = defaultdict(set)
+        self.tiktok_rows = {}
         self.coupon_migrated = False
         if path is None:
             self._load_builtin()
             return
         self.name = path.name
+        digest = sha256(path.read_bytes()).hexdigest()
         wb = load_workbook(path, read_only=True, data_only=True)
         try:
             ws = next((s for s in wb if tuple(key(s.cell(13, i+1).value) for i in COLUMNS)
@@ -64,13 +70,21 @@ class FeeAccounts:
                 platform = PLATFORMS.get(key(platform), platform)
                 if (platform == 'Amazon' and detail == '展会费用'
                         and summary.endswith('结算账单-优惠券绩效费')
-                        and sha256(path.read_bytes()).hexdigest() == LEGACY_COUPON_CHART):
+                        and digest == LEGACY_COUPON_CHART):
                     # Use the approved promotion account from the participation fee.
                     code, name, _, group, _ = next(
                         rule for rule, _ in self.items[platform, lookup_id('优惠券参与费')]
                         if rule[3] == '促销活动')
                     detail = '优惠券绩效费'
                     self.coupon_migrated = True
+                # Historical Jellop postings also occur under ordinary platform
+                # commission. Keep them in the source, never use them as rules.
+                if historical_ad(name, summary, detail):
+                    continue
+                if name == '海外联盟分销佣金':
+                    code = '5601.32.11'
+                if platform == 'TikTok':
+                    self.tiktok_rows[number] = (code, name, summary, platform, group, detail)
                 rule = (code, name, platform, group, detail)
                 if detail:
                     self.details[platform, key(detail)].add((rule, number))
@@ -94,6 +108,8 @@ class FeeAccounts:
         for number, index, summary_id, item_id in data['sources']:
             rule = rules[index]
             platform, detail = rule[2], rule[4]
+            if platform == 'TikTok':
+                self.tiktok_rows[number] = (*rule[:2], '', *rule[2:])
             if detail:
                 self.details[platform, key(detail)].add((rule, number))
             if summary_id:
@@ -107,6 +123,8 @@ class FeeAccounts:
     def match(self, platform, original, detail='', summary_hint='', group='', summary=''):
         """Y identifies an expense, while the matched row supplies its final classification."""
         platform = PLATFORMS.get(key(platform), platform)
+        if historical_ad(original, detail, summary_hint, summary):
+            return ('', '', platform, '', '', '历史费用，不自动填充', '')
         description = lookup_id(summary or original)
         matches = self.summaries.get((platform, description), set())
         if not matches:
