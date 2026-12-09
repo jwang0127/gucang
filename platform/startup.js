@@ -506,7 +506,7 @@ async function workerMain(){
       const writing=()=>postMessage({step:'export',status:'正在写入 Excel 工作表和透视数据…'});
       py.globals.set('_writing',writing);
       py.globals.set('mode',mode);py.globals.set('files_json',JSON.stringify(paths));
-      await py.runPythonAsync("import sys,json\nsys.path[:0]=['/platform','/app','/lib']\nfrom pathlib import Path\npaths={k:Path(v) for k,v in json.loads(files_json).items()}\nfrom fee_accounts import FeeAccounts\nfee_accounts=FeeAccounts(paths['fee_mapping']) if 'fee_mapping' in paths else None");
+      await py.runPythonAsync("import sys,json\nsys.path[:0]=['/platform','/app','/lib']\nfrom pathlib import Path\npaths={k:Path(v) for k,v in json.loads(files_json).items()}\nfrom fee_accounts import FeeAccounts\nfee_accounts=FeeAccounts(paths.get('fee_mapping'))");
       if(mode==='walmart'){
         await py.runPythonAsync("from walmart import statement_image,generate");
         let controls=manual;
@@ -543,7 +543,7 @@ async function workerMain(){
     }catch(e){const lines=String(e.message||e).trim().split('\n');postMessage({error:lines.at(-1)||'生成失败'});}
   };
 }
-const fullEnginePath='../app/browser/engine-data.js?v=fee-accounts-2';
+const fullEnginePath='../app/browser/engine-data.js?v=fee-accounts-3';
 let corePromise;
 async function downloadCore(){
   if(location.protocol==='file:'){

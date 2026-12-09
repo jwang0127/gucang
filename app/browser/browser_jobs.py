@@ -139,11 +139,11 @@ def fee_book(data,out,progress=None,*,board=None,parts=None,sources=(),catalog=N
     top=1
     blocks=[]
     if board is not None:
-        views,catalog,rent_rows,tax_rows=fee_evidence.compute(board,parts,sources)
+        views,source_files,rent_rows,tax_rows=fee_evidence.compute(board,parts,sources)
         audit=fee_evidence.reconcile(data,board,views)
-        catalog.extend([["账单",fn] for fn in dict.fromkeys(r["file"] for r in board["rows"])])
-        catalog.extend([["发票",r[5]] for r in data["pdfs"]])
-        blocks=fee_evidence.layout(wb,front,board,views,catalog,rent_rows,tax_rows,sheet,pivot)
+        source_files.extend([["账单",fn] for fn in dict.fromkeys(r["file"] for r in board["rows"])])
+        source_files.extend([["发票",r[5]] for r in data["pdfs"]])
+        blocks=fee_evidence.layout(wb,front,board,views,source_files,rent_rows,tax_rows,sheet,pivot)
         front=wb.create_sheet("记账汇总")
     front.cell(top,1,data["month"]+"  谷仓费用合并").font=Font(size=19,bold=True,color="184D52")
     heading=top+2
@@ -296,9 +296,9 @@ def handle(cmd,progress=None):
     global _prepared
     mode=cmd["mode"]
     catalog = None
-    if cmd.get('feeMapping'):
+    if mode in ('fee', 'finish-fee', 'pivot-board'):
         from fee_accounts import FeeAccounts
-        catalog = FeeAccounts(Path('/mapping') / cmd['feeMapping'])
+        catalog = FeeAccounts(Path('/mapping') / cmd['feeMapping'] if cmd.get('feeMapping') else None)
     if mode=="pivot-board":
         name=cmd["board"]["month"]+" 谷仓费用与SKU透视.xlsx"
         out=Path("/tmp")/name

@@ -3,6 +3,8 @@ from collections import defaultdict
 from decimal import Decimal
 from functools import lru_cache
 from hashlib import sha256
+import json
+from pathlib import Path
 import re
 from unicodedata import normalize
 
@@ -32,13 +34,21 @@ COLUMNS = (3, 4, 24, 26, 27, 28)
 LEGACY_COUPON_CHART = 'd97ed33abd182c38dcd93a74de36953d179031f0434b87cda320519051af2512'
 
 
+def lookup_id(label):
+    # No voucher narrative or extracted item text is needed in the public build.
+    return sha256(key(label).encode('utf8')).hexdigest()
+
+
 class FeeAccounts:
-    def __init__(self, path):
-        self.name = path.name
+    def __init__(self, path=None):
         self.details = defaultdict(set)
         self.summaries = defaultdict(set)
         self.items = defaultdict(set)
         self.coupon_migrated = False
+        if path is None:
+            self._load_builtin()
+            return
+        self.name = path.name
         wb = load_workbook(path, read_only=True, data_only=True)
         try:
             ws = next((s for s in wb if tuple(key(s.cell(13, i+1).value) for i in COLUMNS)
@@ -57,7 +67,7 @@ class FeeAccounts:
                         and sha256(path.read_bytes()).hexdigest() == LEGACY_COUPON_CHART):
                     # Use the approved promotion account from the participation fee.
                     code, name, _, group, _ = next(
-                        rule for rule, _ in self.items[platform, key('优惠券参与费')]
+                        rule for rule, _ in self.items[platform, lookup_id('优惠券参与费')]
                         if rule[3] == '促销活动')
                     detail = '优惠券绩效费'
                     self.coupon_migrated = True
@@ -65,24 +75,42 @@ class FeeAccounts:
                 if detail:
                     self.details[platform, key(detail)].add((rule, number))
                 if summary:
-                    self.summaries[platform, key(summary)].add((rule, number))
+                    self.summaries[platform, lookup_id(summary)].add((rule, number))
                     if '结算账单' in summary:
                         item = summary.split('结算账单', 1)[1].lstrip(' -－—')
                         item = re.sub(r'^(?:[ARTXCS]\d|HUB)\s+', '', item, flags=re.I)
-                        self.items[platform, key(item)].add((rule, number))
+                        self.items[platform, lookup_id(item)].add((rule, number))
         finally:
             wb.close()
         if not self.details and not self.summaries:
             raise ValueError('销售费用科目映射第 14 行起没有可用记录。')
 
+    def _load_builtin(self):
+        path = Path(__file__).with_name('fee_rules.json')
+        data = json.loads(path.read_text(encoding='utf8'))
+        self.name = '内置销售费用科目映射（' + data['version'] + '）'
+        self.sheet = '销售费用科目映射'
+        rules = [tuple(row) for row in data['rules']]
+        for number, index, summary_id, item_id in data['sources']:
+            rule = rules[index]
+            platform, detail = rule[2], rule[4]
+            if detail:
+                self.details[platform, key(detail)].add((rule, number))
+            if summary_id:
+                self.summaries[platform, summary_id].add((rule, number))
+            if item_id:
+                self.items[platform, item_id].add((rule, number))
+        if not self.details or not self.summaries:
+            raise ValueError('内置费用科目映射不完整，请刷新页面或选择自定义底表。')
+
     @lru_cache(maxsize=4096)
     def match(self, platform, original, detail='', summary_hint='', group='', summary=''):
         """Y identifies an expense, while the matched row supplies its final classification."""
         platform = PLATFORMS.get(key(platform), platform)
-        description = key(summary or original)
+        description = lookup_id(summary or original)
         matches = self.summaries.get((platform, description), set())
         if not matches:
-            item = key(summary_hint or original)
+            item = lookup_id(summary_hint or original)
             matches = self.items.get((platform, item), set()) or self.summaries.get((platform, item), set())
         if not matches:
             matches = self.details.get((platform, key(detail or original)), set())

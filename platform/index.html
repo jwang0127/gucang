@@ -2,7 +2,7 @@
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file: 'wasm-unsafe-eval'; worker-src blob:; style-src 'self' file:; connect-src 'self'; img-src 'self' data:">
 <title>月结 · Amazon 美国站</title>
-<link rel="stylesheet" href="../app/browser/workspace.css"><link rel="stylesheet" href="../app/browser/navigation.css?v=issue-links-1"><link rel="stylesheet" href="style.css?v=shopify-1"><link rel="stylesheet" href="../app/browser/pivot-editor.css?v=1"><link rel="stylesheet" href="../app/browser/job-progress.css?v=1"><link rel="stylesheet" href="../app/browser/month-close.css?v=2">
+<link rel="stylesheet" href="../app/browser/workspace.css"><link rel="stylesheet" href="../app/browser/navigation.css?v=issue-links-1"><link rel="stylesheet" href="style.css?v=shopify-1"><link rel="stylesheet" href="../app/browser/pivot-editor.css?v=1"><link rel="stylesheet" href="../app/browser/job-progress.css?v=1"><link rel="stylesheet" href="../app/browser/month-close.css?v=4">
 </head>
 <body>
 <a class="skip-main" href="#main-content">跳到主要内容</a><header class="month-shell"><a class="month-brand" href="../index.html" aria-label="月结首页"><i class="mark" aria-hidden="true"><b></b><b></b><b></b></i>月结工作台</a>
@@ -14,7 +14,12 @@
 <header class="intro"><div class="heading-copy"><h1 id="formTitle">Amazon 月结</h1><p id="periodHint"></p></div><span class="local-notice">文件仅在当前浏览器中处理</span></header>
 <div class="layout"><form class="work" id="monthly"><div class="file-heading"><h2>导入结算资料</h2><span id="fileCount" aria-live="polite"></span></div>
 <p id="startupNotice" role="status">正在加载月结表单。如长时间未出现文件选择框，请刷新本页。</p><div id="files"></div>
-<div class="inputs"><label for="feeMappingFile">销售费用科目映射</label><input id="feeMappingFile" type="file" accept=".xlsx"><p id="feeMappingStatus" role="status"></p><button id="feeMappingClear" type="button" hidden>清除底表</button></div>
+<div class="fee-mapping" role="group" aria-label="销售费用科目映射">
+  <div><strong>销售费用科目映射</strong><span id="feeMappingStatus" role="status">正在读取映射设置…</span></div>
+  <input id="feeMappingFile" type="file" accept=".xlsx" aria-label="选择自定义销售费用科目映射" hidden>
+  <button id="feeMappingChoose" type="button" aria-controls="feeMappingFile">更换底表</button>
+  <button id="feeMappingClear" type="button" hidden>恢复内置</button>
+</div>
 <div class="actions"><button class="primary" id="run" type="submit" disabled>生成月结工作簿</button></div>
 <p id="status" role="status" aria-live="polite"></p></form>
 <aside id="workbookAside"><div id="guide"><h2>工作簿内容</h2><dl id="contents"></dl></div>
@@ -25,10 +30,10 @@
 <footer class="rail"><span>月结</span><span>2026.12.03 · 费用透视 v1.0</span><a class="month-source" href="https://github.com/jwang0127/gucang" target="_blank" rel="noopener">项目仓库 ↗</a></footer>
 <script src="../app/browser/job-progress.js?v=1"></script>
 <script src="../app/browser/month-book.js?v=fee-accounts-1"></script>
-<script src="../app/browser/fee-mapping.js?v=1"></script>
-<script src="../app/browser/engine/manifest.js?v=fee-accounts-2"></script>
+<script src="../app/browser/fee-mapping.js?v=2"></script>
+<script src="../app/browser/engine/manifest.js?v=fee-accounts-3"></script>
 <script src="../app/browser/pivot-editor.js?v=job-progress-1&trace=1"></script>
 <script src="../app/browser/engine-loader.js?v=parallel-1"></script>
 <script src="walmart-ocr.js?v=parallel-1"></script>
-<script src="startup.js?v=853d876c2caa"></script><script src="../app/browser/workspace-navigation.js?v=2"></script>
+<script src="startup.js?v=d10824c36ebf"></script><script src="../app/browser/workspace-navigation.js?v=2"></script>
 </body></html>

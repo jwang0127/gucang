@@ -431,7 +431,7 @@ async function run(mode){
     };
     tick();clock=setInterval(tick,1000);
   }
-  const ids=['feeRun','stockRun','feeTab','stockTab','folder','feeFiles','clearBills','savedFeeReport','clearEvidence','feeEvidence','feeMappingFile','feeMappingClear','importData','month','stockBatch','stockFolder',...Object.keys(fields)];
+  const ids=['feeRun','stockRun','feeTab','stockTab','folder','feeFiles','clearBills','savedFeeReport','clearEvidence','feeEvidence','feeMappingFile','feeMappingChoose','feeMappingClear','importData','month','stockBatch','stockFolder',...Object.keys(fields)];
   el('selection').inert=true;el('reviewBox').inert=true;
   document.querySelector('.month-shell nav').inert=true;
   ids.forEach(i=>el(i).disabled=true);
