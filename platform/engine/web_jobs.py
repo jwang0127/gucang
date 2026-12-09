@@ -15,14 +15,14 @@ def json_value(v):
     if isinstance(v,date):return v.isoformat()
     raise TypeError(type(v).__name__)
 
-def prepare_job(mode,files,progress=None):
+def prepare_job(mode,files,progress=None,fee_accounts=None):
     paths={k:Path(v) for k,v in files.items()}
     profile=json.loads(paths['rules'].read_text('utf-8-sig')) if 'rules' in paths else {}
     if not isinstance(profile,dict):raise ValueError('规则文件应为 JSON 对象')
     if mode=='tiktok':
         tiktok.SKU_IDS.update(profile.get('tiktok',{}).get('sku',{}))
         tiktok.VERIFIED_SHIPPING.update(tuple(s) for s in profile.get('tiktok',{}).get('shipping',[]))
-        return tiktok.generate(paths['income'],paths.get('orders'),Path('/job'),paths.get('bank'),paths.get('returns'),progress=progress,history_path=paths.get('history'))
+        return tiktok.generate(paths['income'],paths.get('orders'),Path('/job'),paths.get('bank'),paths.get('returns'),progress=progress,history_path=paths.get('history'),fee_accounts=fee_accounts)
     from amazon_mapping import reference,apply
     base=reference(paths['template']) if 'template' in paths else (json.loads(paths['saved_template'].read_text('utf8')) if 'saved_template' in paths else {})
     if 'maintenance' in paths:
@@ -42,7 +42,7 @@ def prepare_job(mode,files,progress=None):
     data['templateProfile']=base
     return data
 
-def write_amazon(commands,data,dest):
+def write_amazon(commands,data,dest,fee_accounts=None):
     wb=Workbook();wb.remove(wb.active)
     for kind,name,*args in commands:
         if kind=='sheet':
@@ -78,4 +78,4 @@ def write_amazon(commands,data,dest):
                     f=copy(cell.font);f.bold=args[1];cell.font=f
         if kind=='band':ws.row_dimensions[top].height=23
     from amazon_template import write
-    return write(data, dest, extra=wb)
+    return write(data, dest, extra=wb, fee_accounts=fee_accounts)

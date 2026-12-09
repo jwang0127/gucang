@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN" data-engine="app/browser/engine-data.js?v=month-close-ui-2">
+<html lang="zh-CN" data-engine="app/browser/engine-data.js?v=fee-accounts-1">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file: 'wasm-unsafe-eval'; worker-src blob:; style-src 'self' file:; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
@@ -26,6 +26,7 @@
       <details id="selection" hidden><summary>已选文件</summary><ul id="billList"></ul><button id="clearBills" type="button">清空选择</button></details>
       <div class="inputs"><label for="feeEvidence"><strong>按 SKU 拆分的业务单据</strong> · 可多选</label><input id="feeEvidence" type="file" accept=".xlsx" multiple><details class="evidence-help"><summary>单据用途与跨期说明</summary><p>选择订单列表、退货列表、入库单列表和仓租 SKU 明细，可分次从不同文件夹添加，支持跨期导出。退货按退货单号查申报商品，拦截按 Associated Order No 查订单渠道，调拨按目的仓入库单的跟踪号和上架件数核对。月初仓租可能需补上月最后一天。下载后可在「归属复核」查看匹配来源，在「待确认」查看缺什么资料。</p></details><details id="evidenceList" hidden><summary id="evidenceCount"></summary><ul id="evidenceNames"></ul><button id="clearEvidence" type="button">清空业务单据</button></details></div>
       <details><summary>关联历史核对资料 <em>可选</em></summary><p>可选择库存月结生成的 data.json，或以往保存的已核资料 JSON。</p><input type="file" id="importData" multiple accept=".json" aria-label="历史核对资料"></details>
+      <div class="inputs"><label for="feeMappingFile">销售费用科目映射</label><input id="feeMappingFile" type="file" accept=".xlsx"><p id="feeMappingStatus" role="status"></p><button id="feeMappingClear" type="button" hidden>清除底表</button></div>
 
       <div id="lastFeeLinks" class="outputs" aria-label="上次生成的费用工作簿"></div>
       <div id="reviewBox" hidden><h2>发票识别结果</h2><p>系统读取票面并匹配账单。点击文件名可对照原票；留空的字段会在工作簿中标为待核。</p><div class="table-scroll" tabindex="0" aria-label="发票清单"><table><thead><tr><th>文件</th><th>对应账单</th><th>发票号</th><th>币种</th><th>票面金额</th></tr></thead><tbody id="review"></tbody></table></div></div>
@@ -63,10 +64,11 @@
 <footer class="rail"><span>月结</span><span>按业务单据汇总 v2</span><a class="month-source" href="https://github.com/jwang0127/gucang" target="_blank" rel="noopener">项目仓库 ↗</a></footer>
 <script src="app/browser/job-progress.js?v=1"></script>
 <script src="app/browser/stock-launch.js?v=4"></script>
-<script src="app/browser/month-book.js?v=1"></script>
-<script src="app/browser/engine/manifest.js?v=stock-registers-2"></script>
+<script src="app/browser/month-book.js?v=fee-accounts-1"></script>
+<script src="app/browser/fee-mapping.js?v=1"></script>
+<script src="app/browser/engine/manifest.js?v=fee-accounts-1"></script>
 <script src="app/browser/pivot-editor.js?v=job-progress-1&trace=1"></script>
 <script src="app/browser/engine-loader.js?v=parallel-1"></script>
 <script src="app/browser/invoice-ocr.js?v=shared-ocr-1"></script>
-<script src="app/browser/client.js?v=stock-registers-2"></script><script src="app/browser/cost-model.js?v=evidence-3"></script><script src="app/browser/cost-board.js?v=stock-registers-2"></script><script src="app/browser/workspace-navigation.js?v=2"></script>
+<script src="app/browser/client.js?v=fee-accounts-1"></script><script src="app/browser/cost-model.js?v=evidence-3"></script><script src="app/browser/cost-board.js?v=stock-registers-2"></script><script src="app/browser/workspace-navigation.js?v=2"></script>
 </body></html>

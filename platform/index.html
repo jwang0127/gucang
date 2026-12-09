@@ -13,7 +13,9 @@
 
 <header class="intro"><div class="heading-copy"><h1 id="formTitle">Amazon 月结</h1><p id="periodHint"></p></div><span class="local-notice">文件仅在当前浏览器中处理</span></header>
 <div class="layout"><form class="work" id="monthly"><div class="file-heading"><h2>导入结算资料</h2><span id="fileCount" aria-live="polite"></span></div>
-<p id="startupNotice" role="status">正在加载月结表单。如长时间未出现文件选择框，请刷新本页。</p><div id="files"></div><div class="actions"><button class="primary" id="run" type="submit" disabled>生成月结工作簿</button></div>
+<p id="startupNotice" role="status">正在加载月结表单。如长时间未出现文件选择框，请刷新本页。</p><div id="files"></div>
+<div class="inputs"><label for="feeMappingFile">销售费用科目映射</label><input id="feeMappingFile" type="file" accept=".xlsx"><p id="feeMappingStatus" role="status"></p><button id="feeMappingClear" type="button" hidden>清除底表</button></div>
+<div class="actions"><button class="primary" id="run" type="submit" disabled>生成月结工作簿</button></div>
 <p id="status" role="status" aria-live="polite"></p></form>
 <aside id="workbookAside"><div id="guide"><h2>工作簿内容</h2><dl id="contents"></dl></div>
 <div id="result" hidden aria-live="polite"><h2>已生成工作簿</h2><p id="resultText"></p><a id="download" download>下载 Excel</a> <a id="snapshotDownload" hidden download>下载结转快照</a><section id="amazonMaintenance" hidden><h3>映射与组合分摊</h3><a id="maintenanceDownload" download>下载本期维护表</a><p>填写科目、SKU 映射或组件的折扣前单价，再上传即可更新本期工作簿。</p><label>上传已填维护表 <input id="amazonMaintenanceFile" type="file" accept=".xlsx"></label></section></div></aside></div>
@@ -22,10 +24,11 @@
 <section id="tkIssues" class="tk-issues" hidden aria-labelledby="tkIssuesTitle"><h2 id="tkIssuesTitle">待解决问题</h2><ol id="tkIssueList"></ol></section></main>
 <footer class="rail"><span>月结</span><span>2026.12.03 · 费用透视 v1.0</span><a class="month-source" href="https://github.com/jwang0127/gucang" target="_blank" rel="noopener">项目仓库 ↗</a></footer>
 <script src="../app/browser/job-progress.js?v=1"></script>
-<script src="../app/browser/month-book.js?v=1"></script>
-<script src="../app/browser/engine/manifest.js?v=month-close-ui-2"></script>
+<script src="../app/browser/month-book.js?v=fee-accounts-1"></script>
+<script src="../app/browser/fee-mapping.js?v=1"></script>
+<script src="../app/browser/engine/manifest.js?v=fee-accounts-1"></script>
 <script src="../app/browser/pivot-editor.js?v=job-progress-1&trace=1"></script>
 <script src="../app/browser/engine-loader.js?v=parallel-1"></script>
 <script src="walmart-ocr.js?v=parallel-1"></script>
-<script src="startup.js?v=7927e2c22e32"></script><script src="../app/browser/workspace-navigation.js?v=2"></script>
+<script src="startup.js?v=e05ef3f238c1"></script><script src="../app/browser/workspace-navigation.js?v=2"></script>
 </body></html>

@@ -8,7 +8,7 @@ from openpyxl import load_workbook
 from openpyxl.comments import Comment
 from openpyxl.formula.translate import Translator
 from openpyxl.utils import get_column_letter as col, quote_sheetname
-from amazon import FIELDS, MONEY, ZERO, MONTHS
+from amazon import FIELDS, MONEY, ZERO, MONTHS, UNIT_PRICES, KIT_PRICES
 from sop import compact
 from tiktok import safe_cell, cache_sheets
 from browser_jobs import pivot
@@ -156,7 +156,31 @@ def refund_allocation(data, prepared, srcmap, raw_ref, basis, row, fx):
     return parts, top
 
 
-def write(data,dest,extra=None):
+def amazon_fee_account(catalog, key, group, description):
+    label, sub = key.split('｜', 1)
+    if group != 'Expenses':
+        return None
+    detail = {
+        '广告费': '推广服务费',
+        '退款管理费': '退款处理费',
+        '月度订阅费': '固定月度服务费',
+        '优惠券参与费用': '优惠券参与费',
+        '促销变动费': '优惠券参与费',
+        '退货运费-FBM客户退回预付标签': '退货标签费',
+        '退货运费-FBM标签费调整': '退货标签费',
+    }.get(label, label)
+    if label == '平台销售佣金':
+        if '净额待拆' in sub:
+            return catalog.match('Amazon', key)
+        detail = '销售佣金退回' if '返还' in sub else '平台佣金'
+    if label.startswith('FBA移除单-'):
+        detail = 'FBA库内管理费'
+    hint = {'基于优惠券绩效的费用': '优惠券绩效费', '促销变动费': '促销变动费',
+            '优惠券参与费用': '优惠券参与费'}.get(label, '')
+    return catalog.match('Amazon', key, detail, hint, summary=description or '')
+
+
+def write(data,dest,extra=None,fee_accounts=None):
     wb=load_workbook(HERE/'amazon-base.xlsx')
     schema=json.loads((HERE/'amazon-schema.json').read_text('utf8'))
     profile=data.get('templateProfile',{})
@@ -200,6 +224,24 @@ def write(data,dest,extra=None):
                 stop=start+len(data['bundleRules'][kit])-1
                 fx(bundle_sheet,i,6,f'E{i}/SUM(E${start}:E${stop})',units*price/total)
     bundle_sheet['E1']='分摊基数';bundle_sheet['F1']='分摊比例'
+    for cell in bundle_sheet['F'][1:]:
+        cell.number_format='0.0000%'
+    for cell in bundle_sheet['D'][1:]:
+        cell.number_format='#,##0.00'
+    price_list=wb.create_sheet('折前单价表')
+    price_list.append(['产品', '折前价格（USD）', '用途'])
+    for item, price in UNIT_PRICES.items():
+        price_list.append([item, D(price), '单品价 × 每套数量作为分摊基数'])
+    for item, price in KIT_PRICES.items():
+        price_list.append([item, D(price), '套装标价，实际入账金额取结算单'])
+    price_list.append(['满1200get X1', None, '活动说明，赠品以订单明细为准'])
+    for c in price_list[1]:
+        c._style=copy(bundle_sheet['A1']._style)
+    for c in price_list['B'][1:]:
+        c.number_format='#,##0.00'
+    for letter, width in [('A',24),('B',22),('C',47)]:
+        price_list.column_dimensions[letter].width=width
+    price_list.freeze_panes='A2'
     bundle_sheet.auto_filter.ref=bundle_sheet.dimensions
     h=len(data['pre'])+1
     for s in (raw,wb['二次整理']):
@@ -344,8 +386,25 @@ def write(data,dest,extra=None):
         for j,val in enumerate(item,11):safe_cell(s,i,j,val)
     s.auto_filter.ref=f'A1:S{s.max_row}'
     lookup=f'匹配表!$K$2:$S${len(dimensions)+1}'
-    accounts=profile.get('accounts',{})
-    account_keys=sorted(set(sums)|set(accounts))
+    line_accounts = []
+    fee_rows = []
+    accounts = profile.get('accounts', {})
+    if fee_accounts is not None:
+        from fee_accounts import write_expenses
+        choices = defaultdict(set)
+        for x, n, d, model, field, key, value, expr, group, pdfname, direction in contributions:
+            mapped = amazon_fee_account(fee_accounts, key, group, d['description'])
+            if mapped and mapped[5] == '底表无匹配' and key in accounts:
+                code, name = accounts[key]
+                if code and name:
+                    mapped = (code, name, 'Amazon', '', '', '维护表补充，重分类待确认', '科目映射')
+            line_accounts.append(mapped[:2] if mapped else ('', ''))
+            if mapped:
+                choices[key].add(mapped[:2])
+                fee_rows.append((key, -value, 'USD', d['order id'], f'交易CSV!{x["line"]}', mapped))
+        accounts = {key: next(iter(pairs)) if len(pairs) == 1 else ('', '') for key, pairs in choices.items()}
+        fee_pending = write_expenses(wb, fee_accounts, fee_rows)
+    account_keys=sorted(accounts if fee_accounts is not None else set(sums)|set(accounts))
     account_rows=[[key,*accounts.get(key,('',''))] for key in account_keys]
     account_ws=wb.create_sheet('科目映射')
     write_sheet(account_ws,'科目映射',account_rows)
@@ -388,9 +447,13 @@ def write(data,dest,extra=None):
         for j,val in enumerate([x['line'],n,d['order id'],x['originalSku'],model,d['Transaction Status'],group],1):
             letter=col(j)
             fx(visible,r,j,f'IF(费用计算底表!{letter}{r}="","",费用计算底表!{letter}{r})',val or '')
-        for j,letter,val in zip((8,9),'BC',accounts.get(key,('',''))):
-            addr=f'科目映射!{letter}{account_index[key]}'
-            fx(visible,r,j,f'IF({addr}="","",{addr})',val)
+        if fee_accounts is not None:
+            for j, val in zip((8, 9), line_accounts[r-2]):
+                safe_cell(visible, r, j, val)
+        else:
+            for j,letter,val in zip((8,9),'BC',accounts.get(key,('',''))):
+                addr=f'科目映射!{letter}{account_index[key]}'
+                fx(visible,r,j,f'IF({addr}="","",{addr})',val)
     last=ledger.max_row;ledger.auto_filter.ref=f'A1:U{last}'
     visible.auto_filter.ref=f'A1:I{last}'
     amt=f'费用计算底表!$K$2:$K${last}'
@@ -520,7 +583,7 @@ def write(data,dest,extra=None):
         '购买时间按美国太平洋时间核对月份。销售订单资料：'+str(data['salesName'] or '未提供'),
         'SKU 匹配时移除空白字符。原始 SKU 保留在原始结算和二次整理 AL 列。',
         'B0HFJ84MG5 清算费用归 A1。普通 SonicGlass 销售 SKU 沿用匹配表简称。',
-        'R1&T2-S-FBM 每套拆成 R1、T2 各一行。逐金额列按分摊依据比例取整到美分，末行承接尾差。',
+        '组合按各单品所有折扣前单价乘数量分摊，逐金额列取整到美分，末件承接尾差。套装标价见「折前单价表」。',
         '费用按SKU汇总列出全部收支、税费及平台打款。无订单或 SKU 依据的公共费用列入未分配。',
         f'原始交易 {len(srcmap)} 行，拆分后 {len(prepared)} 行。结算净额 {data["totals"][0]:,.2f} USD。分摊核对逐字段差额均为零。',
         *(['退款费用按本月 PDF 的佣金返还、退款管理费分别减去已归集额。两项差额与待摊净额相等时，按各退款行净额占比分摊；逐行金额为月度分摊结果，见「分摊依据」。'] if bridge_row else []),
@@ -535,7 +598,7 @@ def write(data,dest,extra=None):
     control=matrix.cell(matrix.max_row,8+len(models)).coordinate
     rules=[('结算净额',data['csvName']+' · total','全量行逐笔求和，含平台打款，以费用矩阵右下角核对。',data['totals'][0],'USD',matrix.title+'!'+control),
            ('SKU 匹配','匹配表 H:I、原始结算 sku','去空格后精确匹配，清算 ASIN 单独区分。','',None,'匹配表!H1'),
-           ('组合分摊','分摊依据 B4:B5、原始结算所有金额列','R1 与 T2 各一件，按参考单价分摊，末行承接尾差。逐行逐金额核对。',None,None,'分摊核对!A1')]
+           ('组合分摊','组合分摊 C:F、原始结算所有金额列','按各组件单价乘件数的比例分摊，末行承接尾差。逐行逐金额核对。',None,None,'分摊核对!A1')]
     if bridge_row:
         rules.append(('退款费用差额分摊','PDF逐项核对 C 列、分摊依据逐笔原佣金、二次整理 AB 列',
                       '按月用 PDF 两个类目各减已归集金额。两项差额之和等于待拆净额时，按各行净额占比拆分佣金返还，退款管理费取该行余数。订单行是分摊结果。差额不符则保留待分摊。',
@@ -548,7 +611,10 @@ def write(data,dest,extra=None):
                       sums['清算费用｜']['A1'],'USD','费用按SKU汇总!'+addr))
     problems=[(kind,key,msg,None,None,'按来源单据核对',notes.title+'!A1') for kind,line,key,msg in data['notes'] if kind in ('待核对','待补资料') and not ('PDF' in str(key) or str(key)==str(data['pdfName']))]
     missing_accounts=sum(not code or not name for _,code,name in account_rows)
-    if missing_accounts:problems.append(('会计科目映射','科目编码及名称',f'{missing_accounts} 个本期归集键待维护。',None,None,'下载并回传维护表','科目映射!A1'))
+    if fee_accounts is not None and fee_pending:
+        problems.append(('会计科目映射','科目编码及名称',f'{fee_pending} 类项目待确认。',None,None,'核对销售费用科目底表 D/E/AA/AB/AC','费用科目汇总!A1'))
+    if fee_accounts is None and missing_accounts:
+        problems.append(('会计科目映射','科目编码及名称',f'{missing_accounts} 个本期归集键待维护。',None,None,'下载并回传维护表','科目映射!A1'))
     problems.extend(('PDF核对',label,'PDF项目与可归类的交易金额需核实。',value,'USD','核对退款佣金、拆分及原始PDF。','PDF逐项核对!A1') for label,value in unresolved)
     if not data['pdfLines']:problems.append(('PDF核对',data['pdfName'],'缺少可比 PDF 项目。',None,None,'查看原 PDF','PDF逐项核对!A1'))
     front(wb,'Amazon · '+month,rules,problems)

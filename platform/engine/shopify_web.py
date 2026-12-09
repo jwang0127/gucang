@@ -6,7 +6,8 @@ from pathlib import Path
 
 from openpyxl import load_workbook
 from shopify_imports import SOURCES, read_report
-from shopify_orders import (generate_accounting_voucher, load_ok_xlsm_as_snapshot,
+from shopify_orders import (_read_gateway_sheet_rows, load_gateway_data,
+                            generate_accounting_voucher, load_ok_xlsm_as_snapshot,
                             process_month, write_accounting_voucher)
 
 
@@ -59,7 +60,29 @@ def previous_items(paths, site, month):
     return merged
 
 
-def generate(paths, site, action, first_month, folder, progress, keep_voucher=False):
+def export_fees(book, site, month, catalog):
+    from fee_accounts import write_expenses
+    platform = f'Shopify（{site}）'
+    _, gateway = load_gateway_data(*_read_gateway_sheet_rows(book), site)
+    expense = []
+    for ref, records in gateway.items():
+        for record in records:
+            day = record['date']
+            if not day or day.strftime('%Y-%m') != month:
+                continue
+            for label, value, currency in record.get('fees', ()):
+                if not value:
+                    continue
+                detail = '平台佣金' if label == 'Shopify Payments Fee' else '网关手续费'
+                expense.append((label, value, currency or '待核', ref, record['source_file'],
+                                catalog.match(platform, label, detail)))
+    for title in ('费用科目明细', '费用科目汇总'):
+        if title in book:
+            del book[title]
+    write_expenses(book, catalog, expense)
+
+
+def generate(paths, site, action, first_month, folder, progress, keep_voucher=False, fee_accounts=None):
     source = paths['book']
     month, sheets = configuration(source, site)
     required = {'简称映射'} if action == 'process' else {'订单明细','按订单汇总'}
@@ -82,16 +105,19 @@ def generate(paths, site, action, first_month, folder, progress, keep_voucher=Fa
         _, _, missing, matched_site = process_month(str(dest), prior, tables)
     # Read original formula caches before an Excel writer invalidates them.
     voucher_source = dest if action == 'process' else source
+    fee_export = (lambda book: export_fees(book, site, month, fee_accounts)) if fee_accounts else None
     progress()
     if action == 'finalize' and keep_voucher:
         if '会计凭证底稿' not in sheets:
             raise ValueError('工作簿缺少已审核的「会计凭证底稿」，请改选重算凭证。')
         book = load_workbook(source, keep_vba=False)
+        if fee_export:
+            fee_export(book)
         book.save(dest)
         book.close()
     else:
         _, voucher = generate_accounting_voucher(str(voucher_source), settle_month=month)
-        write_accounting_voucher(str(dest), voucher, site)
+        write_accounting_voucher(str(dest), voucher, site, fee_export=fee_export)
     snap_path = None
     if action == 'finalize':
         items = load_ok_xlsm_as_snapshot(source)

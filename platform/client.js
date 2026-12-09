@@ -265,8 +265,9 @@ async function workerMain(){
       const writing=()=>postMessage({step:'export',status:'正在写入 Excel 工作表和透视数据…'});
       py.globals.set('_writing',writing);
       py.globals.set('mode',mode);py.globals.set('files_json',JSON.stringify(paths));
+      await py.runPythonAsync("import sys,json\nsys.path[:0]=['/platform','/app','/lib']\nfrom pathlib import Path\npaths={k:Path(v) for k,v in json.loads(files_json).items()}\nfrom fee_accounts import FeeAccounts\nfee_accounts=FeeAccounts(paths['fee_mapping']) if 'fee_mapping' in paths else None");
       if(mode==='walmart'){
-        await py.runPythonAsync("import sys,json\nsys.path[:0]=['/platform','/app','/lib']\nfrom pathlib import Path\nfrom walmart import statement_image,generate\npaths={k:Path(v) for k,v in json.loads(files_json).items() }");
+        await py.runPythonAsync("from walmart import statement_image,generate");
         let controls=manual;
         if(!controls){
           try{
@@ -278,20 +279,20 @@ async function workerMain(){
         }
         postMessage({step:'match',status:'正在核对 Walmart 交易并生成透视表…'});
         py.globals.set('controls_json',JSON.stringify(controls));
-        await py.runPythonAsync("result=generate(paths,json.loads(controls_json),Path('/job'),progress=_writing)");
+        await py.runPythonAsync("result=generate(paths,json.loads(controls_json),Path('/job'),progress=_writing,fee_accounts=fee_accounts)");
       }else if(mode==='shopify-us'||mode==='shopify-ca'){
         py.globals.set('options_json',JSON.stringify(manual));
-        await py.runPythonAsync("import sys,json\nsys.path[:0]=['/platform','/app','/lib']\nfrom pathlib import Path\nfrom shopify_web import generate\npaths={k:Path(v) for k,v in json.loads(files_json).items()}\noptions=json.loads(options_json)\nresult=generate(paths,mode[-2:].upper(),options['action'],options['first'],Path('/job'),_writing,options['keep'])");
+        await py.runPythonAsync("from shopify_web import generate\noptions=json.loads(options_json)\nresult=generate(paths,mode[-2:].upper(),options['action'],options['first'],Path('/job'),_writing,options['keep'],fee_accounts=fee_accounts)");
       }else if(mode==='kickstarter'){
         py.globals.set('period_value',manual);
-        await py.runPythonAsync("import sys,json\nsys.path[:0]=['/platform','/app','/lib']\nfrom pathlib import Path\nfrom kickstarter import generate\npaths={k:Path(v) for k,v in json.loads(files_json).items()}\nresult=generate(paths,period_value,Path('/job'),progress=_writing)");
-      }else await py.runPythonAsync("import sys,json\nsys.path[:0]=['/platform','/app','/lib']\nfrom pathlib import Path\nfrom web_jobs import prepare_job,write_amazon,json_value\nresult=prepare_job(mode,json.loads(files_json),progress=_writing)");
+        await py.runPythonAsync("from kickstarter import generate\nresult=generate(paths,period_value,Path('/job'),progress=_writing,fee_accounts=fee_accounts)");
+      }else await py.runPythonAsync("from web_jobs import prepare_job,write_amazon,json_value\nresult=prepare_job(mode,json.loads(files_json),progress=_writing,fee_accounts=fee_accounts)");
       let meta;
       if(mode==='amazon'){
         const data=JSON.parse(py.runPython("json.dumps(result,default=json_value,ensure_ascii=False)"));
         writing();
         py.globals.set('layout_json',JSON.stringify(amazonLayout(data)));
-        const reviewCount=await py.runPythonAsync("dest=Path('/job')/('Amazon'+result['month'][:7].replace('-','.')+' OK.xlsx')\nwrite_amazon(json.loads(layout_json),result,dest)");
+        const reviewCount=await py.runPythonAsync("dest=Path('/job')/('Amazon'+result['month'][:7].replace('-','.')+' OK.xlsx')\nwrite_amazon(json.loads(layout_json),result,dest,fee_accounts=fee_accounts)");
         const maintenancePath=await py.runPythonAsync("from amazon_maintenance import export\nmaintenance_path=dest.with_name('Amazon '+result['month'][:7]+' 映射与分摊维护表.xlsx')\nexport(result,maintenance_path)\nstr(maintenance_path)");
         meta={maintenancePath,templateProfile:files.template||files.maintenance?data.templateProfile:null,month:data.month.slice(0,7),orderIds:[...new Set(data.rawRows.map(r=>r[data.fields.indexOf('order id')]).filter(Boolean).map(String))],file:py.runPython('str(dest)'),summary:data.month.slice(0,7)+' · '+data.rawRows.length+' 条结算明细',total:Number(data.totals[0]).toFixed(2),review:reviewCount};
       }else meta=JSON.parse(py.runPython("json.dumps(result,default=json_value,ensure_ascii=False) if mode=='tiktok' else json.dumps(result,ensure_ascii=False)"));
@@ -301,7 +302,7 @@ async function workerMain(){
     }catch(e){const lines=String(e.message||e).trim().split('\n');postMessage({error:lines.at(-1)||'生成失败'});}
   };
 }
-const fullEnginePath='../app/browser/engine-data.js?v=tiktok-income-2';
+const fullEnginePath='../app/browser/engine-data.js?v=fee-accounts-1';
 let corePromise;
 async function downloadCore(){
   if(location.protocol==='file:'){
@@ -427,6 +428,8 @@ async function buildMonthly(event,maintenanceFile=null){
   const controls=[...document.querySelectorAll('input:not(:disabled), button')];controls.forEach(e=>e.disabled=true);
   let job;
   try{
+    const feeMapping=await FeeMapping.selected();
+    if(feeMapping)files.fee_mapping=feeMapping;
     let manual=mode==='kickstarter'?$('ks-month').value:null;
     if(isShopify(mode))manual={action:finalizing(mode)?'finalize':'process',first:$(mode+'-first').checked,keep:$(mode+'-keep').checked};
     if(mode==='walmart'&&!manual){

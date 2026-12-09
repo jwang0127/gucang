@@ -953,6 +953,7 @@ def load_gateway_data(paypal_rows, payoneer_rows, ocean_rows, lianlian_rows, sho
             'dispute': is_dispute,
         }
         raw_record['txn_type'] = gtype
+        raw_record['fees'] = [('PayPal 費用', -safe_float(row.get('費用') or row.get('费用') or row.get('Fee')), cur)]
         gateway_all.setdefault(session_id, []).append(raw_record)
 
         if session_id in gateway_map:
@@ -993,6 +994,10 @@ def load_gateway_data(paypal_rows, payoneer_rows, ocean_rows, lianlian_rows, sho
             'dispute': is_dispute,
         }
         raw_record['txn_type'] = ttype
+        raw_record['fees'] = [
+            ('Oceanpayment '+field, safe_float(row.get(field)), row.get('结算币种') or cur)
+            for field in ('手续费', '退款处理费', '拒付处理费')
+        ]
         gateway_all.setdefault(oid, []).append(raw_record)
 
         if oid in gateway_map:
@@ -1051,6 +1056,8 @@ def load_gateway_data(paypal_rows, payoneer_rows, ocean_rows, lianlian_rows, sho
             'dispute': is_dispute,
         }
         raw_record['txn_type'] = status
+        raw_record['fees'] = [('连连 '+field, safe_float(row.get(field)), cur)
+                              for field in ('Payment Fee', 'Refund Fee')]
         gateway_all.setdefault(mid, []).append(raw_record)
 
         if mid in gateway_map:
@@ -1104,6 +1111,7 @@ def load_gateway_data(paypal_rows, payoneer_rows, ocean_rows, lianlian_rows, sho
             'dispute': is_dispute,
         }
         raw_record['txn_type'] = sp_type
+        raw_record['fees'] = [('Shopify Payments Fee', safe_float(row.get('Fee')), row.get('Currency'))]
         gateway_all.setdefault(order, []).append(raw_record)
 
         if order in gateway_map:
@@ -1403,7 +1411,7 @@ def generate_accounting_voucher(template_path, all_months=False, settle_month=No
             g['notes'].add('已计入实收的 Payoneer 汇兑损益')
     return site, groups
 
-def write_accounting_voucher(template_path, voucher_data, site):
+def write_accounting_voucher(template_path, voucher_data, site, fee_export=None):
 
     is_xlsm = template_path.lower().endswith('.xlsm')
     wb = load_workbook(template_path, keep_vba=is_xlsm)
@@ -1560,6 +1568,8 @@ def write_accounting_voucher(template_path, voucher_data, site):
         ws.column_dimensions[get_column_letter(col)].width = w
     ws.freeze_panes = 'A3'
 
+    if fee_export:
+        fee_export(wb)
     wb.save(template_path)
     wb.close()
 

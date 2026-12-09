@@ -43,7 +43,8 @@ NAMES = {
     '付款金额': 'Payment Amount', '付款开始日期': 'Payment Initiation Date', '状态': 'Status',
     '时间范围': 'Time period', '时区': 'Timezone', '应付额': 'Payable amount', '储备金总金额': 'Reserve amount',
 }
-MAIN = ['平台佣金','退款管理费','商家运费','联盟佣金','联盟店铺广告佣金','智能营销费','智能营销活动时段费','交易手续费','合资达人奖金']
+MAIN = ['平台佣金','退款管理费','商家运费','联盟佣金','联盟店铺广告佣金','智能营销费','智能营销活动时段费','交易手续费','合资达人奖金',
+        '联盟服务商佣金','联盟服务商店铺广告佣金','GMV Max 优惠券']
 SHIP = {'运费':'TikTok Shop 运费','客户运费抵扣':'客户运费抵扣','退货运费':'退货运费',
         'FBT fulfillment fee':'FBT 履约费','FBT 配送费':'FBT 履约费',
         'Platform shipping fee discount':'平台运费折扣','TikTok Shop 承担的运费':'平台运费折扣',
@@ -221,7 +222,7 @@ def load_returns(wb,path,relevant):
         dest.append(record);by_item[text(order),text(sku)].append(record)
     source.close();format_sheet(dest,[26,26,26,24,24,20,20,26]);return by_item
 
-def generate(source,orders_path,outdir,gateway=None,returns=None,progress=None,with_view=False,history_path=None):
+def generate(source,orders_path,outdir,gateway=None,returns=None,progress=None,with_view=False,history_path=None,fee_accounts=None):
     wb=load_workbook(source)
     by_name={normalized(s.title):s for s in wb}
     try: detail,stm,report,pay=[by_name[key(x)] for x in ('Order details','Statements','Reports','Payments')]
@@ -305,6 +306,7 @@ def generate(source,orders_path,outdir,gateway=None,returns=None,progress=None,w
     from browser_jobs import pivot,sheet as source_sheet
     pivot_rows=[]
     fee_pivot_rows=[]
+    account_rows=[]
     for r in rows:
         val=lambda *h:value(detail,r,dc,*h)
         money=lambda *h:dec(val(*h))
@@ -354,6 +356,18 @@ def generate(source,orders_path,outdir,gateway=None,returns=None,progress=None,w
             flag('智能营销层级','计划汇总与两项已识别明细有差额，核实其他子项。',group-money('智能营销费')-money('智能营销活动时段费'))
         shipping=costs.get('商家运费',ZERO)
         components={label:-dec(detail.cell(r,c).value) for c,label in ship_cols.items()}
+        if fee_accounts is not None:
+            fbt, reverse = (components.get(label, ZERO) for label in ('FBT 履约费', '退货运费'))
+            expense = [(name, value) for name, value in costs.items() if name != '商家运费']
+            expense.extend([('FBT 履约费', fbt), ('退货运费', reverse),
+                            ('FBT 运费其他构成待核' if fbt else '商家运费', shipping-fbt-reverse),
+                            ('待归类费用', difference)])
+            aliases = {'FBT 履约费':'FBT卖家运费', '商家运费':'卖家运费', '智能营销费':'智能推荐费',
+                       '联盟服务商佣金':'联盟合作伙伴佣金','联盟服务商店铺广告佣金':'联盟合作伙伴店铺广告佣金'}
+            for expense_name, fee_value in expense:
+                if fee_value:
+                    account_rows.append((expense_name, fee_value, currency, oid, f'{detail.title}!{r}',
+                                         fee_accounts.match('TikTok', expense_name, aliases.get(expense_name, ''))))
         ship_gap=shipping-sum(components.values())
         verified=ZERO
         if (month,oid,sid,sku,str(ship_gap)) in VERIFIED_SHIPPING:
@@ -500,6 +514,9 @@ def generate(source,orders_path,outdir,gateway=None,returns=None,progress=None,w
     ledger=source_sheet(wb,"结算透视底表",["月份","商品简称","SKU ID","币种","订单或调整单号","结算单 ID","交易类型","核算数量",
                       "收入","费用","调整","另列运费","结算净额","来源文件","原始页签","源行号"],pivot_rows)
     pivot(wb,wb.create_sheet("结算透视"),"TikTok 收支明细（"+currency+"）",ledger,"商品简称",["收入","费用","调整","另列运费","结算净额"],["交易类型","币种"])
+    if fee_accounts is not None:
+        from fee_accounts import write_expenses
+        write_expenses(wb, fee_accounts, account_rows)
     if fee_pivot_rows:
         fee_source=source_sheet(wb,"费用项目底表",["商品简称","费用类目","费用金额","币种","订单或调整单号","结算单 ID","来源文件","原始页签","源行号"],fee_pivot_rows)
         pivot(wb,wb.create_sheet("费用项目透视"),"TikTok 费用（扣费为正、返还为负）",fee_source,"费用类目",["费用金额"],["商品简称","币种"])

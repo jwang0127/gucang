@@ -817,7 +817,7 @@ def mapping_set():
     built=json.loads(Path(__file__).with_name('kickstarter_mapping.json').read_text(encoding='utf-8'))
     return mapping(built),built
 
-def generate(paths, month, out, progress=None):
+def generate(paths, month, out, progress=None, fee_accounts=None):
     if not re.fullmatch(r'20\d{2}-(0[1-9]|1[0-2])',month):
         raise ValueError('请选择有效的结账月份')
     prior=paths.get('prior')
@@ -1023,6 +1023,17 @@ def generate(paths, month, out, progress=None):
                   sum(b.get(k) or ZERO for b in batches.values()) if k in PAY_FIELDS.values() and batches else None]
                  for label,k in cols])
     payout_sheet.freeze_panes='C2'
+    if fee_accounts is not None:
+        from fee_accounts import write_expenses
+        labels = {'kickstarter fee':'平台佣金', 'payment processing fee':'支付手续费',
+                  'chargebacks':'拒付'}
+        expense = []
+        for batch, typ, sent, collection, field, value, bank_day, bank_value in payments:
+            if field in labels and value and (period(sent) or period(bank_day)) == month:
+                source = '打款汇总 · ' + ('平台发出日' if period(sent) else '银行到账日')
+                expense.append((field, -value, 'HKD', batch, source,
+                                fee_accounts.match('Kickstarter', field, labels[field])))
+        write_expenses(wb, fee_accounts, expense)
     for sheet,color in zip(wb,['FFD800','ABD7B2','BFC8CC','B3D6A8','A9CEB2','43A99E','CCD1D3','B0C4CA']):
         sheet.sheet_properties.tabColor=color
     wb.active=1

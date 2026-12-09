@@ -29,6 +29,29 @@ FIELDS = CFG['fields']
 MONEY = FIELDS[14:30]
 MONTHS = {s.lower(): i for i, s in enumerate(calendar.month_abbr) if i}
 ZERO = Decimal(0)
+UNIT_PRICES = {'A1':'999.99', 'R1':'1299.99', 'X1':'499.99', 'T2':'799.00',
+               'S1':'518.00', 'HUB':'399.99'}
+KIT_PRICES = {'R1&T2&S1':'2759.99', 'R1&T2':'2098.00', 'R1&HUB':'1698.99'}
+
+
+def kit_name(sku):
+    name = re.sub(r'(?:-[A-Z0-9]+)*-(?:FBA|FBM)$', '', sop.compact(sku).upper())
+    return name if name in KIT_PRICES else ''
+
+
+def component_prices(profile, period, catalog, kits, manual=False):
+    """Apply the current unit list even when a previous workbook used temporary prices."""
+    supplied = profile.get('bundleRules', {})
+    same_month = profile.get('bundleMonth') == period
+    rules = {}
+    for kit in dict.fromkeys(['R1&T2-S-FBM', *KIT_PRICES, *supplied, *kits]):
+        parts = supplied.get(kit) or [[k, n, ''] for k, n in Counter(catalog.parts(kit)).items()]
+        rules[kit] = []
+        for sku, n, previous in parts:
+            default = UNIT_PRICES.get(sku.upper()) or UNIT_PRICES.get(catalog.models.get(sku, ''))
+            price = previous if same_month and previous and (manual or not default) else default
+            rules[kit].append([sku, n, price or ''])
+    return rules
 
 
 def decimal_value(v):
@@ -353,7 +376,14 @@ def prepare(csvfile, pdf, sales, tmp, evidence_file=None, credentials=None, arch
         result = sales_report(sales,month,online)
     sh, orders, history, (warehouse_codes, warehouse_refs) = result
     has_sales=bool(orders)
-    catalog = sop.SkuCatalog(CFG, warehouse_codes)
+    components = dict(CFG['component_sets'])
+    kit_candidates = set(KIT_PRICES) | {'R1&T2-S-FBM'}
+    for records in (rows, history):
+        kit_candidates.update(sop.compact(r['sku']) for r in records)
+    for sku in kit_candidates:
+        if name := kit_name(sku):
+            components.setdefault(sku, name.split('&'))
+    catalog = sop.SkuCatalog(dict(CFG, component_sets=components), warehouse_codes)
     raw_rows = [[d.get(k) for k in FIELDS] for d in rows]
     for d in rows:
         d['_原订单号'], d['_原SKU'] = d['order id'], d['sku']
@@ -595,19 +625,8 @@ def prepare(csvfile, pdf, sales, tmp, evidence_file=None, credentials=None, arch
     period=month.strftime('%Y-%m')
     if CFG.get('maintenance_upload') and profile.get('maintenanceMonth')!=period:
         raise ValueError('维护表月份与本期交易 CSV 不一致')
-    same_period=profile.get('bundleMonth') in (None,'',period)
-    bundle_rules={k:[[sku,n,p if same_period else ''] for sku,n,p in parts] for k,parts in profile.get('bundleRules',{}).items()}
-    price_source=profile.get('name') or '待补所有折扣前单价'
-    # Legacy references only supply these prices when the sheet explicitly labels them pre-discount.
-    prices=profile.get('prices',{}) if same_period else {}
-    default_kit='R1&T2-S-FBM'
-    if period=='2026-11' and not (profile.get('bundleMonth')==period and default_kit in bundle_rules):
-        prices={'R1':'1300.99','T2':'799'}
-        bundle_rules.pop(default_kit,None)
-        price_source='用户确认的 2026-11 所有折扣前单价（USD）'
-    elif profile.get('maintenanceMonth')==period:
-        price_source='本期回传维护表 · 所有折扣前单价（USD）'
-    bundle_rules.setdefault(default_kit,[[k,1,prices.get(k,'')] for k in ('R1','T2')])
+    manual = bool(CFG.get('maintenance_upload'))
+    price_source = '本期维护表及折前单价表（USD）' if manual else 'Amazon 折前单价表（USD）'
     plans=[]
     kit_orders=defaultdict(set)
     for record in detail:
@@ -615,7 +634,7 @@ def prepare(csvfile, pdf, sales, tmp, evidence_file=None, credentials=None, arch
         parts=catalog.parts(kit)
         if parts or (kit and '&' in kit and kit not in catalog.models):
             kit_orders[kit].add(record['matchedOrder'] or record['originalOrder'])
-            bundle_rules.setdefault(kit,[[k,n,''] for k,n in Counter(parts).items()])
+    bundle_rules = component_prices(profile, period, catalog, kit_orders, manual)
     for kit,parts in bundle_rules.items():
         if len(parts)<2 or not all(p and Decimal(str(p))>0 for _,_,p in parts):continue
         plans.append(dict(sku=kit,period=month.strftime('%Y-%m'),currency='USD',orders=kit_orders.get(kit,set()),

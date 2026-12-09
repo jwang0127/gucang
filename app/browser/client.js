@@ -63,6 +63,7 @@ function browserWorker(){
         for(const [i,f] of req.evidence.entries())put('/evidence/'+i+'/'+safePath(f.name),new Uint8Array(await readLocal(f)));
       }
       if(req.boardFile)put('/tmp/fee-board.xlsx',new Uint8Array(await readLocal(req.boardFile)));
+      if(req.feeMapping)put('/mapping/'+safePath(req.feeMapping.name),new Uint8Array(await readLocal(req.feeMapping)));
       if(req.files){
         await py.runPythonAsync("shutil.rmtree('/job',ignore_errors=True)\nPath('/job/input').mkdir(parents=True)\njobs.fees.KNOWN=_original_reference");
         for(const [path,file] of req.files){
@@ -430,7 +431,7 @@ async function run(mode){
     };
     tick();clock=setInterval(tick,1000);
   }
-  const ids=['feeRun','stockRun','feeTab','stockTab','folder','feeFiles','clearBills','savedFeeReport','clearEvidence','feeEvidence','importData','month','stockBatch','stockFolder',...Object.keys(fields)];
+  const ids=['feeRun','stockRun','feeTab','stockTab','folder','feeFiles','clearBills','savedFeeReport','clearEvidence','feeEvidence','feeMappingFile','feeMappingClear','importData','month','stockBatch','stockFolder',...Object.keys(fields)];
   el('selection').inert=true;el('reviewBox').inert=true;
   document.querySelector('.month-shell nav').inert=true;
   ids.forEach(i=>el(i).disabled=true);
@@ -467,7 +468,8 @@ async function run(mode){
         const data=JSON.parse(await file.text());if(data.month&&Array.isArray(data['业务']))await MonthBook.put('stock',data.month,data);
       }
       const split=resolveBoard(prepared.board,await MonthBook.all());
-      const out=await request({cmd:{mode:'finish-fee',parts:split},evidence:[...evidenceFiles.values()]},updateProgress);
+      const feeMapping=await FeeMapping.selected();
+      const out=await request({cmd:{mode:'finish-fee',parts:split,feeMapping:feeMapping?.name},feeMapping,evidence:[...evidenceFiles.values()]},updateProgress);
       el('feeRun').textContent='重新生成费用工作簿';
       resultLinks('feeLinks',out.files);
       try{const [name,bytes]=out.files[0];await storeLastOutput('readwrite',s=>s.put({name,bytes},'last'));resultLinks('lastFeeLinks',[]);}catch{}

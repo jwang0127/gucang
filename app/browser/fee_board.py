@@ -93,7 +93,33 @@ def sku_summary(wb,front,board,parts,sheet,pivot):
     return front.max_row+5
 
 
-def export(board, parts, out, sheet, pivot):
+def write_accounts(wb, catalog, board, parts=None):
+    from fee_accounts import write_expenses, key
+    labels = {fees.ORDER:'物流费-正向', fees.RETURN:'物流费-逆向', fees.STORAGE:'仓储费'}
+    rows = []
+    for index, row in enumerate(board['rows']):
+        splits = parts[index] if parts is not None else [{'amount': row['cents'], 'channel': row['channel']}]
+        for split in splits:
+            channel = split['channel']
+            if row['group'] == fees.INBOUND:
+                platform = '入库待确认'
+            elif row['group'] == fees.STORAGE or key(channel) in ('kol样机', 'other'):
+                platform = '公摊'
+            elif key(channel) == 'shopify':
+                platform = 'Shopify公摊'
+            else:
+                platform = channel or '待确认'
+            label = labels.get(row['group'], '')
+            original = row['item'] or row['group']
+            if row['group'] == fees.INBOUND:
+                original += ' / ' + channel
+            mapped = catalog.match(platform, original, label, summary=row['feeDetail'])
+            rows.append((original, Decimal(split['amount']) / 100, row['currency'], row['doc'],
+                         f'{row["file"]} / {row["group"]}!{row["line"]}', mapped))
+    return write_expenses(wb, catalog, rows)
+
+
+def export(board, parts, out, sheet, pivot, catalog=None):
     from openpyxl import Workbook
     wb = Workbook()
     front = wb.active
@@ -172,6 +198,8 @@ def export(board, parts, out, sheet, pivot):
     sheet(wb,"退货商品对照",["退货单号","原出库单号","关联或申报SKU","退单实物编码","申报件数","实收件数","上架件数","证据层级","原表行"],receipts.values())
     pivot(wb,wb.create_sheet("退货费用按SKU",3),"退货费用按 SKU",return_source,["SKU","退货收费项目","证据层级"],currencies,cache_id=106)
     shipping_costs(wb, board, parts, sheet, pivot)
+    if catalog is not None:
+        write_accounts(wb, catalog, board, parts)
     wb.save(out)
 
 

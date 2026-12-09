@@ -30,5 +30,16 @@ const MonthBook=(()=>{
     }catch{}
     return new Map([...entries,...memory]);
   }
-  return {put,all};
+  async function get(kind,id){
+    const key=kind+'/'+id;
+    if(memory.has(key))return memory.get(key);
+    try{
+      const db=await open();
+      return await new Promise((resolve,reject)=>{
+        const req=db.transaction('records').objectStore('records').get(key);
+        req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);
+      });
+    }catch{return null;}
+  }
+  return {put,all,get};
 })();

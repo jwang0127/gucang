@@ -133,7 +133,7 @@ def pivot(wb,target,title,source,key,measures,filters=(),selected=None,chart=Fal
         ch.set_categories(Reference(target,min_col=1,min_row=start+1,max_row=end-1));target.add_chart(ch,col(max(7,left+len(keys)+len(fields)+1))+"3")
 
 
-def fee_book(data,out,progress=None,*,board=None,parts=None,sources=()):
+def fee_book(data,out,progress=None,*,board=None,parts=None,sources=(),catalog=None):
     wb=Workbook();front=wb.active;front.title="summary 汇总"
     cur=data["currencies"];groups=data["groups"]
     top=1
@@ -187,6 +187,9 @@ def fee_book(data,out,progress=None,*,board=None,parts=None,sources=()):
         sheet(wb,"归属复核",["账单源行","业务单号","初筛提示","复核结果","平台或商品","渠道或记账商品","关联SKU","币种","原行金额","最终依据"],audit)
     sheet(wb,"待确认",["来源","事项或单号","说明","币种","涉及金额"],data["issues"])
     pivot(wb,wb.create_sheet("费用透视"),"费用透视",ledger,"费用类别",cur,["平台或SKU","仓库"])
+    if catalog is not None:
+        # reconcile() has already replaced the initial channel with the final evidence.
+        fee_board.write_accounts(wb, catalog, fee_board.from_prepared(data))
     # Keep the original consolidated bill tabs beside the cover, in billing order.
     for dest,name in enumerate(("汇总","summary",*fees.GROUPS),1):
         wb.move_sheet(name, offset=dest-wb.index(wb[name]))
@@ -292,10 +295,14 @@ _prepared=None
 def handle(cmd,progress=None):
     global _prepared
     mode=cmd["mode"]
+    catalog = None
+    if cmd.get('feeMapping'):
+        from fee_accounts import FeeAccounts
+        catalog = FeeAccounts(Path('/mapping') / cmd['feeMapping'])
     if mode=="pivot-board":
         name=cmd["board"]["month"]+" 谷仓费用与SKU透视.xlsx"
         out=Path("/tmp")/name
-        fee_board.export(cmd["board"],cmd["parts"],out,sheet,pivot)
+        fee_board.export(cmd["board"],cmd["parts"],out,sheet,pivot,catalog)
         return {"files":[[str(out),name]]}
     if mode=="read-report":
         return fee_evidence.read_report(Path("/tmp/fee-board.xlsx"))
@@ -357,9 +364,9 @@ def handle(cmd,progress=None):
             progress("export","正在生成汇总和费用明细…")
         name=data["month"]+" 谷仓费用合并.xlsx"
         if mode=="finish-fee":
-            blocks=fee_book(data,ROOT/name,progress,board=board,parts=cmd["parts"],sources=sorted(Path("/evidence").glob("*/*.xlsx")))
+            blocks=fee_book(data,ROOT/name,progress,board=board,parts=cmd["parts"],sources=sorted(Path("/evidence").glob("*/*.xlsx")),catalog=catalog)
             _prepared=None
-        else:fee_book(data,ROOT/name,progress)
+        else:fee_book(data,ROOT/name,progress,catalog=catalog)
         return {**({"board":fee_board.from_prepared(data)} if mode=="fee" else {"blocks":blocks}),"files":[[str(ROOT/name),name]],"totals":" · ".join(c+" "+format(sum(r[j+2] for r in data["groups"]),",.2f") for j,c in enumerate(data["currencies"])),"issues":len(data["issues"])}
     cfg={k:str(ROOT/"input"/k/file) for k,file in cmd["inputs"].items()}
     cfg.update(month=cmd["month"],output=str(HISTORY))

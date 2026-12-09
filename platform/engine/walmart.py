@@ -125,6 +125,7 @@ def v1_transactions(path, fields, raw):
         item['源行号'].append(str(line))
         item[PAY] += value
         if kind == 'Service Fee':
+            item['原费用类型'] = component
             continue
         if r['Ship Qty']:
             qty = amount(r['Ship Qty'])
@@ -276,7 +277,7 @@ def summary_tables(wb, ws, detail, rows, reserve, selections, pivot):
     return report
 
 
-def generate(files, controls, dest, progress=None):
+def generate(files, controls, dest, progress=None, fee_accounts=None):
     # Reuse the site's native Excel pivot writer, also bundled for offline use.
     from browser_jobs import pivot, sheet
     current, pdf = files['csv'], files['pdf']
@@ -341,6 +342,26 @@ def generate(files, controls, dest, progress=None):
         sheet(wb,'v1 原始明细',['源行号',*raw_fields],
               ([r['源行号'],*(r[k] for k in raw_fields)] for r in raw))
     sheet(wb,'打款核对',['项目','金额（USD）','依据'],audit)
+    if fee_accounts is not None:
+        from fee_accounts import write_expenses
+        expense = []
+        for item in rows:
+            source = f'{item[SOURCE]}!{item["源行号"]}'
+            if item[COMM]:
+                expense.append((COMM, item[COMM], 'USD', item[ORDER], source,
+                                fee_accounts.match('Walmart', COMM, '佣金扣款')))
+            if item[TYPE] == 'ADJMNT' and item[PAY]:
+                original = item.get(DESC) or item.get('原费用类型') or '未说明的调整'
+                evidence = (original + ' ' + (item.get('原费用类型') or '')).casefold()
+                if re.search(r'return.*(?:shipping|freight)|(?:shipping|freight).*return|退货运费', evidence):
+                    label = '退货运费'
+                elif 'review accelerator' in evidence:
+                    label = '评论加速器计划'
+                else:
+                    label = ''
+                expense.append((original, -item[PAY], 'USD', item[ORDER], source,
+                                fee_accounts.match('Walmart', original, label)))
+        write_expenses(wb, fee_accounts, expense)
     path = dest / ('Walmart'+date.strftime('%Y.%m.%d')+'_月结.xlsx')
     from workbook_notes import walmart as add_notes
     add_notes(wb,files,date)
