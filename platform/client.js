@@ -302,7 +302,7 @@ async function workerMain(){
     }catch(e){const lines=String(e.message||e).trim().split('\n');postMessage({error:lines.at(-1)||'生成失败'});}
   };
 }
-const fullEnginePath='../app/browser/engine-data.js?v=fee-accounts-1';
+const fullEnginePath='../app/browser/engine-data.js?v=fee-accounts-2';
 let corePromise;
 async function downloadCore(){
   if(location.protocol==='file:'){

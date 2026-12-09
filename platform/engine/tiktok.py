@@ -12,6 +12,7 @@ from collections import defaultdict
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
+from unicodedata import normalize
 from xml.etree import ElementTree as ET
 from zipfile import ZipFile
 
@@ -58,12 +59,34 @@ def key(s):
     return ' '.join(str(s or '').strip().casefold().split())
 def text(v):
     return '' if v is None else str(v).strip()
+
+UNKNOWN_TYPE = '交易类型待核'
+
+def transaction_type_column(sheet):
+    """Recognize localized income headers without mistaking a status or an ID for a type."""
+    by_name = defaultdict(list)
+    for cell in sheet[1]:
+        label = normalize('NFKC', text(cell.value)).casefold()
+        by_name[re.sub(r'[\s\ufeff\u200b\u2060_()/-]+', '', label)].append(cell.column)
+    for aliases in (('交易类型', 'type', 'transactiontype', '交易类型type', 'type交易类型',
+                     '交易类型transactiontype', 'transactiontype交易类型'),
+                    ('交易类别', '交易种类', 'orderadjustmenttype', '订单调整类型', '类型')):
+        candidates = [i for name in aliases for i in by_name.get(name, ())]
+        if candidates:
+            return candidates[0] if len(candidates) == 1 else None
+    return None
+
+def transaction_type(raw):
+    value = text(raw)
+    return UNKNOWN_TYPE if value.casefold() in ('', '-', '/', '—', 'n/a') else value
+
 def dec(v):
     if v in (None,'','-','/'): return ZERO
     s=str(v).strip().replace(',','')
     return Decimal('-'+s[1:-1] if s.startswith('(') and s.endswith(')') else s)
 def normalized(s):
-    return key(NAMES.get(text(s),s))
+    label = key(NAMES.get(text(s),s))
+    return 'oversize package fee' if label == 'oversized package fee' else label
 def columns(sheet):
     return {normalized(c.value):c.column for c in sheet[1] if text(c.value)}
 def find(cols,*names):
@@ -259,6 +282,13 @@ def generate(source,orders_path,outdir,gateway=None,returns=None,progress=None,w
     issues.append(['期间','订单号','结算单 ID','付款 ID','SKU','金额','类型','证据或来源','处理结论／待核事项'])
     def issue(kind,msg,amt=None,oid='',sid='',pid='',sku='',proof='本期平台结算文件'):
         issues.append([month,oid,sid,pid,sku,amt,kind,proof,msg])
+    type_col = transaction_type_column(detail)
+    types = {r: transaction_type(detail.cell(r, type_col).value if type_col else None) for r in rows}
+    unknown_count = sum(v == UNKNOWN_TYPE for v in types.values())
+    if unknown_count:
+        reason = '交易类型列缺失或无法唯一识别' if not type_col else '部分交易类型为空'
+        issue(UNKNOWN_TYPE, f'{reason}，共 {unknown_count} 行。金额均已保留，请在「订单明细透视底表」筛选「交易类型待核」并按源行号复核。',
+              proof=detail.title)
     order_index=defaultdict(list)
     if orders_path:
         table=read_orders(orders_path)
@@ -375,7 +405,7 @@ def generate(source,orders_path,outdir,gateway=None,returns=None,progress=None,w
             flag('已核实运费','超大件包裹费已含于商家运费。',verified,'导入的核实规则')
         if ship_gap:flag('运费差额','可见运费子项与总额不符，待平台展开明细。',ship_gap)
         separate=money('Total shipping','Total shipping amount','Shipping','运费总额','总运费')
-        pivot_rows.append([month,sku,kid,currency,oid,sid,str(val('交易类型','Type') or ''),qty,rev,fees,adj,separate,net,
+        pivot_rows.append([month,sku,kid,currency,oid,sid,types[r],qty,rev,fees,adj,separate,net,
                            source.name,detail.title,r])
         balance=rev+fees+adj+separate-net
         if balance:flag('单行收支差额','收入＋费用＋调整＋另列运费与结算净额有差额。',balance)

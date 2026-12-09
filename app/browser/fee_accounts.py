@@ -2,6 +2,7 @@
 from collections import defaultdict
 from decimal import Decimal
 from functools import lru_cache
+from hashlib import sha256
 import re
 from unicodedata import normalize
 
@@ -26,6 +27,10 @@ PLATFORMS.update(tk='TikTok', shopifyus='Shopify（US）', shopifyca='Shopify（
                  amazonus='Amazon')
 COLUMNS = (3, 4, 24, 26, 27, 28)
 
+# Only the original browser-cached workbook needs this approved correction.
+# Any later upload with even one changed cell keeps its own D/E/AB/AC rules.
+LEGACY_COUPON_CHART = 'd97ed33abd182c38dcd93a74de36953d179031f0434b87cda320519051af2512'
+
 
 class FeeAccounts:
     def __init__(self, path):
@@ -33,6 +38,7 @@ class FeeAccounts:
         self.details = defaultdict(set)
         self.summaries = defaultdict(set)
         self.items = defaultdict(set)
+        self.coupon_migrated = False
         wb = load_workbook(path, read_only=True, data_only=True)
         try:
             ws = next((s for s in wb if tuple(key(s.cell(13, i+1).value) for i in COLUMNS)
@@ -46,6 +52,15 @@ class FeeAccounts:
                 if not platform or not (summary or detail):
                     continue
                 platform = PLATFORMS.get(key(platform), platform)
+                if (platform == 'Amazon' and detail == '展会费用'
+                        and summary.endswith('结算账单-优惠券绩效费')
+                        and sha256(path.read_bytes()).hexdigest() == LEGACY_COUPON_CHART):
+                    # Use the approved promotion account from the participation fee.
+                    code, name, _, group, _ = next(
+                        rule for rule, _ in self.items[platform, key('优惠券参与费')]
+                        if rule[3] == '促销活动')
+                    detail = '优惠券绩效费'
+                    self.coupon_migrated = True
                 rule = (code, name, platform, group, detail)
                 if detail:
                     self.details[platform, key(detail)].add((rule, number))
@@ -82,6 +97,8 @@ class FeeAccounts:
         if len(account) != 1:
             return ('', '', platform, '', '', '底表有多个科目或明细', source)
         code, name, detail = account.pop()
+        if self.coupon_migrated and platform == 'Amazon' and detail == '优惠券绩效费':
+            source += '（旧版底表已按确认结果更正，科目同优惠券参与费）'
         groups = {rule[3] for rule in matches}
         group = next(iter(groups)) if len(groups) == 1 else ''
         pending = []

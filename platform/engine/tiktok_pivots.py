@@ -7,6 +7,7 @@ from openpyxl.utils import get_column_letter, quote_sheetname, range_boundaries
 
 from browser_jobs import pivot, sheet
 from tiktok import MONEY, TEXT_FIELDS, columns, dec, find, idfield, key, normalized, read_date, required, text
+from tiktok import UNKNOWN_TYPE, transaction_type, transaction_type_column
 
 
 def amount(v):
@@ -109,10 +110,11 @@ def add_source_views(wb, originals, detail, stm, report, pay, orders, last, curr
         return target,start
 
     dc=columns(detail)
-    sku=required(dc,'商品简称'); typ=required(dc,'交易类型','Type')
+    sku=required(dc,'商品简称'); typ=transaction_type_column(detail)
     dt=required(dc,'结算日期'); qty=required(dc,'数量'); net=required(dc,'结算总金额')
     qty_checked=required(dc,'核算数量')
     money=financial_columns(detail,net,last)
+    money.pop(typ, None)
     preferred=[net,required(dc,'总收入','总成交额'),required(dc,'享受商家折扣后小计'),required(dc,'享受商家折扣后的退款小计'),required(dc,'总费用')]
     priority=list(dict.fromkeys([*preferred,*money]))
     ids=[required(dc,'订单ID/调整单ID'),required(dc,'SKU ID'),required(dc,'结算单 ID')]
@@ -121,9 +123,12 @@ def add_source_views(wb, originals, detail, stm, report, pay, orders, last, curr
         if not any(text(v) for v in row):continue
         nums=[amount(row[i-1]) for i in priority]
         active.update(i for i,v in zip(priority,nums) if v)
-        data.append([month(row[dt-1]),row[sku-1],row[typ-1],*[row[i-1] for i in ids],idx,row[qty-1],row[qty_checked-1],*nums])
+        kind=transaction_type(row[typ-1] if typ else None)
+        data.append([month(row[dt-1]),row[sku-1],kind,*[row[i-1] for i in ids],idx,row[qty-1],row[qty_checked-1],*nums])
     src=sheet(wb,'订单明细透视底表',['结算月份','商品简称','交易类型','订单或调整单号','SKU ID','结算单 ID','源行号','原始数量','核算数量',*[money[i] for i in priority]],data)
     selected=next((r[2] for r in data if key(r[2]) in ('order','订单')),None)
+    if any(r[2] == UNKNOWN_TYPE for r in data):
+        selected=None  # Do not hide unresolved transactions behind the default Order filter.
     target,start=view(src,'订单明细 · '+currency,['结算月份','商品简称'],['核算数量',*[money[i] for i in priority if i in active or i in preferred]],['交易类型'],{'交易类型':selected} if selected else None,main=True)
     guide(detail.title,'结算日期转为日期，数量转为数值。商品名称后加商品简称，按实际结算月份和简称汇总。零收入行保留原始数量，核算件数留空。已核实的退款按负件数计入。金额保留平台正负号，使用千分位会计格式。',target,start)
     guide(detail.title,'仅清理无表头且整列为空的分隔列。Additional Information 列宽设为 25。默认展示主要指标及本期发生的金额字段，其他金额字段可在 Excel 字段列表中勾选。双击汇总数可查看订单、SKU、结算单和源行号。',src)
