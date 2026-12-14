@@ -7,8 +7,8 @@ import re
 ROOT = Path(__file__).resolve().parent
 
 
-def build_page(folder):
-    html = (folder/'index.template.html').read_text('utf8')
+def build_page(folder, name='index'):
+    html = (folder/(name+'.template.html')).read_text('utf8')
     if 'ARCHIVE_VERSION' in html:
         wrapper = (folder/'app-data.js').read_text('ascii')
         archive = base64.b64decode(wrapper.split("'")[1],validate=True)
@@ -29,9 +29,10 @@ def build_page(folder):
         html = html.replace(directive,directive+"'sha256-"+sha+"' ",1)
         first = re.search(pattern,html)
         html = html[:first.start()]+f'<{element}>{body}</{element}>'+re.sub(pattern,'',html[first.end():])
-    (folder/'index.html').write_bytes(html.encode('utf8'))
+    (folder/(name+'.html')).write_bytes(html.encode('utf8'))
 
 
 if __name__=='__main__':
+    build_page(ROOT, 'warehouse')
     for folder in (ROOT, ROOT/'platform'):
         build_page(folder)

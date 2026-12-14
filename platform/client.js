@@ -184,6 +184,14 @@ function showPlatform(next){
   fileProgress.hide();
   if(next!==mode && !(isAmazon(next)&&isAmazon(mode)))discardEngine(prepared);
   mode=next;const cfg=platforms[mode];
+  for(const [group,active] of [['amazon',isAmazon(mode)],['shopify',isShopify(mode)]]){
+    const link=$(group+'GroupTab');
+    $(group+'Sites').hidden=!active;
+    if(active){
+      link.setAttribute('aria-current','page');
+      link.href='#'+mode;
+    }else link.removeAttribute('aria-current');
+  }
   for(const key of Object.keys(platforms)){
     const link=$(key+'Tab');
     if(key===mode)link.setAttribute('aria-current','page');
@@ -498,7 +506,7 @@ async function buildMonthly(event,maintenanceFile=null){
   busy=true;
   if(!maintenanceFile)resetResult();
   fileProgress.start($('run').parentElement,'正在准备本次工作簿…');
-  $('monthly').setAttribute('aria-busy','true');document.querySelector('.month-shell nav').inert=true;
+  $('monthly').setAttribute('aria-busy','true');document.querySelectorAll('#business-nav,.site-switch').forEach(nav=>{nav.inert=true;});
   const files=Object.fromEntries([...document.querySelectorAll('[data-platform="'+mode+'"] input[type=file]')].filter(i=>!i.disabled&&i.files.length).flatMap(i=>Array.from(i.files,(file,n)=>[n?i.dataset.role+'_'+n:i.dataset.role,file])));
   if(maintenanceFile)files.maintenance=maintenanceFile;
   if(isAmazon(mode)&&!files.template){
@@ -550,7 +558,7 @@ async function buildMonthly(event,maintenanceFile=null){
   finally{
     discardEngine(job);
     scheduleWarmup();
-    busy=false;$('monthly').removeAttribute('aria-busy');document.querySelector('.month-shell nav').inert=false;
+    busy=false;$('monthly').removeAttribute('aria-busy');document.querySelectorAll('#business-nav,.site-switch').forEach(nav=>{nav.inert=false;});
     controls.forEach(e=>e.disabled=false);updateReadiness();
     if(platformFromHash()!==mode)showPlatform(platformFromHash());
   }

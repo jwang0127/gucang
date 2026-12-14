@@ -1,6 +1,6 @@
 <!doctype html>
 <html data-archive="af3d3bbbd0e068d0393864f40da848b854915bb01ba0cb1614fa129336889c96" data-bytes="186524" lang="zh-CN" data-browser="../app/browser/"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-s2mayDNwdXEs8IQKudyO8JEaiVAOmVYFEVfOf1IC0VY=' 'self' file: 'wasm-unsafe-eval'; worker-src blob:; style-src 'sha256-OcROSENhPrJ7cpHEqMriCBg/Htmg2yXeP7VvZbI5ShY=' 'self' file:; connect-src 'self'; img-src 'self' data:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-bf+V68UZeMG8TLKx1H0z15SMqUiZvHnwxeLpYGKIM0Q=' 'self' file: 'wasm-unsafe-eval'; worker-src blob:; style-src 'sha256-cDLr+UaT9dFFsqhoJJ7pySv7d9y2uuzXjqxn5+RrUm0=' 'self' file:; connect-src 'self'; img-src 'self' data:">
 <title>月结 · Amazon 美国站</title>
 <style>:root {
   color-scheme:light;
@@ -983,21 +983,28 @@ footer.rail { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 16px
 .mast .period { color: var(--muted); }
 .panel.empty { text-align: left; padding: clamp(22px, 3vw, 40px); border-top: 3px solid var(--accent); }
 .panel.empty :is(.primary,.pick) { min-height: 44px; margin: 4px 6px 0 0; }
-/* Three Amazon marketplaces share the same navigation on both pages. */
-@media (min-width: 951px) {
-  .month-shell { gap: 12px; padding-inline: max(20px, (100% - 1440px) / 2); }
-  .month-shell nav, .month-shell .month-group { gap: 2px; }
-  .month-shell .month-group a { padding-inline: 8px; }
-  .month-shell .month-group + .month-group { padding-left: 8px; margin-left: 6px; }
+#fee, #stock { scroll-margin-top: 100px; }
+.site-tools { display: flex; flex: none; flex-direction: column; align-items: flex-end; gap: 10px; }
+.site-switch { display: inline-flex; padding: 3px; border: 1px solid var(--line); border-radius: 9px; background: white; }
+.site-switch[hidden] { display: none; }
+.site-switch a {
+  display: flex; align-items: center; padding: 7px 12px; border-radius: 6px;
+  color: var(--muted); font-size: 14px; font-weight: 550; text-decoration: none;
 }
-@media (min-width: 951px) and (max-width: 1399px) {
-  .month-shell { flex-wrap: wrap; padding: 8px var(--edge); gap: 4px 12px; }
-  .month-shell nav { order: 4; width: 100%; border-top: 1px solid var(--line); padding-top: 6px; }
-  .month-shell .month-group a { padding-inline: 6px; font-size: 13px; }
+.site-switch a:hover { color: var(--ink); background: var(--paper); }
+.site-switch a[aria-current=page] { color: white; background: var(--accent); }
+@media (min-width: 951px) and (max-width: 1100px) {
+  .month-shell { gap: 10px; }
+  .month-shell nav { gap: 6px; }
+  .month-group a { padding-inline: 7px; }
+  .month-group + .month-group { padding-left: 6px; }
 }
-@media (max-width: 1150px) {
-  .month-shell nav, .month-shell .month-group { flex-wrap: wrap; }
-  .month-shell .month-group + .month-group { border-left: 0; padding-left: 0; margin-left: 0; }
+@media (max-width: 950px) {
+  .month-group { flex-wrap: wrap; }
+  .site-switch a { min-height: 40px; padding-inline: 10px; }
+}
+@media (max-width: 760px) {
+  .site-tools { align-items: flex-start; }
 }
 @media (max-width: 950px) {
   .month-shell { flex-wrap: wrap; gap: 4px 12px; min-height: 60px; padding-block: 9px; }
@@ -1045,13 +1052,31 @@ details.quick-guide > summary { width: 100%; box-sizing: border-box; gap: 12px; 
 }</style>
 </head>
 <body>
-<a class="skip-main" href="#main-content">跳到主要内容</a><header class="month-shell"><a class="month-brand" href="../index.html" aria-label="月结首页"><i class="mark" aria-hidden="true"><b></b><b></b><b></b></i>月结工作台</a>
-<nav id="business-nav" aria-label="月结业务"><div class="month-group" role="group" aria-labelledby="warehouse-group"><span id="warehouse-group">谷仓</span><a id="feeTab" href="../index.html#fee">费用合并</a><a id="stockTab" href="../index.html#stock">库存核对</a></div>
-<div class="month-group" role="group" aria-labelledby="platform-group"><span id="platform-group">平台</span><a id="amazonTab" href="#amazon" aria-current="page">Amazon 美国站</a><a id="amazon-caTab" href="#amazon-ca">Amazon 加拿大站</a><a id="amazon-mxTab" href="#amazon-mx">Amazon 墨西哥站</a><a id="tiktokTab" href="#tiktok" aria-label="TikTok 月结">TikTok</a><a id="walmartTab" href="#walmart" aria-label="Walmart 月结">Walmart</a><a id="kickstarterTab" href="#kickstarter" aria-label="Kickstarter 月结">Kickstarter</a><a id="shopify-usTab" href="#shopify-us">Shopify 美国站</a><a id="shopify-caTab" href="#shopify-ca">Shopify 加拿大站</a></div></nav>
+<a class="skip-main" href="#main-content">跳到主要内容</a><header class="month-shell"><a class="month-brand" href="../index.html" aria-label="月结首页" title="返回首页"><i class="mark" aria-hidden="true"><b></b><b></b><b></b></i>月结工作台</a>
+<nav id="business-nav" aria-label="月结业务">
+<div class="month-group" role="group" aria-label="销售平台">
+<a id="amazonGroupTab" href="#amazon">Amazon</a>
+<a id="shopifyGroupTab" href="#shopify-us">Shopify</a>
+<a id="tiktokTab" href="#tiktok">TikTok</a>
+<a id="walmartTab" href="#walmart">Walmart</a>
+<a id="kickstarterTab" href="#kickstarter">Kickstarter</a>
+</div>
+<div class="month-group"><a href="../warehouse.html#fee">谷仓月结</a></div>
+</nav>
 <details class="resource-menu"><summary>飞书问题</summary><div><a href="https://pcn11co6xis9.feishu.cn/wiki/Jj6kww6clibPtzkNmQOc6POjnvb" target="_blank" rel="noopener noreferrer">月结各平台问题底表 ↗</a><a href="https://pcn11co6xis9.feishu.cn/wiki/TsmdweK4Li7Y9NkTa97ci4JAnJy" target="_blank" rel="noopener noreferrer">月结各平台问题汇总 ↗</a></div></details><button class="nav-toggle" type="button" aria-expanded="false" aria-controls="business-nav" hidden>业务导航</button></header>
 <main id="main-content" tabindex="-1" class="rail">
 
-<header class="intro"><div class="heading-copy"><h1 id="formTitle">Amazon 月结</h1><p id="periodHint"></p></div><span class="local-notice">文件仅在当前浏览器中处理</span></header>
+<header class="intro"><div class="heading-copy"><h1 id="formTitle">Amazon 月结</h1><p id="periodHint"></p></div><div class="site-tools">
+<nav class="site-switch" id="amazonSites" aria-label="Amazon 站点" hidden>
+<a id="amazonTab" href="#amazon">美国站</a>
+<a id="amazon-caTab" href="#amazon-ca">加拿大站</a>
+<a id="amazon-mxTab" href="#amazon-mx">墨西哥站</a>
+</nav>
+<nav class="site-switch" id="shopifySites" aria-label="Shopify 站点" hidden>
+<a id="shopify-usTab" href="#shopify-us">美国站</a>
+<a id="shopify-caTab" href="#shopify-ca">加拿大站</a>
+</nav>
+<span class="local-notice">文件仅在当前浏览器中处理</span></div></header>
 <details class="quick-guide" open><summary>操作指引</summary><ol id="guideSteps"></ol></details>
 <div class="layout"><form class="work" id="monthly"><div class="file-heading"><h2>导入结算资料</h2><span id="fileCount" aria-live="polite"></span></div>
 <p id="startupNotice" role="status">正在加载月结表单。如长时间未出现文件选择框，请刷新本页。</p><div id="files"></div>
@@ -1723,6 +1748,14 @@ function showPlatform(next){
   fileProgress.hide();
   if(next!==mode && !(isAmazon(next)&&isAmazon(mode)))discardEngine(prepared);
   mode=next;const cfg=platforms[mode];
+  for(const [group,active] of [['amazon',isAmazon(mode)],['shopify',isShopify(mode)]]){
+    const link=$(group+'GroupTab');
+    $(group+'Sites').hidden=!active;
+    if(active){
+      link.setAttribute('aria-current','page');
+      link.href='#'+mode;
+    }else link.removeAttribute('aria-current');
+  }
   for(const key of Object.keys(platforms)){
     const link=$(key+'Tab');
     if(key===mode)link.setAttribute('aria-current','page');
@@ -2037,7 +2070,7 @@ async function buildMonthly(event,maintenanceFile=null){
   busy=true;
   if(!maintenanceFile)resetResult();
   fileProgress.start($('run').parentElement,'正在准备本次工作簿…');
-  $('monthly').setAttribute('aria-busy','true');document.querySelector('.month-shell nav').inert=true;
+  $('monthly').setAttribute('aria-busy','true');document.querySelectorAll('#business-nav,.site-switch').forEach(nav=>{nav.inert=true;});
   const files=Object.fromEntries([...document.querySelectorAll('[data-platform="'+mode+'"] input[type=file]')].filter(i=>!i.disabled&&i.files.length).flatMap(i=>Array.from(i.files,(file,n)=>[n?i.dataset.role+'_'+n:i.dataset.role,file])));
   if(maintenanceFile)files.maintenance=maintenanceFile;
   if(isAmazon(mode)&&!files.template){
@@ -2089,7 +2122,7 @@ async function buildMonthly(event,maintenanceFile=null){
   finally{
     discardEngine(job);
     scheduleWarmup();
-    busy=false;$('monthly').removeAttribute('aria-busy');document.querySelector('.month-shell nav').inert=false;
+    busy=false;$('monthly').removeAttribute('aria-busy');document.querySelectorAll('#business-nav,.site-switch').forEach(nav=>{nav.inert=false;});
     controls.forEach(e=>e.disabled=false);updateReadiness();
     if(platformFromHash()!==mode)showPlatform(platformFromHash());
   }
