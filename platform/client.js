@@ -162,7 +162,7 @@ function updateReadiness(){
 }
 function showPlatform(next){
   fileProgress.hide();
-  if(next!==mode)discardEngine(prepared);
+  if(next!==mode && !(isAmazon(next)&&isAmazon(mode)))discardEngine(prepared);
   mode=next;const cfg=platforms[mode];
   for(const key of Object.keys(platforms)){
     const link=$(key+'Tab');
@@ -276,6 +276,9 @@ async function workerMain(){
         py=await loadPyodide({indexURL:'https://local.invalid/engine/',fullStdLib:false});
         py.unpackArchive(unpack(assets['app.zip']),'zip',{extractDir:'/'});
         py.unpackArchive(unpack(assets.platform),'zip',{extractDir:'/platform'});
+        if(data.amazon){
+          await py.runPythonAsync("import sys\nsys.path[:0]=['/platform','/app','/lib']\nimport web_jobs, amazon_template, amazon_maintenance");
+        }
         postMessage({ready:true});return;
       }
       const paths={};
@@ -310,15 +313,13 @@ async function workerMain(){
       }else if(mode==='kickstarter'){
         py.globals.set('period_value',manual);
         await py.runPythonAsync("from kickstarter import generate\nresult=generate(paths,period_value,Path('/job'),progress=_writing,fee_accounts=fee_accounts)");
-      }else await py.runPythonAsync("from web_jobs import prepare_job,write_amazon,json_value\nresult=prepare_job(mode,json.loads(files_json),progress=_writing,fee_accounts=fee_accounts)");
+      }else await py.runPythonAsync("from web_jobs import prepare_job,export_amazon,json_value\nresult=prepare_job(mode,json.loads(files_json),progress=_writing,fee_accounts=fee_accounts)");
       let meta;
       if(['amazon','amazon-ca','amazon-mx'].includes(mode)){
-        const data=JSON.parse(py.runPython("json.dumps(result,default=json_value,ensure_ascii=False)"));
         writing();
-        py.globals.set('layout_json',JSON.stringify(amazonLayout(data)));
-        const reviewCount=await py.runPythonAsync("dest=Path('/job')/('Amazon（'+result['site']+'）'+result['month'][:7].replace('-','.')+' OK.xlsx')\nwrite_amazon(json.loads(layout_json),result,dest,fee_accounts=fee_accounts)");
-        const maintenancePath=await py.runPythonAsync("from amazon_maintenance import export\nmaintenance_path=dest.with_name('Amazon（'+result['site']+'） '+result['month'][:7]+' 映射与分摊维护表.xlsx')\nexport(result,maintenance_path)\nstr(maintenance_path)");
-        meta={maintenancePath,templateProfile:files.template||files.maintenance?data.templateProfile:null,month:data.month.slice(0,7),orderIds:[...new Set(data.rawRows.map(r=>r[data.fields.indexOf('order id')]).filter(id=>id&&(mode==='amazon'||/^\d{3}-\d{7}-\d{7}/.test(id))).map(String))],file:py.runPython('str(dest)'),summary:data.month.slice(0,7)+' · '+data.rawRows.length+' 条结算明细',total:data.currency+' '+Number(data.totals[0]).toFixed(2),review:reviewCount};
+        py.globals.set('keep_profile',Boolean(files.template||files.maintenance));
+        meta=JSON.parse(await py.runPythonAsync("export_amazon(result,fee_accounts,keep_profile)"));
+        if(mode!=='amazon')meta.orderIds=meta.orderIds.filter(id=>/^\d{3}-\d{7}-\d{7}/.test(id));
       }else meta=JSON.parse(py.runPython("json.dumps(result,default=json_value,ensure_ascii=False) if mode=='tiktok' else json.dumps(result,ensure_ascii=False)"));
       const snapshot=meta.snapshot?{snapshotBytes:py.FS.readFile(meta.snapshot),snapshotName:meta.snapshot.split('/').pop()}:{};
       const maintenance=meta.maintenancePath?{maintenanceBytes:py.FS.readFile(meta.maintenancePath),maintenanceName:meta.maintenancePath.split('/').pop()} : {};
@@ -370,12 +371,47 @@ function coreAssets(){
   if(!corePromise)corePromise=downloadCore().catch(error=>{corePromise=null;throw error;});
   return corePromise;
 }
-// Cached older HTML can still start client.js directly instead of startup.js.
-function pageAssets(platform){
-  const needs=[];
-  if(!globalThis.platformArchive)needs.push(loadScript('app-data.js?v=kickstarter-sop-3'));
-  if(isAmazon(platform)&&typeof amazonLayout!=='function')needs.push(loadScript('amazon-layout.js'));
-  return Promise.all(needs);
+// The UI can render before any calculation assets arrive.
+let archivePromise;
+async function readArchive(){
+  const version=document.documentElement.dataset.archive;
+  const url=new URL('app-data.js?v='+version,document.baseURI),cacheKey=url.href;
+  if(location.protocol==='file:'||!globalThis.crypto?.subtle){
+    await loadScript(url.href);
+    return;
+  }
+  // Cache only reviewed application code, never the user's files.
+  async function extract(blob){
+    const bytes=await blob.arrayBuffer();
+    const digest=await crypto.subtle.digest('SHA-256',bytes);
+    const hash=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
+    const body=new TextDecoder().decode(bytes),prefix="globalThis.platformArchive='";
+    if(hash!==version||!body.startsWith(prefix)||!body.endsWith("';")){
+      throw Error('平台组件版本不一致，请刷新页面重试。');
+    }
+    globalThis.platformArchive=body.slice(prefix.length,-2);
+  }
+  let cache;
+  try{
+    cache=await caches.open('gucang-platform-v1');
+    const hit=await cache.match(url.href);
+    if(hit){await extract(await hit.blob());return;}
+  }catch{}
+  for(let attempt=0;attempt<2;attempt++){
+    try{
+      const blob=await fetchPart(url,()=>{});
+      await extract(blob);
+      try{await cache?.put(cacheKey,new Response(blob));}catch{}
+      return;
+    }catch(error){
+      if(attempt)throw error;
+      url.searchParams.set('retry','1');
+    }
+  }
+}
+function pageAssets(){
+  if(!archivePromise)archivePromise=readArchive().catch(error=>{archivePromise=null;throw error;});
+  return archivePromise;
 }
 function discardEngine(job){
   if(!job)return;
@@ -385,7 +421,8 @@ function discardEngine(job){
   if(job.url){URL.revokeObjectURL(job.url);job.url=null;}
 }
 function platformEngine(platform,withOcr){
-  if(prepared?.platform===platform&&prepared.withOcr===withOcr)return prepared;
+  if(prepared && prepared.withOcr===withOcr &&
+     (prepared.platform===platform || (isAmazon(platform)&&isAmazon(prepared.platform))))return prepared;
   discardEngine(prepared);
   const job={platform,withOcr,message:'正在准备本地计算组件…'};
   prepared=job;
@@ -404,14 +441,14 @@ function platformEngine(platform,withOcr){
     const [,ocr]=await Promise.all([
       coreAssets().then(()=>stage('engine','计算组件已读取')),
       withOcr?walmartOcrAssets(text=>stage('ocr',text)).then(model=>{stage('ocr','识别组件已读取');return model;}):null,
-      pageAssets(platform)
+      pageAssets()
     ]);
     if(job.cancelled)throw Error('已切换计算任务');
     if(progressListener===job.onBytes)progressListener=null;
     status('正在初始化本地计算环境…');
     const assets={...globalThis.gcAssets,platform:globalThis.platformArchive};
-    const decode=k=>typeof assets[k]==='string'?Uint8Array.from(atob(assets[k]),c=>c.charCodeAt(0)):assets[k];
-    const code=[ocr?ocr.source:'','\n',withOcr?walmartAmounts.toString():'','\n',decode('pyodide.asm.js'),decode('pyodide.js'),isAmazon(platform)?amazonLayout.toString():'','('+workerMain.toString()+')();'];
+    const decode=k=>typeof assets[k]!=='string'?assets[k]:Uint8Array.fromBase64?Uint8Array.fromBase64(assets[k]):Uint8Array.from(atob(assets[k]),c=>c.charCodeAt(0));
+    const code=[ocr?ocr.source:'','\n',withOcr?walmartAmounts.toString():'','\n',decode('pyodide.asm.js'),decode('pyodide.js'),'('+workerMain.toString()+')();'];
     delete assets['pyodide.asm.js'];delete assets['pyodide.js'];
     job.url=URL.createObjectURL(new Blob(code,{type:'text/javascript'}));
     job.worker=new Worker(job.url);
@@ -421,7 +458,7 @@ function platformEngine(platform,withOcr){
         timer=setTimeout(()=>reject(Error('本地计算环境启动超时，请点生成重试。')),60000);
         job.reject=reject;job.worker.onerror=e=>reject(Error(e.message||'本地计算组件无法启动'));
         job.worker.onmessage=({data})=>data.ready?resolve():reject(Error(data.error||'计算组件初始化失败'));
-        job.worker.postMessage({assets});
+        job.worker.postMessage({assets,amazon:isAmazon(platform)});
       });
     }finally{clearTimeout(timer);}
     job.reject=null;job.ocr=ocr?{wasm:ocr.wasm,english:ocr.english}:null;
@@ -494,6 +531,7 @@ async function buildMonthly(event,maintenanceFile=null){
   }catch(e){fileProgress.fail(e.message);$('status').dataset.kind='error';$('status').textContent='无法生成：'+e.message;}
   finally{
     discardEngine(job);
+    scheduleWarmup();
     busy=false;$('monthly').removeAttribute('aria-busy');document.querySelector('.month-shell nav').inert=false;
     controls.forEach(e=>e.disabled=false);updateReadiness();
     if(platformFromHash()!==mode)showPlatform(platformFromHash());
@@ -506,5 +544,14 @@ $('amazonMaintenanceFile').onchange=async event=>{
     input.value='';
   }
 };
+// Each completed job is destroyed with all its inputs. Warm only a fresh worker.
+function scheduleWarmup(){
+  warmWhenVisible(()=>{
+    if(busy||prepared)return;
+    if(isAmazon(mode))warmPlatform(mode);
+    else if(canLoadParts())prepareParts().catch(()=>{});
+  });
+}
+scheduleWarmup();
 $('monthly').onsubmit=buildMonthly;
 addEventListener('hashchange',()=>{if(!busy && platformFromHash()!==mode)showPlatform(platformFromHash());});

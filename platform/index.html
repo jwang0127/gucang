@@ -1,8 +1,1034 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file: 'wasm-unsafe-eval'; worker-src blob:; style-src 'self' file:; connect-src 'self'; img-src 'self' data:">
+<html data-archive="0b83253f2da072630ac4306c39d5f7c8ba3202333a7c853151fc62b8c42b5844" lang="zh-CN" data-browser="../app/browser/"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-9uIdPemiWdubkCRGfsJCkW50h6WMFb0LvnpNysRs2yM=' 'self' file: 'wasm-unsafe-eval'; worker-src blob:; style-src 'sha256-kLQjddmPjQ20tueNtdUktgIYm4r1Tp6+4Yx+0RJ5kJw=' 'self' file:; connect-src 'self'; img-src 'self' data:">
 <title>月结 · Amazon 美国站</title>
-<link rel="stylesheet" href="../app/browser/workspace.css"><link rel="stylesheet" href="../app/browser/navigation.css?v=issue-links-1"><link rel="stylesheet" href="style.css?v=shopify-1"><link rel="stylesheet" href="../app/browser/pivot-editor.css?v=1"><link rel="stylesheet" href="../app/browser/job-progress.css?v=1"><link rel="stylesheet" href="../app/browser/month-close.css?v=amazon-regions">
+<style>:root {
+  color-scheme:light;
+  --ink:#1c2332;
+  --muted:#505967;
+  --line:#ccd1d9;
+  --paper:#eef1f6;
+  --accent:#2454b8;
+  --dark:#16263e;
+  --mono:"Cascadia Mono",Consolas,monospace;
+}
+* {
+  box-sizing:border-box;
+}
+body {
+  margin:0;
+  background:var(--paper);
+  color:var(--ink);
+  font:15px/1.65 "Microsoft YaHei UI","PingFang SC",sans-serif;
+}
+button,input {
+  font:inherit;
+}
+button,summary,a,input[type=file] {
+  cursor:pointer;
+}
+button {
+  color:inherit;
+}
+.rail {
+  width:min(1160px,calc(100% - 80px));
+  margin-inline:auto;
+}
+.top {
+  background:var(--dark);
+  color:#f4f8fd;
+}
+.bar {
+  height:64px;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+}
+.brand {
+  display:flex;
+  align-items:center;
+  gap:12px;
+  font-size:19px;
+  font-weight:680;
+  letter-spacing:.03em;
+}
+.mark {
+  width:27px;
+  height:27px;
+  display:grid;
+  align-content:center;
+  gap:3px;
+}
+.mark b {
+  display:block;
+  background:#aac6ef;
+  height:4px;
+}
+.mark b:nth-child(2) {
+  width:20px;
+}
+.mark b:last-child {
+  width:13px;
+}
+.source {
+  color:#dee4ec;
+  font-size:13px;
+  text-decoration:none;
+}
+.source:hover {
+  text-decoration:underline;
+}
+.switch {
+  display:flex;
+  gap:30px;
+  border-bottom:1px solid var(--line);
+}
+.switch button {
+  background:transparent;
+  border:0;
+  border-bottom:3px solid transparent;
+  padding:18px 2px 13px;
+  color:var(--muted);
+}
+.switch button[aria-pressed=true] {
+  color:var(--accent);
+  border-bottom-color:var(--accent);
+  font-weight:700;
+}
+.intro {
+  margin:clamp(30px,4.3vw,58px) 0 30px;
+}
+.intro h1 {
+  font-size:clamp(30px,3.4vw,47px);
+  line-height:1.18;
+  letter-spacing:-.035em;
+  margin:0 0 10px;
+}
+.intro p,.work p {
+  margin:0;
+  color:var(--muted);
+}
+.layout {
+  display:grid;
+  grid-template-columns:minmax(0,2.15fr) minmax(240px,1fr);
+  border:1px solid var(--line);
+  border-radius:10px;
+  overflow:hidden;
+  background:#fff;
+}
+.work,aside {
+  padding:clamp(20px,2.8vw,36px);
+  min-width:0;
+}
+.work h2,aside h2 {
+  font-size:19px;
+  line-height:1.45;
+  margin:0 0 19px;
+}
+.picker {
+  position:relative;
+  display:flex;
+  align-items:center;
+  gap:16px;
+  min-height:116px;
+  padding:19px;
+  background:#f1f5fa;
+  border:1px dashed #8a97ab;
+  border-radius:6px;
+  cursor:pointer;
+}
+.picker:hover {
+  background:#e8eef6;
+  border-color:var(--accent);
+}
+.picker input {
+  inset:0;
+  position:absolute;
+  opacity:0;
+  width:100%;
+  height:100%;
+  cursor:pointer;
+}
+.picker:focus-within,:focus-visible {
+  outline:3px solid #314c81;
+  outline-offset:3px;
+}
+.picker>span:first-of-type {
+  min-width:0;
+}
+.picker strong,.picker small {
+  display:block;
+  overflow-wrap:anywhere;
+}
+.picker small,small {
+  font-size:13px;
+  color:var(--muted);
+}
+.pick-action {
+  white-space:nowrap;
+  margin-left:auto;
+  color:var(--accent);
+  font-weight:650;
+  font-size:13px;
+}
+.folder-icon {
+  width:33px;
+  height:24px;
+  flex:none;
+  background:#b9cce9;
+  border:2px solid #4e607b;
+  border-radius:3px;
+  position:relative;
+}
+.folder-icon:before {
+  content:"";
+  position:absolute;
+  top:-7px;
+  left:-2px;
+  width:15px;
+  height:5px;
+  border:2px solid #4e607b;
+  border-bottom:0;
+  border-radius:3px 3px 0 0;
+  background:#b9cce9;
+}
+details {
+  margin:18px 0;
+  border-bottom:1px solid #d9dde4;
+  padding:0 0 19px;
+}
+summary {
+  color:var(--ink);
+  font-weight:580;
+  width:fit-content;
+  min-height:28px;
+}
+em {
+  font-size:12px;
+  font-style:normal;
+  font-weight:400;
+  color:var(--muted);
+  margin-left:4px;
+}
+details p {
+  padding:8px 0;
+}
+.actions {
+  margin-top:22px;
+}
+.primary {
+  padding:10px 21px;
+  min-height:44px;
+  border:0;
+  border-radius:5px;
+  background:var(--accent);
+  color:white;
+  font-weight:650;
+}
+.primary:hover {
+  background:#0a2150;
+}
+button:disabled {
+  opacity:.6;
+  cursor:progress;
+}
+aside {
+  background:#e6ebf2;
+  border-left:1px solid var(--line);
+}
+aside h2 {
+  font-size:15px;
+}
+.aside-note,dd {
+  color:var(--muted);
+  font-size:14px;
+}
+.aside-note {
+  border-top:1px solid var(--line);
+  padding-top:16px;
+}
+dl,dd {
+  margin:0;
+}
+dt {
+  font-weight:650;
+  display:flex;
+  align-items:center;
+  gap:8px;
+}
+dt b {
+  font:11px var(--mono);
+  color:#475268;
+  letter-spacing:.03em;
+}
+dd {
+  margin:3px 0 17px;
+}
+.outputs a,aside a {
+  display:inline-block;
+  margin:12px 15px 0 0;
+  color:var(--accent);
+  text-underline-offset:3px;
+}
+.outputs:empty,#status:empty {
+  display:none;
+}
+#status {
+  white-space:pre-line;
+  overflow-wrap:anywhere;
+  padding:12px 16px;
+  border-left:3px solid var(--accent);
+  background:#e8ecf3;
+}
+#status[data-kind=error] {
+  background:#fff0e7;
+  border-color:#994017;
+  color:#712f12;
+}
+footer {
+  display:flex;
+  justify-content:space-between;
+  gap:18px;
+  color:var(--muted);
+  border-top:1px solid var(--line);
+  margin-top:32px;
+  padding:16px 0 32px;
+  font-size:12px;
+}
+.month-row,.stock-head {
+  display:flex;
+  gap:12px;
+  align-items:center;
+  justify-content:space-between;
+}
+.month-row {
+  padding-bottom:18px;
+  border-bottom:1px solid var(--line);
+  margin-bottom:20px;
+}
+.month-row label {
+  font-weight:650;
+}
+.stock-head h2 {
+  margin:0;
+}
+.stock-head span {
+  color:var(--muted);
+  font-size:12px;
+}
+.inputs {
+  margin-top:12px;
+}
+.inputs>div {
+  display:grid;
+  grid-template-columns:minmax(130px,.85fr) minmax(0,1.4fr);
+  gap:12px;
+  align-items:center;
+  padding:8px 0;
+  border-bottom:1px solid #e0e4ea;
+}
+.inputs label {
+  font-size:14px;
+}
+.inputs input,input[type=file] {
+  min-width:0;
+  max-width:100%;
+  font-size:13px;
+}
+input::file-selector-button {
+  background:#eff3f8;
+  color:var(--accent);
+  border:1px solid var(--line);
+  padding:7px 10px;
+  margin-right:9px;
+  border-radius:4px;
+}
+input:not([type=file]) {
+  border:1px solid var(--line);
+  border-radius:4px;
+  padding:6px 8px;
+  max-width:100%;
+}
+#reviewBox {
+  margin:21px 0;
+}
+#reviewBox h2 {
+  margin-bottom:6px;
+}
+.table-scroll {
+  margin-top:12px;
+  overflow-x:auto;
+}
+table {
+  border-collapse:collapse;
+  width:100%;
+  min-width:480px;
+  font-size:13px;
+}
+td,th {
+  text-align:left;
+  border-bottom:1px solid var(--line);
+  padding:7px 4px;
+}
+td a {
+  color:var(--accent);
+  overflow-wrap:anywhere;
+}
+td input {
+  width:100%;
+  font:13px var(--mono);
+}
+th {
+  background:#ecf0f6;
+}
+td:nth-child(2) {
+  width:28%;
+}
+td:nth-child(3) {
+  width:14%;
+}
+td:nth-child(4) {
+  width:20%;
+}
+@media(max-width:760px) {
+  .rail {
+    width:calc(100% - 36px);
+  }
+  .layout {
+    grid-template-columns:1fr;
+  }
+  aside {
+    border-left:0;
+    border-top:1px solid var(--line);
+  }
+  .bar {
+    height:55px;
+  }
+  .intro {
+    margin:28px 0 21px;
+  }
+  .switch {
+    gap:24px;
+  }
+  .pick-action {
+    display:none;
+  }
+  .picker {
+    min-height:98px;
+  }
+  .inputs>div {
+    grid-template-columns:1fr;
+    gap:4px;
+  }
+  .stock-head {
+    flex-wrap:wrap;
+  }
+  .primary {
+    width:100%;
+  }
+  footer {
+    margin-top:22px;
+  }
+  .work,aside {
+    padding:19px;
+  }
+}
+.bar {
+  padding:0 28px;
+  height:66px;
+  gap:36px;
+}
+.switch {
+  margin-right:auto;
+  align-self:stretch;
+  border:0;
+}
+.switch button {
+  color:#c0c8d5;
+  padding:8px 4px;
+  border-bottom-color:transparent;
+  display:flex;
+  align-items:center;
+  gap:8px;
+}
+.switch button[aria-pressed=true] {
+  color:#fff;
+  border-bottom-color:#91b3e6;
+}
+.nav-doc,.nav-grid {
+  width:15px;
+  height:16px;
+  display:inline-block;
+  border:1.5px solid currentColor;
+  border-radius:2px;
+  background:linear-gradient(currentColor,currentColor) 50% 42%/7px 1px no-repeat,linear-gradient(currentColor,currentColor) 50% 65%/7px 1px no-repeat;
+}
+.nav-grid {
+  background:linear-gradient(currentColor,currentColor) 50% 0/1px 100% no-repeat,linear-gradient(currentColor,currentColor) 0 48%/100% 1px no-repeat;
+}
+.filetree {
+  margin:4px 0 20px;
+  font-size:14px;
+}
+.filetree ul {
+  list-style:none;
+  padding-left:16px;
+  margin:5px 0 0 3px;
+  border-left:1px solid #aab4c2;
+}
+.filetree li {
+  position:relative;
+  margin:4px 0;
+}
+.filetree li:before {
+  content:"";
+  position:absolute;
+  left:-16px;
+  top:.8em;
+  width:10px;
+  height:1px;
+  background:#aab4c2;
+}
+.filetree b {
+  font:11px var(--mono);
+  color:#455066;
+  padding-left:6px;
+}
+.picker {
+  min-height:128px;
+}
+.pick-action {
+  background:var(--accent);
+  color:white;
+  padding:7px 11px;
+  border-radius:4px;
+}
+.has-files .pick-action {
+  background:#dfe5ef;
+  color:var(--accent);
+}
+#fee:not(.has-files) .primary {
+  color:var(--accent);
+  background:#e1e7ef;
+}
+.reviewing .layout {
+  grid-template-columns:1fr;
+}
+.reviewing aside {
+  display:none;
+}
+.table-scroll {
+  scrollbar-color:#939dac #e8ecf2;
+}
+#status {
+  margin:18px 0 0;
+  border:1px solid #c6cedb;
+  border-radius:4px;
+}
+#status[data-kind=error] {
+  border-color:#dec1a8;
+}
+::selection {
+  background:#bacae3;
+  color:#13223f;
+}
+input {
+  caret-color:var(--accent);
+}
+.work {
+  align-self:start;
+}
+@media(min-width:1120px) {
+  body {
+    padding-left:204px;
+  }
+  .top {
+    position:fixed;
+    inset:0 auto 0 0;
+    width:204px;
+  }
+  .bar {
+    height:100%;
+    padding:35px 16px 24px;
+    flex-direction:column;
+    align-items:stretch;
+    gap:0;
+  }
+  .brand {
+    padding:0 14px 32px;
+    border-bottom:1px solid #434e63;
+  }
+  .switch {
+    width:100%;
+    margin-top:25px;
+    display:grid;
+    gap:6px;
+  }
+  .switch button {
+    padding:11px 14px;
+    border:0;
+    border-radius:4px;
+    min-height:44px;
+    gap:12px;
+  }
+  .switch button[aria-pressed=true] {
+    background:#bed0eb;
+    color:#13213e;
+  }
+  .switch button:hover {
+    box-shadow:inset 0 0 0 1px #8996aa;
+  }
+  .source {
+    margin-top:auto;
+    padding:14px;
+    border-top:1px solid #434e63;
+  }
+  .rail {
+    width:min(1240px,calc(100% - 80px));
+  }
+  .intro {
+    margin-top:clamp(42px,5.2vw,84px);
+  }
+}
+@media(max-width:640px) {
+  .bar {
+    display:grid;
+    grid-template-columns:1fr auto;
+    height:auto;
+    padding:12px 18px 0;
+    gap:4px;
+  }
+  .brand {
+    grid-column:1;
+  }
+  .source {
+    grid-column:2;
+    grid-row:1;
+  }
+  .switch {
+    grid-column:1/-1;
+    margin:0;
+    gap:24px;
+  }
+  .switch button {
+    min-height:44px;
+  }
+  .picker {
+    min-height:98px;
+  }
+  .filetree {
+    margin-bottom:16px;
+  }
+}
+
+.switch .platform-link{display:inline-flex;align-items:center;white-space:nowrap;padding:8px 11px;color:inherit;text-decoration:none;font-weight:600;border-radius:5px}
+.switch .platform-link:hover{text-decoration:underline}
+@media(max-width:850px){.bar{height:auto;min-height:64px;flex-wrap:wrap}.switch{flex-wrap:wrap;gap:5px}.switch .platform-link{padding:7px 9px}}
+
+.bill-picker{display:flex;flex-wrap:wrap;gap:18px;align-items:center;justify-content:space-between;padding:20px;border:1px solid #c5d2e4;border-radius:6px;background:#f4f7fc}
+.bill-picker strong,.bill-picker small{display:block}.bill-picker small{margin-top:4px}
+.bill-choices{display:flex;gap:8px;flex-wrap:wrap}
+.bill-choices label{position:relative;display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 15px;border:1px solid #a8bad4;border-radius:5px;background:#fff;color:#264878;cursor:pointer;font-weight:600}
+.bill-choices label:first-child{background:var(--accent);border-color:var(--accent);color:white}
+.bill-choices label:focus-within{outline:3px solid #7398da;outline-offset:3px}
+.bill-choices input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.work .bill-count{color:var(--muted);margin:10px 0 0;font-size:13px}
+#billList{list-style:none;padding:0;margin:8px 0}#billList li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid var(--line)}
+#billList span{min-width:0;overflow-wrap:anywhere}#selection button{border:0;color:var(--accent);background:transparent;padding:8px 5px;white-space:nowrap;font:inherit}
+#review select{font:inherit;max-width:180px;min-height:34px;border:1px solid var(--line);border-radius:4px}
+
+#feeProgress {
+  margin: 20px 0;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #f6f8fc;
+}
+#feeProgress header { display:flex; justify-content:space-between; align-items:baseline; gap:8px; flex-wrap:wrap; }
+#feePhase { font-size:13px; font-weight:600; color:var(--accent); }
+#feeProgress ol { list-style:none; display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:5px; padding:0; margin:14px 0; }
+#feeProgress li { min-width:0; padding-top:6px; border-top:4px solid #ccd5e1; color:#52627a; font-size:13px; }
+#feeProgress li[data-state=done] { border-color:#5578aa; }
+#feeProgress li[aria-current] { border-color:var(--accent); color:var(--accent); font-weight:700; }
+#feeProgress li[data-state=error] { border-color:#a63729; }
+#feeProgress[data-state=error] #feePhase { color:#a63729; }
+#feeProgress #feeDetail { margin:0; overflow-wrap:anywhere; color:var(--dark); }
+#feeElapsed { color:var(--muted); font-variant-numeric:tabular-nums; }
+@media(max-width:480px) {
+  #feeProgress { padding:12px; }
+  #feeProgress li { font-size:12px; }
+}
+
+#feeProgress {border-radius:10px;background:#f6f9fc}
+#feeProgress header strong {font-size:17px}
+#feeProgress progress {display:block;width:100%;height:7px;margin:4px 0 12px;accent-color:var(--accent)}
+#feeProgress [hidden] {display:none}
+#feeProgress #feeElapsed {display:block;margin-top:4px}
+#feeProgress #feeElapsed[hidden] {display:none}
+#feeProgress button {margin:10px 6px 0 0;min-height:36px;padding:5px 12px}
+#feeProgress[data-state=done] {background:#f3f9f6}
+#feeProgress[data-state=paused] {background:#faf8f1}
+.month-shell{background:var(--dark);color:#ebf0f7;padding:16px clamp(18px,3vw,40px);display:flex;align-items:center;gap:clamp(24px,4vw,64px)}
+.month-brand{display:inline-flex;align-items:center;gap:12px;font-size:24px;line-height:1.15;font-weight:720;letter-spacing:.01em;color:inherit;text-decoration:none;white-space:nowrap}
+.month-shell nav,.month-group{display:flex;align-items:center;gap:4px}
+.month-shell nav{gap:28px}
+.month-group>span{color:#b6becb;font-size:13px;font-weight:600;margin-right:8px}
+.month-group a{color:#e5e9ef;font-size:15px;line-height:1.4;text-decoration:none;padding:11px 12px;border-radius:5px;white-space:nowrap}
+.month-group a:hover{background:#2c3a56}
+.month-group a[aria-current=page]{color:#14213c;background:#c5d5ec;font-weight:700}
+.month-source{margin-left:auto;color:#d3d9e3;font-size:13px;white-space:nowrap;text-decoration:none}
+.month-source:hover{text-decoration:underline}
+.issue-links{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line);font-size:14px}
+.issue-links strong{color:var(--muted);font-size:13px}
+.issue-links a,.source-shortcuts a{color:var(--accent);text-underline-offset:3px}
+.bill-picker.drag-over{outline:2px dashed var(--accent);outline-offset:2px;background:#e8effb}
+@media(max-width:480px){.issue-links{gap:6px 14px}.issue-links strong{flex-basis:100%}}
+.month-shell :focus-visible{outline:2px solid #a9c5ef;outline-offset:3px}
+@media(min-width:1120px){
+  body{padding-left:216px}
+  .month-shell{position:fixed;inset:0 auto 0 0;width:216px;padding:36px 18px 25px;flex-direction:column;align-items:stretch;gap:26px;overflow:auto}
+  .month-brand{padding:0 12px 28px;border-bottom:1px solid #475063}
+  .month-shell nav,.month-group{align-items:stretch;flex-direction:column}
+  .month-shell nav{gap:24px}
+  .month-group>span{margin:0 12px 3px;letter-spacing:.08em}
+  .month-group a{min-height:44px;display:flex;align-items:center}
+  .month-source{margin:auto 0 0;padding:16px 12px 0;border-top:1px solid #475063}
+}
+@media(max-width:840px){
+  .month-shell{display:grid;grid-template-columns:1fr auto;gap:12px;padding:14px 18px 12px}
+  .month-brand{font-size:22px}.month-source{grid-area:1/2}
+  .month-shell nav{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .month-group{display:grid;grid-template-columns:auto auto;gap:2px;align-content:start;justify-content:start}
+  .month-group>span{grid-column:1/-1;margin:0 0 2px;font-size:12px}
+  .month-group a{font-size:14px;padding:10px 8px;min-height:40px}
+}
+@media(max-width:480px){
+  .month-shell nav{display:flex;flex-direction:column;gap:3px;align-items:stretch}
+  .month-group{display:grid;grid-template-columns:44px 1fr 1fr}
+  .month-group>span{grid-column:auto;align-self:center}.month-group a{text-align:center;min-height:42px}
+}
+.file-heading{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:7px;flex-wrap:wrap}
+.file-heading h2{margin:0}.file-heading span{color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
+.file-choice{display:grid;position:relative;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:14px;border:1px dashed #98a2b2;border-radius:6px;background:#f1f5fa;padding:15px 18px;margin:12px 0;cursor:pointer}
+.file-choice input{position:absolute;inset:0;width:100%;height:100%;opacity:0}
+.file-choice:focus-within{outline:3px solid #314c81;outline-offset:2px}
+.file-choice:hover{border-color:var(--accent);background:#e8edf5}
+.file-choice strong,.file-choice small{display:block;overflow-wrap:anywhere;min-width:0}
+.file-choice small{margin-top:2px;font-size:13px}
+.file-choice .choose{color:var(--accent);font-size:13px;font-weight:650}
+.file-choice.selected{border-style:solid;border-color:#7d8da4}
+.file-choice.selected small{color:#293e68}
+details .file-choice{margin:8px 0;padding:10px 12px;background:white}
+details summary{min-height:36px;align-content:center}
+aside dl dt{display:block}.work+.aside{height:100%}
+#download{display:inline-flex;align-items:center;justify-content:center;padding:8px 16px;background:var(--accent);border-radius:5px;color:#fff;text-decoration:none;font-weight:650;min-height:44px}
+#resultText{line-height:1.75;overflow-wrap:anywhere}
+#monthly[aria-busy=true] .primary{cursor:progress}
+@media(max-width:480px){.file-choice{padding:12px}.file-heading{gap:5px}.work h2{font-size:18px}}
+
+.statement-value{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:8px 0}.statement-value input{width:9em;padding:6px}
+
+.layout:has(>#workbookAside[hidden]){grid-template-columns:minmax(0,1fr)}
+#workbookAside[hidden],.tk-issues[hidden]{display:none}
+.tk-issues{margin:20px 0 32px;padding:18px 24px;background:white;border:1px solid var(--line);border-radius:6px}
+.tk-issues h2{margin:0}.tk-issues ol{padding-left:24px;margin-bottom:0}
+.tk-issues li{padding:12px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.tk-issues li p{margin:3px 0}
+.ks-mapping-scroll{overflow:auto;max-height:28rem;margin-top:12px}
+.ks-mapping-scroll table{width:100%;border-collapse:separate;border-spacing:0;text-align:left;font-variant-numeric:tabular-nums}
+.ks-mapping-scroll th,.ks-mapping-scroll td{padding:8px 12px;border-bottom:1px solid var(--line)}
+.ks-mapping-scroll th{position:sticky;top:0;background:white;white-space:nowrap}
+.ks-mapping-scroll :is(th,td):nth-last-child(-n+2){text-align:right}
+
+.shopify-operation{display:flex;flex-wrap:wrap;gap:.6rem 1.25rem;border:0;padding:0;margin:0 0 1rem}.shopify-operation legend{font-weight:650;margin-bottom:.5rem}.shopify-operation label{display:flex;align-items:center;gap:.35rem;cursor:pointer;min-height:36px}.shopify-operation label[hidden],.file-choice[hidden],#snapshotDownload[hidden]{display:none}
+.pivot-edit{width:100%;margin:12px 0;padding:12px;border:1px solid #cdd9e8;border-radius:9px;background:#f7f9fc;color:#1d344e}
+.pivot-edit summary{cursor:pointer;font-weight:650}
+.pivot-edit p{margin:8px 0;font-size:14px}
+.pivot-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:10px;align-items:end}
+.pivot-fields[hidden]{display:none}
+.pivot-fields label{display:grid;gap:4px}
+.pivot-fields select,.pivot-fields button{box-sizing:border-box;width:100%;min-width:0;padding:7px;border:1px solid #a6b7ca;border-radius:5px;background:white;color:#1b3352;font:inherit}
+.pivot-fields button{cursor:pointer;font-weight:650}
+.pivot-note:empty{display:none}
+.job-progress{margin:12px 0;padding:14px 16px;border:1px solid #bacadd;border-radius:6px;background:#f5f8fc;color:#20364f;text-align:left}
+.job-progress header{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.job-progress small{font-variant-numeric:tabular-nums;color:#526680}
+.job-progress ol{display:flex;flex-wrap:wrap;gap:6px 12px;list-style:none;margin:12px 0 6px;padding:0}
+.job-progress li{flex:1 1 80px;border-top:3px solid #cbd4df;padding-top:5px;color:#526680;font-size:13px}
+.job-progress li[data-state=running]{border-color:#2867a5;color:#164c84;font-weight:700}
+.job-progress li[data-state=done]{border-color:#46758f}
+.job-progress li[data-state=error]{border-color:#ad4734;color:#883424}
+.job-progress p{margin:6px 0 0;font-size:14px;overflow-wrap:anywhere}
+/* Ledger workspace and standalone inventory report */
+.stock-launch { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; padding:16px; border:1px solid #c8d7d4; border-radius:10px; margin:12px 0 24px; }
+.stock-launch p { margin:4px 0 0; font-size:14px; line-height:1.5; }
+.stock-launch #launchStatus:not(:empty) { flex-basis:100%; }
+.stock-launch #launchStatus:empty { display:none; }
+.manual-stock-title { font-size:16px; }
+.work .fee-mapping {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px;
+  margin-top: 18px; padding: 12px 16px; border-radius: 8px;
+  background: var(--paper); border: 1px solid var(--line);
+}
+.fee-mapping > div { flex: 1 1 230px; min-width: 0; }
+.fee-mapping strong { font-size: 14px; font-weight: 650; color: var(--ink); }
+#feeMappingStatus { display: block; margin-top: 3px; font-size: 13px; line-height: 1.6; color: var(--muted); overflow-wrap: anywhere; }
+#feeMappingStatus[data-source]::before {
+  content: ''; display: inline-block; width: 7px; height: 7px; margin: 0 7px 2px 0;
+  border-radius: 50%; background: #14795f;
+}
+#feeMappingStatus[data-source="custom"]::before { background: var(--accent); }
+.work .fee-mapping button { min-height: 36px; border: 1px solid var(--line); padding: 6px 12px; background: white; color: var(--accent); font-size: 13px; border-radius: 6px; }
+.work .fee-mapping button:hover:not(:disabled) { background: var(--tint); border-color: #b4c2f8; }
+.work .fee-mapping button:active:not(:disabled) { transform: translateY(1px); }
+.work .fee-mapping [hidden] { display: none; }
+@media (max-width: 600px) {
+  .work .fee-mapping button { min-height: 44px; }
+  .fee-mapping > div { flex-basis: 100%; }
+}
+:root {
+  --ink: #161b2a;
+  --muted: #586276;
+  --line: #dce0e9;
+  --paper: #f8f9fc;
+  --accent: #2849d8;
+  --dark: #18213e;
+  --navy: #18213e;
+  --tint: #eef2ff;
+  --edge: clamp(16px, 5vw, 84px);
+  --content: 1248px;
+}
+body {
+  padding-left: 0;
+  font-family: Inter, "Microsoft YaHei UI", "PingFang SC", sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.rail, .shell {
+  width: min(var(--content), calc(100% - 2 * var(--edge)));
+  max-width: none;
+  margin-inline: auto;
+  padding-inline: 0;
+}
+:focus-visible, .bill-choices label:focus-within, .file-choice:focus-within {
+  outline: 3px solid #5574f3;
+  outline-offset: 3px;
+}
+.skip-main {
+  position: fixed; z-index: 20; top: 8px; left: 8px;
+  transform: translateY(-160%); padding: 10px 16px;
+  background: white; color: var(--accent); border-radius: 6px;
+}
+.skip-main:focus { transform: none; }
+.month-shell {
+  position: relative; inset: auto; width: 100%; overflow: visible; z-index: 3;
+  display: flex; flex-direction: row; align-items: center; justify-content: space-between;
+  gap: 24px; min-height: 66px;
+  padding: 0 max(var(--edge), calc((100% - var(--content)) / 2));
+  background: white; color: var(--ink); border-bottom: 1px solid var(--line);
+}
+.month-brand, .mast .brand {
+  display: inline-flex; align-items: center; gap: 12px;
+  padding: 0; border: 0; color: var(--ink);
+  font-size: 19px; font-weight: 740; letter-spacing: -.05em;
+}
+.month-brand .mark, .mast .brand i {
+  display: flex; gap: 3px; align-items: flex-end;
+  width: 28px; height: 26px; padding: 0; border: 0; box-shadow: none;
+  background: none; transform: skewY(-12deg);
+}
+.mark b, .mark b:nth-child(2), .mark b:last-child {
+  width: 7px; height: 15px; background: var(--accent); border-radius: 1px;
+}
+.mark b:nth-child(2) { height: 20px; }
+.mark b:last-child { height: 25px; }
+.mast .brand i { background: repeating-linear-gradient(90deg,var(--accent) 0 6px,transparent 6px 10px); }
+.month-shell nav, .month-group {
+  display: flex; flex-direction: row; align-items: center; flex-wrap: nowrap;
+  justify-content: flex-start; gap: 4px;
+}
+.month-shell nav { gap: 14px; }
+.month-group + .month-group { border-left: 1px solid var(--line); padding-left: 14px; }
+.month-group > span {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip-path: inset(50%); white-space: nowrap;
+}
+.month-group a {
+  display: inline-flex; align-items: center; min-height: 38px;
+  padding: 7px 12px; border-radius: 5px;
+  color: #515d70; font-size: 14px; font-weight: 550;
+}
+.month-group a:hover { background: #f2f4f9; color: var(--ink); }
+.month-group a[aria-current=page] { color: #2343c8; background: var(--tint); }
+.month-shell :focus-visible { outline-color: #5574f3; }
+.resource-menu { position: relative; margin: 0; padding: 0; border: 0; }
+.resource-menu summary, .nav-toggle {
+  display: inline-flex; gap: 10px; align-items: center; list-style: none;
+  min-height: 40px; white-space: nowrap; padding: 6px 10px;
+  font-size: 13px; color: var(--muted); font-weight: 600;
+}
+.resource-menu summary::-webkit-details-marker { display: none; }
+.resource-menu summary::after, .nav-toggle::after {
+  content: ""; width: 6px; height: 6px; border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(45deg);
+}
+.resource-menu[open] summary::after, .nav-toggle[aria-expanded=true]::after { transform: rotate(225deg); }
+.resource-menu > div {
+  position: absolute; top: calc(100% + 4px); right: 0; width: max-content;
+  padding: 7px; border: 1px solid var(--line); border-radius: 8px;
+  background: white; box-shadow: 0 8px 24px rgb(24 33 62 / 10%);
+}
+.resource-menu a { display: block; padding: 10px; text-decoration: none; color: var(--accent); }
+.resource-menu a:hover { background: var(--tint); }
+.nav-toggle { border: 1px solid var(--line); border-radius: 6px; background: white; }
+.nav-toggle[hidden] { display: none; }
+.intro, .shell > .heading {
+  display: flex; align-items: end; justify-content: space-between; gap: 20px;
+  margin: 0; padding: clamp(30px, 4vw, 58px) 0 clamp(24px, 2.7vw, 38px);
+}
+.intro h1, .shell > .heading h1 {
+  margin: 0; color: var(--ink);
+  font: 600 clamp(33px, 3.6vw, 55px)/1.15 "Baskerville", Georgia, "Noto Serif SC", "Songti SC", SimSun, serif;
+  letter-spacing: -.045em;
+}
+.intro p { margin: 10px 0 0; max-width: 65ch; color: var(--muted); line-height: 1.65; }
+.local-notice {
+  flex: none; display: inline-flex; align-items: center; gap: 7px;
+  padding-bottom: 3px; color: var(--muted); font-size: 12px;
+}
+.local-notice::before {
+  content: ""; width: 6px; height: 6px; background: #158263; border-radius: 50%;
+}
+.layout {
+  display: grid; grid-template-columns: minmax(0, 2fr) minmax(260px, .92fr);
+  align-items: start; gap: clamp(18px, 2.4vw, 34px);
+  overflow: visible; border: 0; border-radius: 0; background: none;
+}
+.work, .layout > aside, .tk-issues, .board-section, .panel, .metric {
+  min-width: 0; border: 1px solid var(--line); border-radius: 10px; background: white;
+}
+.work, .layout > aside, .tk-issues, .board-section { padding: clamp(18px, 2.1vw, 30px); }
+.work h2, .layout > aside h2, .tk-issues h2, .panel h2 {
+  margin-top: 0; font-size: 19px; letter-spacing: -.035em; color: var(--ink);
+}
+.file-heading { align-items: center; margin-bottom: 18px; }
+#fileCount { color: var(--muted); font: 12px/1.6 var(--mono); }
+.bill-picker, .file-choice {
+  position: relative; border: 1px dashed #9aacf0; border-radius: 8px;
+  background: #f4f6ff;
+}
+.bill-picker {
+  display: grid; gap: 6px; justify-content: stretch; justify-items: center;
+  text-align: center; padding: 26px 16px 24px;
+}
+.upload-folder {
+  position: relative; display: block; width: 45px; height: 30px; margin: 8px 0 7px;
+  transform: rotate(-6deg); background: #8199ff; border-radius: 4px;
+}
+.upload-folder::before {
+  content: ""; position: absolute; width: 18px; height: 9px; left: 0; top: -5px;
+  background: #8199ff; border-radius: 3px 4px 0 0;
+}
+.upload-folder::after {
+  content: ""; position: absolute; inset: 6px -2px -2px;
+  transform: skewX(-10deg); border-radius: 3px; border-top: 3px solid white; background: var(--accent);
+}
+.bill-picker .pick-copy strong { font-size: 18px; }
+.bill-picker small { max-width: 46ch; }
+.bill-choices { justify-content: center; margin-top: 8px; }
+.bill-choices label, .file-choice .choose, #download, .primary, .empty .pick {
+  border-radius: 6px; font-weight: 600;
+}
+.bill-choices label, .file-choice .choose {
+  color: var(--accent); background: white; border: 1px solid #bcc7f3;
+}
+.bill-choices label:first-child, .primary, #download, .empty .primary {
+  background: var(--accent); border-color: var(--accent); color: white;
+}
+.primary:enabled:hover, #download:hover { background: #1e36a6; }
+.primary:disabled, #fee:not(.has-files) .primary { color: #4c5970; background: #e5e9f2; opacity: 1; }
+.bill-picker.drag-over, .file-choice:hover { background: #e9eeff; border-color: var(--accent); }
+.file-choice { min-height: 76px; padding: 16px 20px; }
+.file-choice .choose { padding: 5px 12px; }
+.file-choice.selected { border: 1px solid #6980df; background: var(--tint); }
+.file-choice.selected small { color: var(--accent); }
+.work > .inputs { margin-block: 20px 8px; }
+.work > .inputs > label { display: block; margin-bottom: 6px; }
+input::file-selector-button { background: #f6f7fb; border-radius: 5px; }
+details summary { min-height: 40px; align-content: center; }
+.evidence-help { padding: 0; margin: 4px 0 0; border: 0; }
+.evidence-help summary { color: var(--muted); font-size: 13px; }
+.evidence-help p { max-width: 68ch; }
+.layout > aside {
+  position: relative; overflow: hidden; border-color: #d4ddef;
+  background: #f1f4fc; border-top: 3px solid #4862d5;
+}
+aside dl { margin-top: 18px; }
+aside dt, .filetree strong { color: #273963; }
+aside dd { margin: 3px 0 15px; }
+.source-shortcuts { display: grid; gap: 0; margin: 0 0 18px; }
+.source-shortcuts a {
+  display: block; margin: 0; padding: 9px 0; border-bottom: 1px solid #dce2f0;
+  text-underline-offset: 3px; text-decoration: none; font-weight: 550;
+}
+.source-shortcuts a:hover { text-decoration: underline; }
+.filetree { border-radius: 6px; border: 1px solid #dce2f0; background: white; padding: 13px 16px; }
+.tk-issues li::marker { color: var(--accent); font-weight: 700; }
+.board-section { margin: 18px 0; }
+.board-section > summary { min-height: 32px; }
+footer.rail { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 16px; }
+.month-source { padding: 0; border: 0; margin-left: auto; color: var(--muted); }
+.mast { background: white; border-bottom: 1px solid var(--line); color: var(--muted); }
+.mast-inner { flex-wrap: wrap; min-height: 66px; padding-block: 9px; }
+.mast a { color: var(--accent); text-underline-offset: 3px; }
+.mast .period { color: var(--muted); }
+.panel.empty { text-align: left; padding: clamp(22px, 3vw, 40px); border-top: 3px solid var(--accent); }
+.panel.empty :is(.primary,.pick) { min-height: 44px; margin: 4px 6px 0 0; }
+/* Three Amazon marketplaces share the same navigation on both pages. */
+@media (min-width: 951px) {
+  .month-shell { gap: 12px; padding-inline: max(20px, (100% - 1440px) / 2); }
+  .month-shell nav, .month-shell .month-group { gap: 2px; }
+  .month-shell .month-group a { padding-inline: 8px; }
+  .month-shell .month-group + .month-group { padding-left: 8px; margin-left: 6px; }
+}
+@media (min-width: 951px) and (max-width: 1399px) {
+  .month-shell { flex-wrap: wrap; padding: 8px var(--edge); gap: 4px 12px; }
+  .month-shell nav { order: 4; width: 100%; border-top: 1px solid var(--line); padding-top: 6px; }
+  .month-shell .month-group a { padding-inline: 6px; font-size: 13px; }
+}
+@media (max-width: 1150px) {
+  .month-shell nav, .month-shell .month-group { flex-wrap: wrap; }
+  .month-shell .month-group + .month-group { border-left: 0; padding-left: 0; margin-left: 0; }
+}
+@media (max-width: 950px) {
+  .month-shell { flex-wrap: wrap; gap: 4px 12px; min-height: 60px; padding-block: 9px; }
+  .month-shell nav { order: 4; width: 100%; padding: 8px 0; flex-wrap: wrap; }
+  .month-shell .resource-menu { margin-left: auto; }
+  .month-shell:has(.nav-toggle[aria-expanded=false]:not([hidden])) nav { display: none; }
+  .month-group a { min-height: 44px; }
+}
+@media (min-width: 951px) { .month-shell .nav-toggle { display: none; } }
+@media (max-width: 760px) {
+  .layout { grid-template-columns: minmax(0,1fr); }
+  .intro, .shell > .heading { align-items: start; flex-direction: column; gap: 8px; }
+  .intro p { margin-top: 5px; }
+  .bill-picker { padding: 19px 12px; }
+  .source-shortcuts { grid-template-columns: repeat(auto-fit,minmax(100px,1fr)); gap: 0 8px; }
+  .board-section > summary { min-height: 44px; }
+}
+@media (max-width: 560px) {
+  .month-shell nav { display: grid; grid-template-columns: 1fr; gap: 4px; }
+  .month-group { display: flex; flex-wrap: wrap; }
+  .month-group + .month-group { border: 0; border-top: 1px solid var(--line); padding: 4px 0 0; }
+  .month-group a { font-size: 14px; min-height: 44px; }
+  .month-brand { font-size: 17px; gap: 8px; }
+  .month-shell { gap: 4px; }
+  .resource-menu summary, .nav-toggle { min-height: 44px; font-size: 12px; padding-inline: 7px; }
+  .file-choice { padding: 12px; }
+  .file-choice .choose { padding: 5px 8px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .primary, .file-choice, .bill-choices label { transition: border-color 150ms, background-color 150ms; }
+}</style>
 </head>
 <body>
 <a class="skip-main" href="#main-content">跳到主要内容</a><header class="month-shell"><a class="month-brand" href="../index.html" aria-label="月结首页"><i class="mark" aria-hidden="true"><b></b><b></b><b></b></i>月结工作台</a>
@@ -28,12 +1054,1044 @@
 <div class="ks-mapping-scroll" tabindex="0" role="region" aria-label="SKU 映射明细"><table><thead><tr><th>奖励档位或加购商品</th><th>适用阶段</th><th>SKU</th><th>数量</th><th>参考单价（HKD）</th></tr></thead><tbody id="ksMappingRows"></tbody></table></div></section>
 <section id="tkIssues" class="tk-issues" hidden aria-labelledby="tkIssuesTitle"><h2 id="tkIssuesTitle">待解决问题</h2><ol id="tkIssueList"></ol></section></main>
 <footer class="rail"><span>月结</span><span>2026.12.03 · 费用透视 v1.0</span><a class="month-source" href="https://github.com/jwang0127/gucang" target="_blank" rel="noopener">项目仓库 ↗</a></footer>
-<script src="../app/browser/job-progress.js?v=1"></script>
-<script src="../app/browser/month-book.js?v=fee-accounts-1"></script>
-<script src="../app/browser/fee-mapping.js?v=2"></script>
-<script src="../app/browser/engine/manifest.js?v=fee-accounts-4"></script>
-<script src="../app/browser/pivot-editor.js?v=job-progress-1&trace=1"></script>
-<script src="../app/browser/engine-loader.js?v=parallel-1"></script>
-<script src="walmart-ocr.js?v=parallel-1"></script>
-<script src="startup.js?v=4e7e7e5f36ef"></script><script src="../app/browser/workspace-navigation.js?v=2"></script>
+<script>'use strict';
+
+function createJobProgress(labels) {
+  const panel = document.createElement('section');
+  panel.className = 'job-progress';
+  panel.hidden = true;
+  panel.setAttribute('aria-label', '本次文件生成进度');
+  panel.innerHTML = '<header><strong>本次文件生成进度</strong><small></small></header><ol></ol><p role="status"></p>';
+  const list = panel.querySelector('ol'), detail = panel.querySelector('p'), elapsed = panel.querySelector('small');
+  const steps = Object.entries(labels).map(([key, label]) => {
+    const item = document.createElement('li');
+    item.textContent = label;
+    list.append(item);
+    return {key, item};
+  });
+  let current = 0, timer, started;
+  function time() { elapsed.textContent = '已用时 ' + Math.floor((Date.now() - started) / 1000) + ' 秒'; }
+  function update(step, message, state = 'running') {
+    const index = steps.findIndex(entry => entry.key === step);
+    if (index < 0) return;
+    current = index;
+    panel.dataset.state = state;
+    panel.dataset.step = step;
+    steps.forEach(({item}, i) => {
+      item.dataset.state = state === 'done' || i < index ? 'done' : i === index ? state : 'pending';
+      if (i === index && state !== 'done') item.setAttribute('aria-current', 'step');
+      else item.removeAttribute('aria-current');
+    });
+    detail.textContent = (state === 'done' ? '已完成' : (index + 1) + ' / ' + steps.length + ' · ' + (state === 'error' ? '失败' : labels[step])) + ' · ' + message;
+    if (state !== 'running') { clearInterval(timer); time(); }
+  }
+  function hide() { clearInterval(timer); panel.hidden = true; panel.remove(); }
+  return {
+    start(anchor, message) {
+      hide();
+      anchor.after(panel);
+      panel.hidden = false;
+      started = Date.now();
+      time();
+      timer = setInterval(time, 1000);
+      update(steps[0].key, message);
+    },
+    update, hide,
+    moveAfter(anchor) { if (!panel.hidden) anchor.after(panel); },
+    done(message) { update(steps.at(-1).key, message, 'done'); },
+    fail(message) { if (!panel.hidden) update(steps[current].key, message, 'error'); }
+  };
+}
+;
+'use strict';
+const MonthBook=(()=>{
+  const memory=new Map();
+  let opening;
+  function open(){
+    if(!opening)opening=new Promise((resolve,reject)=>{
+      const req=indexedDB.open('gucang-month-book',1);
+      req.onupgradeneeded=()=>req.result.createObjectStore('records');
+      req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);
+    });
+    return opening;
+  }
+  async function put(kind,id,data){
+    const key=kind+'/'+id;
+    try{
+      const db=await open();await new Promise((resolve,reject)=>{
+        const tx=db.transaction('records','readwrite');tx.objectStore('records').put(data,key);
+        tx.oncomplete=resolve;tx.onabort=tx.onerror=()=>reject(tx.error);
+      });memory.delete(key);return true;
+    }catch{memory.set(key,data);return false;}
+  }
+  async function all(){
+    const entries=new Map();
+    try{
+      const db=await open();await new Promise((resolve,reject)=>{
+        const req=db.transaction('records').objectStore('records').openCursor();
+        req.onsuccess=()=>{const c=req.result;if(c){entries.set(c.key,c.value);c.continue();}else resolve();};
+        req.onerror=()=>reject(req.error);
+      });
+    }catch{}
+    return new Map([...entries,...memory]);
+  }
+  async function get(kind,id){
+    const key=kind+'/'+id;
+    if(memory.has(key))return memory.get(key);
+    try{
+      const db=await open();
+      return await new Promise((resolve,reject)=>{
+        const req=db.transaction('records').objectStore('records').get(key);
+        req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);
+      });
+    }catch{return null;}
+  }
+  return {put,all,get};
+})();
+;
+'use strict';
+const FeeMapping=(()=>{
+  const chooser=document.getElementById('feeMappingFile');
+  const choose=document.getElementById('feeMappingChoose');
+  const clear=document.getElementById('feeMappingClear');
+  const status=document.getElementById('feeMappingStatus');
+  const ready=MonthBook.get('settings','sales-fee-accounts');
+  let saving;
+  let file;
+  function display(saved=true){
+    status.textContent=file
+      ? (saved?'自定义底表（各入口共用）':'临时底表（仅本页）')+' '+file.name
+      : (saved?'已启用内置映射，各月结入口共用。':'本页已恢复内置映射，浏览器未保存设置。');
+    status.dataset.source=file?'custom':'builtin';
+    clear.hidden=!file;
+  }
+  ready.then(saved=>{if(file===undefined){file=saved||null;display();}});
+  async function select(value){
+    file=value;display();
+    saving=MonthBook.put('settings','sales-fee-accounts',value);
+    const saved=await saving;
+    if(file===value)display(saved);
+  }
+  choose.addEventListener('click',()=>chooser.click());
+  chooser.addEventListener('change',()=>{
+    const selected=chooser.files[0];
+    chooser.value='';
+    if(selected)select(selected);
+  });
+  clear.addEventListener('click',()=>{select(null);choose.focus();});
+  async function selected(){
+    await ready;
+    await saving;
+    file=await MonthBook.get('settings','sales-fee-accounts');
+    display((await saving)!==false);
+    return file;
+  }
+  window.addEventListener('pageshow',event=>{if(event.persisted)selected();});
+  window.addEventListener('focus',()=>selected());
+  return {selected};
+})();
+;
+globalThis.gcEngineParts={"pyodide.js": {"file": "pyodide.js.cf6ae06f1d44cccfd7d2.bin", "size": 5981}, "pyodide.asm.js": {"file": "pyodide.asm.js.f8ff501597f311f69eb6.bin", "size": 235580}, "pyodide.asm.wasm": {"file": "pyodide.asm.wasm.d719d3044c820a33d4d3.bin", "size": 3137600}, "python_stdlib.zip": {"file": "python_stdlib.zip.dde6f833c877dd44674a.bin", "size": 2322662}, "pyodide-lock.json": {"file": "pyodide-lock.json.4f60ead66a78e2ba53fe.bin", "size": 25823}, "app.zip": {"file": "app.zip.50ab09f1cebe420184d0.bin", "size": 750931}};
+;
+'use strict';
+const PivotEditor = (() => {
+  const directory = new URL('.',document.currentScript.src||new URL(document.documentElement.dataset.browser,document.baseURI));
+  let fallback;
+  async function getAssets(){
+    if(globalThis.gcAssets)return globalThis.gcAssets;
+    if(canLoadParts())await prepareParts();
+    else{
+      if(!fallback)fallback=new Promise((resolve,reject)=>{
+        const tag=document.createElement('script');
+        tag.src=new URL('engine-data.js?v=job-progress-1&trace=1',directory);
+        tag.onload=resolve;tag.onerror=()=>{tag.remove();reject(Error('计算组件读取失败'));};
+        document.head.append(tag);
+      }).catch(e=>{fallback=null;throw e;});
+      await fallback;
+    }
+    return globalThis.gcAssets;
+  }
+
+  function workerMain(){
+    const bytes=v=>typeof v==='string'?Uint8Array.from(atob(v),c=>c.charCodeAt(0)):v;
+    let py;
+    self.onmessage=async({data})=>{
+      try{
+        if(data.assets){
+          const assets=data.assets;
+          self.fetch=async r=>{
+            const key=(typeof r==='string'?r:r.url||r.href).split('/').pop();
+            if(!(key in assets))throw Error('缺少计算组件');
+            return new Response(bytes(assets[key]),{headers:{'Content-Type':key.endsWith('.wasm')?'application/wasm':'application/octet-stream'}});
+          };
+          py=await loadPyodide({indexURL:'https://local.invalid/engine/',fullStdLib:false});
+          py.unpackArchive(bytes(assets['app.zip']),'zip',{extractDir:'/'});
+          py.FS.writeFile('/result.xlsx',new Uint8Array(await data.blob.arrayBuffer()));
+          const options=JSON.parse(await py.runPythonAsync("import sys,json\nsys.path[:0]=['/app','/lib']\nimport pivot_editor\njson.dumps(pivot_editor.source_options('/result.xlsx'),ensure_ascii=False)"));
+          postMessage({options});
+        }else{
+          py.globals.set('_progress',(step,message)=>postMessage({step,message}));
+          py.globals.set('selection',JSON.stringify(data.selection));
+          await py.runPythonAsync("pivot_editor.export('/result.xlsx',json.loads(selection),'/custom.xlsx',progress=_progress)");
+          const bin=py.FS.readFile('/custom.xlsx');
+          postMessage({bin},[bin.buffer]);
+        }
+      }catch(e){postMessage({error:String(e.message||e).split('\n').filter(Boolean).at(-1)});}
+    };
+  }
+
+  function mount(parent,blob,name){
+    const box=document.createElement('details');
+    box.className='pivot-edit';
+    box.innerHTML='<summary>自定义数据透视表</summary><p>选择底表、分组和数值。导出的 Excel 保留明细行，可双击汇总数查看依据。</p><div class="pivot-fields" hidden></div><p class="pivot-note" role="status"></p>';
+    parent.append(box);
+    const fields=box.querySelector('.pivot-fields'),note=box.querySelector('.pivot-note');
+    function control(title){
+      const label=document.createElement('label'),select=document.createElement('select');
+      label.append(title,select);fields.append(label);return select;
+    }
+    const source=control('数据来源'),group=control('行分组'),value=control('汇总数值'),format=control('数字格式');
+    for(const [label,id] of [['1,234.56','4'],['1,235','3'],['1234.56','2'],['1235','1']])format.add(new Option(label,id));
+    const run=document.createElement('button');run.type='button';run.textContent='导出自定义透视 Excel';fields.append(run);
+    let worker,url,fileUrl,options=[],version=0;
+    const progress=createJobProgress({read:'读取底表',group:'按字段汇总',export:'生成 Excel'});
+    function stop(){
+      progress.hide();
+      version++;worker?.terminate();worker=null;
+      if(url)URL.revokeObjectURL(url);if(fileUrl)URL.revokeObjectURL(fileUrl);
+      url=null;fileUrl=null;fields.hidden=true;
+    }
+    function fill(select,items){select.replaceChildren(...items.map(x=>new Option(x,x)));}
+    function chooseGroup(){
+      const opt=options[source.selectedIndex],old=group.value;
+      fill(group,opt.fields.filter(f=>f!==value.value && !opt.measures.includes(f)));
+      const preferred=[old,'SKU','商品简称','明细科目','物理仓','费用类别','Partner Item ID','归属 SKU'];
+      const next=preferred.find(f=>[...group.options].some(o=>o.value===f));if(next)group.value=next;
+      run.disabled=!group.value;
+    }
+    function chooseSource(){
+      fill(value,options[source.selectedIndex].measures);chooseGroup();
+    }
+    source.onchange=chooseSource;value.onchange=chooseGroup;
+    box.ontoggle=async()=>{
+      stop();if(!box.open)return;
+      const token=version;note.textContent='正在读取工作簿中的透视表来源…';
+      try{
+        const assets=await getAssets();
+        if(version!==token||!box.isConnected)return;
+        const code=['pyodide.asm.js','pyodide.js'].map(k=>typeof assets[k]==='string'?atob(assets[k]):assets[k]);
+        url=URL.createObjectURL(new Blob([...code,'\n('+workerMain.toString()+')()'],{type:'text/javascript'}));
+        worker=new Worker(url);
+        worker.onerror=e=>{progress.fail(e.message||'生成失败');note.textContent=e.message||'读取失败，请合起后重试。';run.disabled=false;};
+        worker.onmessage=({data})=>{
+          if(data.step){progress.update(data.step,data.message);return;}
+          if(data.error){progress.fail(data.error);note.textContent=data.error;run.disabled=false;return;}
+          if(data.options){
+            options=data.options;note.textContent=options.length?'':'本期工作簿没有可调整的透视数据。';
+            if(!options.length)return;
+            source.replaceChildren(...options.map((o,i)=>new Option(o.name,String(i))));
+            chooseSource();fields.hidden=false;
+          }else if(data.bin){
+            if(fileUrl)URL.revokeObjectURL(fileUrl);
+            fileUrl=URL.createObjectURL(new Blob([data.bin],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+            const a=document.createElement('a');a.href=fileUrl;a.download=name.replace(/\.xlsx$/i,'')+'_自定义透视.xlsx';
+            a.textContent='下载自定义透视 Excel';note.replaceChildren(a);a.click();progress.done('自定义透视 Excel 已生成。');run.disabled=false;
+          }
+        };
+        const pack={...assets};delete pack['pyodide.asm.js'];delete pack['pyodide.js'];
+        worker.postMessage({assets:pack,blob});
+      }catch(e){note.textContent=e.message;}
+    };
+    run.onclick=()=>{
+      if(run.disabled)return;
+      progress.start(fields,'正在读取所选工作表的明细…');
+      const opt=options[source.selectedIndex];run.disabled=true;note.textContent='';
+      worker.postMessage({selection:{file:name,source:opt.name,ref:opt.ref,group:group.value,value:value.value,format:format.value}});
+    };
+    box.dispose=stop;
+  }
+  function clear(parent){for(const box of parent.querySelectorAll('.pivot-edit')){box.dispose();box.remove();}}
+  return {mount,clear};
+})();
+;
+'use strict';
+const enginePartsBase=new URL('engine/',document.currentScript.src||
+  new URL(document.documentElement.dataset.browser,document.baseURI));
+function warmWhenVisible(start){
+  const connection=navigator.connection;
+  if(connection?.saveData||['slow-2g','2g'].includes(connection?.effectiveType))return;
+  function schedule(){
+    if(document.hidden){
+      document.addEventListener('visibilitychange',schedule,{once:true});return;
+    }
+    setTimeout(()=>{if(!document.hidden)start();},450);
+  }
+  schedule();
+}
+function fetchPart(url,onBytes,signal){
+  return new Promise((resolve,reject)=>{
+    const xhr=new XMLHttpRequest();
+    xhr.open('GET',url);
+    xhr.responseType='blob';
+    let timer,lastBytes=0;
+    const watch=()=>{
+      clearTimeout(timer);
+      timer=setTimeout(()=>xhr.abort(),lastBytes?30000:15000);
+    };
+    xhr.onprogress=e=>{
+      if(e.loaded>lastBytes){lastBytes=e.loaded;watch();}
+      onBytes(e.loaded);
+    };
+    const fail=()=>reject(Error('计算组件下载中断，请再次点击重试。'));
+    xhr.onerror=fail;
+    xhr.onabort=()=>reject(Error('等待组件数据超时。可再次点击重试，已缓存的组件会复用；已保存本机版时，也可直接打开本机版。'));
+    const abort=()=>xhr.abort();
+    signal?.addEventListener('abort',abort,{once:true});
+    xhr.onloadend=()=>{clearTimeout(timer);signal?.removeEventListener('abort',abort);};
+    xhr.onload=()=>xhr.status===200?resolve(xhr.response):fail();
+    xhr.send();watch();
+  });
+}
+const canLoadParts=()=>location.protocol!=='file:'&&globalThis.gcEngineParts&&typeof DecompressionStream==='function';
+let partsPromise,partsMessage='',progressListener;
+async function loadEngineParts(){
+  const parts=Object.entries(globalThis.gcEngineParts);
+  const total=parts.reduce((sum,[,part])=>sum+part.size,0);
+  const received=new Map();
+  let reused=0;
+  const mb=n=>(n/1000000).toFixed(1);
+  let cache;
+  try{cache=await caches.open('gucang-engine-parts-v1');}catch{}
+  function progress(name,size){
+    received.set(name,size);
+    const available=[...received.values()].reduce((sum,n)=>sum+n,0);
+    partsMessage='正在准备计算组件 · '+mb(available)+' / '+mb(total)+' MB'+(reused?'（已复用 '+mb(reused)+' MB）':'');
+    progressListener?.(partsMessage);
+  }
+  const unpack=blob=>new Response(blob.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  const results=await Promise.allSettled(parts.map(async([name,part])=>{
+    const url=new URL(part.file,enginePartsBase).href;
+    try{
+      const hit=await cache?.match(url);
+      if(hit){
+        const blob=await hit.blob();
+        if(blob.size===part.size){
+          const data=await unpack(blob);
+          reused+=part.size;progress(name,part.size);
+          return [name,new Uint8Array(data)];
+        }
+      }
+    }catch{}
+    for(let attempt=0;attempt<3;attempt++){
+      try{
+        const src=attempt?url+'?retry='+attempt:url;
+        const blob=await fetchPart(src,n=>progress(name,Math.min(n,part.size)));
+        if(blob.size!==part.size)throw Error('计算组件下载不完整，请重试。');
+        const data=await unpack(blob);
+        progress(name,part.size);
+        try{await cache?.put(url,new Response(blob));}catch{}
+        return [name,new Uint8Array(data)];
+      }catch(error){
+        if(attempt===2)throw error;
+        progressListener?.('正在重新下载 '+name+'，其余组件会保留。');
+        await new Promise(resolve=>setTimeout(resolve,300*(attempt+1)));
+      }
+    }
+  }));
+  const failure=results.find(item=>item.status==='rejected');
+  if(failure)throw failure.reason;
+  globalThis.gcAssets=Object.fromEntries(results.map(item=>item.value));
+}
+function prepareParts(){
+  if(!partsPromise){
+    partsMessage='正在检查本机已有的计算组件…';
+    partsPromise=loadEngineParts().catch(error=>{partsPromise=null;throw error;});
+  }
+  return partsPromise;
+}
+
+async function loadOcrBundle(path,progress,signal){
+  if(globalThis.gcOcrAssets)return;
+  const url=new URL(path,document.baseURI).href;
+  let cache;
+  try{cache=await caches.open('gucang-invoice-ocr-v1');}catch{}
+  function parse(bundle){
+    const text=bundle.trimEnd(),marker='globalThis.gcOcrAssets=';
+    const start=text.indexOf(marker);
+    if(start<0||!text.endsWith(';'))throw Error('识别组件不完整，请重试。');
+    const assets=JSON.parse(text.slice(start+marker.length,-1));
+    if(!assets.code||!assets.wasm||!assets.english)throw Error('识别组件缺少模型，请重试。');
+    return assets;
+  }
+  try{
+    const hit=await cache?.match(url);
+    if(hit){
+      globalThis.gcOcrAssets=parse(await hit.text());
+      progress('正在使用已保存的扫描识别组件…');
+      return;
+    }
+  }catch{}
+  if(signal?.aborted)throw Error('已取消下载。');
+  const blob=await fetchPart(url,bytes=>progress('正在下载扫描识别组件 · 已接收 '+(bytes/1000000).toFixed(1)+' MB'),signal);
+  globalThis.gcOcrAssets=parse(await blob.text());
+  try{await cache?.put(url,new Response(blob));}catch{}
+}
+;
+'use strict';
+
+// Regions are expressed in units of page width. Walmart varies the page height.
+async function walmartAmounts(jpeg, assets) {
+  const core = await TesseractCore({wasmBinary: assets.wasm});
+  core.FS.writeFile('eng.traineddata', new Uint8Array(assets.english));
+  const api = new core.TessBaseAPI();
+  const image = await createImageBitmap(new Blob([jpeg], {type: 'image/jpeg'}));
+  const scale = image.width / 850;
+  try {
+    if (api.Init(null, 'eng', 1) !== 0) throw Error('识别组件无法初始化');
+    const output = {};
+    for (const [key,x,y,w,h] of [['paid',289,34,150,31],['opening',404,96,130,25],['reserve',404,124,130,25]]) {
+      const canvas = new OffscreenCanvas(Math.round(w*scale),Math.round(h*scale));
+      canvas.getContext('2d').drawImage(image,-Math.round(x*scale),-Math.round(y*scale));
+      const png = await canvas.convertToBlob();
+      core.FS.writeFile('/input',new Uint8Array(await png.arrayBuffer()));
+      if (api.SetImageFile(1,0) !== 0) throw Error('无法读取金额区域');
+      api.SetPageSegMode(7);
+      api.SetVariable('tessedit_char_whitelist','−–-$0123456789,.');
+      const text = api.GetUTF8Text().trim().replace(/\s/g,'').replace(/[−–]/g,'-');
+      if (!/^-?\$[\d,]+\.\d{2}$/.test(text)) throw Error('未能读取结算金额 '+key+' '+text);
+      output[key] = text.replace(/[$,]/g,'');
+    }
+    return output;
+  } finally {
+    image.close();
+    api.End();
+
+  }
+}
+
+let walmartModel;
+function walmartOcrAssets(progress){
+  if(!walmartModel)walmartModel=unpackWalmartOcr(progress).catch(error=>{
+    walmartModel=null;throw error;
+  });
+  return walmartModel;
+}
+async function unpackWalmartOcr(progress){
+  if(location.protocol==='file:')await loadScript('../app/browser/ocr/assets.js');
+  else await loadOcrBundle('../app/browser/ocr/assets.js?v=ocr-v1',progress);
+  const unpack = async value => {
+    const bytes=typeof Uint8Array.fromBase64==='function'?Uint8Array.fromBase64(value):Uint8Array.from(atob(value),c=>c.charCodeAt(0));
+    return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  };
+  const {code,wasm,english}=globalThis.gcOcrAssets;
+  const [source,binary,model]=await Promise.all([code,wasm,english].map(unpack));
+  return {source:new TextDecoder().decode(source),wasm:binary,english:model};
+}
+;
+'use strict';
+const $=id=>document.getElementById(id);
+const platforms={
+  kickstarter:{title:'Kickstarter',hint:'从上月定稿接续处理。本项目 SKU 和参考价已内置，结账按实际采购和发货期间归属。',required:[
+    ['report','本期完整 Backer Report','.csv,.xlsx'],['prior','上月收入确认定稿','.xlsx']],optional:[
+    ['prior_report','上月原始报告（上月定稿未附报告时）','.csv,.xlsx'],
+    ['ship','仓库发货明细或谷仓订单导出（BABYLIST TOC）','.xlsx,.csv'],
+    ['review','已核差异备注（可用本月终稿或含仓库订单号、SKU、已核差异原因的表）','.xlsx,.csv'],
+    ['refund','本期第三方网关退款登记','.xlsx,.csv'],
+    ['payout','新增打款登记或累计打款汇总','.xlsx,.csv'],
+    ['bank','银行实收（批次标识、银行到账日期、银行实收HKD）','.xlsx,.csv'] ]},
+  walmart:{title:'Walmart',hint:'每次处理一个付款日。选择同日的结算明细 CSV 和结算单 PDF，支持标准版及 v1；有上期退货运费结转时，补充上期 CSV。',required:[
+    ['csv','本期结算明细 CSV（标准版 / v1）','.csv'],['pdf','本期结算单 PDF','.pdf']],optional:[
+    ['prior','形成期初负余额的上期调整 CSV','.csv']]},
+  amazon:{title:'Amazon',hint:'按交易 CSV 的入账日期确定月份，并核对 PDF 账期。',required:[
+    ['csv','交易明细 CSV','.csv'],['pdf','汇总报告 PDF','.pdf']],optional:[
+    ['template','参考月结底稿（沿用匹配表及组合单价）','.xlsx'],['sales','销售订单（用于核对 Vine）','.csv,.txt,.tsv,.xlsx'],['evidence','售后核对工作簿','.xlsx'],
+    ['archive','跨月交易历史','.csv'],['rules','本地商品映射与核实规则','.json']]},
+  tiktok:{title:'TikTok',hint:'按收入账单中的报告期间和结算日期确定月份。',required:[
+    ['income','收入账单 income','.xlsx']],optional:[
+    ['orders','全部订单','.csv,.xlsx,.tsv'],['history','相邻月份收入账单（核对跨月付款）','.xlsx'],['returns','退货退款订单','.xlsx'],
+    ['bank','网关或银行实收流水','.csv,.tsv,.xlsx'],['rules','本地商品映射与核实规则','.json']]}
+};
+const contents={
+  kickstarter:[['应收汇总表','按奖励档位、未发货、本月已确认及确认数量生成四张 Excel 数据透视表。'],['收入确认定稿','保留历史确认记录，本月收款与履约核平后写入确认月份；跨期采购、缺件及退款异常单列。'],['发货差异','左侧按仓库实物汇总，右侧按应发 SKU 汇总，差异备注可追到订单和出库批次。'],['问题表与打款汇总','分别核对退款、平台净打款、银行到账和历史变化。']],
+  walmart:[['按 SKU 汇总','按商品统计销量、含税收入、不含税净销售额、佣金、税额和平台打款。'],['调整与付款','保留退货运费的原始订单，核对备用金、跨期余额与结算单付款。']],
+  amazon:[['十月底稿版式','费用按 SKU 横向列示，覆盖收入、税、平台费用和打款。参考底稿的匹配规则与分摊价格会保存在此浏览器。'],['Vine 与售后','添加销售订单后，可核对 Vine、退款、补发及组合拆件。']],
+  tiktok:[['结算汇总','按商品简称和会计科目汇总，核对收入、费用及净额。'],['逐笔费用','从科目标注明细追溯到订单源行、英文费用字段及映射依据。'],['结算付款核对','按付款 ID 核对，跨期付款、退款及待核项目列入异常待核。']]
+};
+const amazonSites={
+  amazon:['美国站','USD','英文'],
+  'amazon-ca':['加拿大站','CAD','英文'],
+  'amazon-mx':['墨西哥站','MXN','西班牙文']
+};
+const isAmazon=key=>Object.hasOwn(amazonSites,key);
+const templateKey=key=>key+'-template-mapping-v1';
+for(const [key,[region,currency,language]] of Object.entries(amazonSites)){
+  platforms[key]={...platforms.amazon,title:'Amazon '+region,
+    hint:'上传同月'+language+'交易 CSV 和汇总 PDF。按入账日期归月，使用 '+currency+' 结算。'};
+  if(key!=='amazon')contents[key]=[
+    ['本币月结（'+currency+'）','按 SKU 汇总收入、税费和平台费用，分列已释放和递延交易。无销售月份也可生成。'],
+    ['科目与组合分摊','优先匹配本站科目，缺失时沿用美国站科目。美区单价仅用于计算分摊比例，不做汇兑。'],
+    ['订单与售后','北美订单按销售站点筛选。可添加销售订单核对 Vine、退款和补发。']
+  ];
+}
+function savedTemplate(key){
+  const local=localStorage.getItem(templateKey(key));
+  if(local||key==='amazon')return local;
+  const us=JSON.parse(localStorage.getItem(templateKey('amazon'))||'null');
+  if(!us?.sku)return null;
+  const {B0HFJ84MG5:liquidation,...sku}=us.sku;
+  return JSON.stringify({sku,name:'美国站 SKU 匹配表'});
+}
+function isShopify(key){return key==='shopify-us'||key==='shopify-ca';}
+for(const [key,region,currency] of [['shopify-us','美国站','USD'],['shopify-ca','加拿大站','CAD / USD']]){
+  platforms[key]={
+    title:'Shopify '+region,
+    hint:'本站工作簿提供结算月（站点配置 B3）、SKU 简称和单价。单独上传的底稿会替换对应工作表的数据。',
+    required:[['book','本站本期工作簿','.xlsx,.xlsm'],['prior','往月审核定稿或最终快照（可多选）','.xlsx,.xlsm,.json']],
+    sources:[['orders','Shopify 订单明细','.csv,.xlsx'],['paypal','PayPal（PP）交易流水','.csv,.xlsx'],['payoneer','派安盈（Payoneer）结算流水','.csv,.xlsx']],
+    optional:[['discounts','Shopify 折扣码导出表','.xlsx']]
+  };
+  contents[key]=[['订单明细与汇总','按 SKU 拆分套餐、分摊折扣，并按上期审核结果处理补入订单和跨期退款。'],
+                 ['网关对账（'+currency+'）',region==='加拿大站'?'分别核对 CAD 交易和 USD 结算，列出当月争议流水。':'核对 USD 收款、未匹配流水、争议及汇率差。'],
+                 ['审核与结转','下载草稿，在 Excel 审核「收入确认」等字段。随后选择“审核后生成定稿”，重新计算凭证并下载下月快照。']];
+}
+function finalizing(key){return isShopify(key)&&$(key+'-final').checked;}
+const results=new Map();
+const fileProgress=createJobProgress({engine:'准备组件',read:'读取文件',match:'核对结算',export:'生成 Excel'});
+let mode='amazon',busy=false,prepared=null;
+function showTikTokIssues(issues){
+  const section=$('tkIssues'),list=$('tkIssueList');
+  list.replaceChildren();
+  section.hidden=!issues;
+  if(!issues)return;
+  const groups=new Map();
+  for(const row of issues){
+    const kind=row[0]||'其他问题';
+    if(!groups.has(kind))groups.set(kind,{count:0,example:row});
+    groups.get(kind).count++;
+  }
+  $('tkIssuesTitle').textContent=issues.length?'待解决问题（'+groups.size+' 类，共 '+issues.length+' 条）':'本次核对没有待解决问题';
+  for(const [kind,{count,example}] of groups){
+    const [,object,reason,amount,unit,next,source]=example;
+    const item=document.createElement('li'),heading=document.createElement('strong');
+    heading.textContent=kind+' · '+count+' 条';item.append(heading);
+    const reference=[object,amount==null?'':amount+' '+(unit||'')].filter(Boolean).join(' · ');
+    for(const line of [(count>1?'示例：':'')+[reference,reason].filter(Boolean).join('。'),next,source?'工作簿位置 '+source:'']){
+      if(!line)continue;
+      const p=document.createElement('p');p.textContent=line;item.append(p);
+    }
+    list.append(item);
+  }
+}
+function showResult(){
+  PivotEditor.clear($('result'));
+  const item=results.get(mode);
+  const mappingRows=mode==='kickstarter'&&item?.skuMapping;
+  $('ksMapping').hidden=!mappingRows;
+  const body=$('ksMappingRows');
+  body.replaceChildren();
+  if(mappingRows){
+    for(const rule of mappingRows){
+      const row=body.insertRow();
+      for(const key of ['Mapping Key','Stage','SKU','Qty','Reference Unit Price']){
+        row.insertCell().textContent=rule[key];
+      }
+    }
+  }
+  const tk=mode==='tiktok';
+  $('workbookAside').hidden=tk&&!item;
+  $('result').hidden=!item;$('guide').hidden=tk||Boolean(item);
+  showTikTokIssues(tk&&item?item.issues:null);
+  $('run').textContent=tk?'生成并下载 Excel':'生成月结工作簿';
+  if(isShopify(mode))$('run').textContent=finalizing(mode)?'生成定稿与快照':'生成月结草稿';
+  const maintenance=$('amazonMaintenance');
+  maintenance.hidden=!isAmazon(mode)||!item?.maintenanceURL;
+  if(!maintenance.hidden){
+    $('maintenanceDownload').href=item.maintenanceURL;
+    $('maintenanceDownload').download=item.maintenanceName;
+  }
+  const snapshot=$('snapshotDownload');
+  snapshot.hidden=!item?.snapshotURL;
+  if(item?.snapshotURL){snapshot.href=item.snapshotURL;snapshot.download=item.snapshotName;}
+  else snapshot.removeAttribute('href');
+  if(item){
+    $('resultText').textContent=item.description;
+    if(!tk && mode!=='kickstarter'&&!isShopify(mode))PivotEditor.mount($('result'),item.blob,item.name);
+    $('download').href=item.url;$('download').download=item.name;
+  }else $('download').removeAttribute('href');
+}
+function resetResult(){
+  fileProgress.hide();
+  const old=results.get(mode);
+  if(old)URL.revokeObjectURL(old.url);
+  if(old?.snapshotURL)URL.revokeObjectURL(old.snapshotURL);
+  if(old?.maintenanceURL)URL.revokeObjectURL(old.maintenanceURL);
+  results.delete(mode);showResult();
+  $('status').textContent='';delete $('status').dataset.kind;
+}
+function updateReadiness(){
+  const firstMonth=mode==='kickstarter'&&$('ks-initial').checked;
+  let skipPrior=firstMonth;
+  if(isShopify(mode)){
+    const final=finalizing(mode),first=$(mode+'-first'),prior=$(mode+'-prior'),discounts=$(mode+'-discounts');
+    skipPrior=final||first.checked;
+    first.disabled=final;first.closest('label').hidden=final;
+    prior.disabled=skipPrior;prior.required=!skipPrior;prior.closest('label').hidden=skipPrior;
+    discounts.disabled=final;discounts.closest('details').hidden=final;
+    for(const [role] of platforms[mode].sources){
+      const input=$(mode+'-'+role);input.disabled=final;input.closest('label').hidden=final;
+    }
+  }
+  if(isShopify(mode)){const keep=$(mode+'-keep');keep.disabled=!finalizing(mode);keep.closest('label').hidden=keep.disabled;}
+  const list=platforms[mode].required.filter(([key])=>!skipPrior||key!=='prior');
+  if(mode==='kickstarter'){
+    const prior=$('kickstarter-prior');prior.disabled=firstMonth;prior.required=!firstMonth;prior.closest('label').hidden=firstMonth;
+  }
+  const count=list.filter(([name])=>$(mode+'-'+name).files.length).length;
+  $('fileCount').textContent='必选文件 '+count+' / '+list.length;
+  $('run').disabled=busy||count<list.length;
+}
+function showPlatform(next){
+  fileProgress.hide();
+  if(next!==mode && !(isAmazon(next)&&isAmazon(mode)))discardEngine(prepared);
+  mode=next;const cfg=platforms[mode];
+  for(const key of Object.keys(platforms)){
+    const link=$(key+'Tab');
+    if(key===mode)link.setAttribute('aria-current','page');
+    else link.removeAttribute('aria-current');
+  }
+  for(const box of document.querySelectorAll('[data-platform]')){
+    box.hidden=box.dataset.platform!==mode;
+    for(const input of box.querySelectorAll('input'))input.disabled=box.hidden;
+  }
+  document.title='月结 · '+cfg.title+(mode==='kickstarter'||isShopify(mode)||isAmazon(mode)?'':' 美国站');
+  $('formTitle').textContent=cfg.title+' 月结';$('periodHint').textContent=cfg.hint;
+  $('contents').replaceChildren();
+  for(const [title,detail] of contents[mode]){
+    const dt=document.createElement('dt'),dd=document.createElement('dd');
+    dt.textContent=title;dd.textContent=detail;$('contents').append(dt,dd);
+  }
+  $('status').textContent='';delete $('status').dataset.kind;
+  showResult();updateReadiness();
+}
+for(const [key,cfg] of Object.entries(platforms)){
+  const box=document.createElement('div');box.dataset.platform=key;
+  const more=document.createElement('details'),summary=document.createElement('summary');
+  summary.textContent='补充核对资料（可选）';more.append(summary);
+  for(const [i,list] of [cfg.required,cfg.sources||[],cfg.optional].entries())for(const [name,label,accept] of list){
+    const row=document.createElement('label'),input=document.createElement('input'),info=document.createElement('span');
+    const caption=document.createElement('strong'),file=document.createElement('small'),action=document.createElement('span');
+    row.className='file-choice';row.htmlFor=input.id=key+'-'+name;input.type='file';input.dataset.role=name;
+    caption.textContent=label;caption.id=input.id+'-label';file.id=input.id+'-name';
+    input.setAttribute('aria-labelledby',caption.id);input.setAttribute('aria-describedby',file.id);
+    input.required=i===0;input.accept=accept;input.multiple=isShopify(key)&&name==='prior';
+    input.addEventListener('click',()=>warmPlatform(key));
+    const formats=accept.split(',').map(v=>v.slice(1).toUpperCase()).join(' / ');
+    let emptyLabel=formats;
+    if(isShopify(key)&&i===1)emptyLabel=formats+' · 未选择时使用工作簿内流水';
+    if(isShopify(key)&&name==='orders')emptyLabel=formats+' · 未选择时使用工作簿内订单';
+    if(isAmazon(key)&&name==='template'){try{const saved=JSON.parse(savedTemplate(key)||'null');if(saved?.name)emptyLabel='已沿用 '+saved.name+' 的匹配规则';}catch{}}
+    file.textContent=emptyLabel;action.className='choose';action.textContent='选择文件';action.setAttribute('aria-hidden','true');
+    input.onchange=()=>{
+      const selected=input.files[0];row.classList.toggle('selected',Boolean(selected));file.textContent=input.files.length>1?Array.from(input.files,f=>f.name).join('、'):selected?.name||emptyLabel;
+      action.textContent=selected?'更换文件':'选择文件';resetResult();updateReadiness();if(selected)warmPlatform(key);
+    };
+    info.append(caption,file);row.append(info,action,input);(i===2?more:box).append(row);
+  }
+  if(isShopify(key)){
+    const options=document.createElement('fieldset');
+    const legend=document.createElement('legend');legend.textContent='处理方式';options.append(legend);
+    for(const [suffix,title] of [['draft','生成月结草稿'],['final','审核后生成定稿'],['first','首次建账，无上期结转'],['keep','保留已审核的凭证底稿（取消勾选则重算）']]){
+      const row=document.createElement('label'),input=document.createElement('input');
+      input.id=key+'-'+suffix;
+      input.type=['keep','first'].includes(suffix)?'checkbox':'radio';
+      if(input.type==='radio')input.name=key+'-operation';
+      input.checked=suffix==='draft';input.onchange=()=>{resetResult();updateReadiness();};
+      row.append(input,' '+title);options.append(row);
+    }
+    options.className='shopify-operation';box.prepend(options);
+  }
+  if(key==='kickstarter'){
+    const label=document.createElement('label'),input=document.createElement('input');
+    label.className='statement-value';input.type='month';input.required=true;input.id='ks-month';
+    input.oninput=resetResult;label.append('结账月份',input);
+    const choice=document.createElement('label'),initial=document.createElement('input');
+    initial.type='checkbox';initial.id='ks-initial';initial.addEventListener('change',()=>{resetResult();updateReadiness();});
+    choice.append(initial,' 首次建账（没有上月定稿）');box.prepend(label,choice);
+  }
+  if(key==='walmart'){
+    const manual=document.createElement('details'),title=document.createElement('summary');
+    title.textContent='手工填写 PDF 金额（自动识别失败时使用）';manual.append(title);
+    for(const [id,label] of [['opening','期初余额'],['reserve','备用金'],['paid','结算单付款金额']]){
+      const row=document.createElement('label'),input=document.createElement('input');
+      row.className='statement-value';input.type='number';input.step='0.01';input.id='wm-'+id;
+      input.oninput=resetResult;row.append(label+'（USD）',input);manual.append(row);
+    }
+    more.append(manual);
+  }
+  box.append(more);$('files').append(box);
+}
+function platformFromHash(){
+  if(location.hash==='#tiktok-view')history.replaceState(history.state,'','#tiktok');
+  const key=location.hash.slice(1);
+  return Object.hasOwn(platforms,key)?key:'amazon';
+}
+showPlatform(platformFromHash());
+$('startupNotice')?.remove();
+const scripts=new Map();
+function loadScript(path){
+  if(!scripts.has(path)){
+    const ready=new Promise((resolve,reject)=>{
+      const tag=document.createElement('script');
+      tag.src=path;
+      tag.onload=resolve;
+      tag.onerror=()=>{tag.remove();reject(Error('未能读取组件 '+path.split('/').pop().split('?')[0]+'，请重试。'));};
+      document.head.append(tag);
+    }).catch(error=>{scripts.delete(path);throw error;});
+    scripts.set(path,ready);
+  }
+  return scripts.get(path);
+}
+async function workerMain(){
+  let py;
+  const unpack=s=>typeof s!=='string'?s:typeof Uint8Array.fromBase64==='function'?Uint8Array.fromBase64(s):Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+  self.onmessage=async({data})=>{
+    try{
+      const {assets,files,mode,ocr,manual}=data;
+      if(assets){
+        self.fetch=async resource=>{
+          const name=(typeof resource==='string'?resource:resource.url||resource.href).split('/').pop();
+          if(!Object.hasOwn(assets,name))throw Error('计算组件缺失：'+name);
+          return new Response(unpack(assets[name]),{headers:{'Content-Type':name.endsWith('.wasm')?'application/wasm':name.endsWith('.json')?'application/json':'application/octet-stream'}});
+        };
+        py=await loadPyodide({indexURL:'https://local.invalid/engine/',fullStdLib:false});
+        py.unpackArchive(unpack(assets['app.zip']),'zip',{extractDir:'/'});
+        py.unpackArchive(unpack(assets.platform),'zip',{extractDir:'/platform'});
+        if(data.amazon){
+          await py.runPythonAsync("import sys\nsys.path[:0]=['/platform','/app','/lib']\nimport web_jobs, amazon_template, amazon_maintenance");
+        }
+        postMessage({ready:true});return;
+      }
+      const paths={};
+      for(const [role,file] of Object.entries(files)){
+        if(/[\\/:\x00]/.test(file.name)||file.name==='.'||file.name==='..')throw Error('请检查文件名');
+        postMessage({step:'read',status:'正在读取 '+file.name});
+        const dir='/job/input/'+role;py.FS.mkdirTree(dir);paths[role]=dir+'/'+file.name;
+        py.FS.writeFile(paths[role],new Uint8Array(await file.arrayBuffer()));
+      }
+      postMessage({step:'match',status:'正在核对结算明细并生成 Excel…'});
+      const writing=()=>postMessage({step:'export',status:'正在写入 Excel 工作表和透视数据…'});
+      py.globals.set('_writing',writing);
+      py.globals.set('mode',mode);py.globals.set('files_json',JSON.stringify(paths));
+      await py.runPythonAsync("import sys,json\nsys.path[:0]=['/platform','/app','/lib']\nfrom pathlib import Path\npaths={k:Path(v) for k,v in json.loads(files_json).items()}\nfrom fee_accounts import FeeAccounts\nfee_accounts=FeeAccounts(paths.get('fee_mapping'))");
+      if(mode==='walmart'){
+        await py.runPythonAsync("from walmart import statement_image,generate");
+        let controls=manual;
+        if(!controls){
+          try{
+            py.runPython("Path('/job/page.jpg').write_bytes(statement_image(paths['pdf']))");
+            const jpeg=py.FS.readFile('/job/page.jpg');
+            postMessage({step:'match',status:'正在识别 Walmart 结算单上的三个金额…'});
+            controls=await walmartAmounts(jpeg,ocr);
+          }catch(e){console.warn(String(e));throw Error('未能识别结算单。请在补充核对资料中按 PDF 填写期初余额、备用金和付款金额，再生成。');}
+        }
+        postMessage({step:'match',status:'正在核对 Walmart 交易并生成透视表…'});
+        py.globals.set('controls_json',JSON.stringify(controls));
+        await py.runPythonAsync("result=generate(paths,json.loads(controls_json),Path('/job'),progress=_writing,fee_accounts=fee_accounts)");
+      }else if(mode==='shopify-us'||mode==='shopify-ca'){
+        py.globals.set('options_json',JSON.stringify(manual));
+        await py.runPythonAsync("from shopify_web import generate\noptions=json.loads(options_json)\nresult=generate(paths,mode[-2:].upper(),options['action'],options['first'],Path('/job'),_writing,options['keep'],fee_accounts=fee_accounts)");
+      }else if(mode==='kickstarter'){
+        py.globals.set('period_value',manual);
+        await py.runPythonAsync("from kickstarter import generate\nresult=generate(paths,period_value,Path('/job'),progress=_writing,fee_accounts=fee_accounts)");
+      }else await py.runPythonAsync("from web_jobs import prepare_job,export_amazon,json_value\nresult=prepare_job(mode,json.loads(files_json),progress=_writing,fee_accounts=fee_accounts)");
+      let meta;
+      if(['amazon','amazon-ca','amazon-mx'].includes(mode)){
+        writing();
+        py.globals.set('keep_profile',Boolean(files.template||files.maintenance));
+        meta=JSON.parse(await py.runPythonAsync("export_amazon(result,fee_accounts,keep_profile)"));
+        if(mode!=='amazon')meta.orderIds=meta.orderIds.filter(id=>/^\d{3}-\d{7}-\d{7}/.test(id));
+      }else meta=JSON.parse(py.runPython("json.dumps(result,default=json_value,ensure_ascii=False) if mode=='tiktok' else json.dumps(result,ensure_ascii=False)"));
+      const snapshot=meta.snapshot?{snapshotBytes:py.FS.readFile(meta.snapshot),snapshotName:meta.snapshot.split('/').pop()}:{};
+      const maintenance=meta.maintenancePath?{maintenanceBytes:py.FS.readFile(meta.maintenancePath),maintenanceName:meta.maintenancePath.split('/').pop()} : {};
+      const bytes=py.FS.readFile(meta.file);postMessage({...snapshot,...maintenance,templateProfile:meta.templateProfile,skuMapping:meta.skuMapping,issues:meta.issues,verified:meta.verified,month:meta.month,orderIds:meta.orderIds,name:meta.file.split('/').pop(),summary:meta.summary,total:meta.total,review:meta.review,bytes},[bytes.buffer]);
+    }catch(e){const lines=String(e.message||e).trim().split('\n');postMessage({error:lines.at(-1)||'生成失败'});}
+  };
+}
+const fullEnginePath='../app/browser/engine-data.js?v=fee-accounts-4';
+let corePromise;
+async function downloadCore(){
+  if(location.protocol==='file:'){
+    await loadScript(fullEnginePath);
+    return;
+  }
+  if(canLoadParts()){
+    try{
+      await prepareParts();
+      return;
+    }catch(error){
+      progressListener?.('分包未能就绪，正在切换到完整计算包。');
+      console.warn('分包加载失败',error.message);
+    }
+  }
+  // The legacy bundle is a JSON object with a fixed assignment wrapper.
+  // Read it as data so a slow, active download can keep making progress.
+  const url=new URL(fullEnginePath,document.baseURI);
+  const label='完整计算包 engine-data.js';
+  const report=n=>progressListener?.('正在下载'+label+' · 已收到 '+(n/1000000).toFixed(1)+' MB');
+  for(let attempt=0;attempt<2;attempt++){
+    try{
+      const blob=await fetchPart(url,report);
+      const body=(await blob.text()).trim();
+      const prefix='globalThis.gcAssets=';
+      if(!body.startsWith(prefix)||!body.endsWith(';'))throw Error('文件格式不符');
+      const assets=JSON.parse(body.slice(prefix.length,-1));
+      for(const key of ['pyodide.js','pyodide.asm.js','pyodide.asm.wasm','python_stdlib.zip','pyodide-lock.json','app.zip']){
+        if(typeof assets[key]!=='string'||!assets[key])throw Error('缺少 '+key);
+      }
+      globalThis.gcAssets=assets;
+      return;
+    }catch(error){
+      if(attempt)throw Error(label+' 未能读完：'+error.message+' 所选文件已保留。');
+      progressListener?.('完整计算包下载中断，正在自动重试…');
+    }
+  }
+}
+function coreAssets(){
+  if(globalThis.gcAssets)return Promise.resolve();
+  if(!corePromise)corePromise=downloadCore().catch(error=>{corePromise=null;throw error;});
+  return corePromise;
+}
+// The UI can render before any calculation assets arrive.
+let archivePromise;
+async function readArchive(){
+  const version=document.documentElement.dataset.archive;
+  const url=new URL('app-data.js?v='+version,document.baseURI),cacheKey=url.href;
+  if(location.protocol==='file:'||!globalThis.crypto?.subtle){
+    await loadScript(url.href);
+    return;
+  }
+  // Cache only reviewed application code, never the user's files.
+  async function extract(blob){
+    const bytes=await blob.arrayBuffer();
+    const digest=await crypto.subtle.digest('SHA-256',bytes);
+    const hash=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
+    const body=new TextDecoder().decode(bytes),prefix="globalThis.platformArchive='";
+    if(hash!==version||!body.startsWith(prefix)||!body.endsWith("';")){
+      throw Error('平台组件版本不一致，请刷新页面重试。');
+    }
+    globalThis.platformArchive=body.slice(prefix.length,-2);
+  }
+  let cache;
+  try{
+    cache=await caches.open('gucang-platform-v1');
+    const hit=await cache.match(url.href);
+    if(hit){await extract(await hit.blob());return;}
+  }catch{}
+  for(let attempt=0;attempt<2;attempt++){
+    try{
+      const blob=await fetchPart(url,()=>{});
+      await extract(blob);
+      try{await cache?.put(cacheKey,new Response(blob));}catch{}
+      return;
+    }catch(error){
+      if(attempt)throw error;
+      url.searchParams.set('retry','1');
+    }
+  }
+}
+function pageAssets(){
+  if(!archivePromise)archivePromise=readArchive().catch(error=>{archivePromise=null;throw error;});
+  return archivePromise;
+}
+function discardEngine(job){
+  if(!job)return;
+  if(prepared===job)prepared=null;
+  if(progressListener===job.onBytes)progressListener=null;
+  job.cancelled=true;job.worker?.terminate();job.reject?.(Error('已切换计算任务'));
+  if(job.url){URL.revokeObjectURL(job.url);job.url=null;}
+}
+function platformEngine(platform,withOcr){
+  if(prepared && prepared.withOcr===withOcr &&
+     (prepared.platform===platform || (isAmazon(platform)&&isAmazon(prepared.platform))))return prepared;
+  discardEngine(prepared);
+  const job={platform,withOcr,message:'正在准备本地计算组件…'};
+  prepared=job;
+  const status=text=>{
+    if(prepared!==job)return;
+    job.message=text;if(busy)fileProgress.update('engine',text);
+  };
+  const stages={engine:'正在检查计算组件…',ocr:withOcr?'正在准备扫描识别组件…':''};
+  function stage(key,text){
+    stages[key]=text;
+    status(Object.values(stages).filter(Boolean).join('　·　'));
+  }
+  job.onBytes=text=>stage('engine',text);
+  progressListener=job.onBytes;
+  job.ready=(async()=>{
+    const [,ocr]=await Promise.all([
+      coreAssets().then(()=>stage('engine','计算组件已读取')),
+      withOcr?walmartOcrAssets(text=>stage('ocr',text)).then(model=>{stage('ocr','识别组件已读取');return model;}):null,
+      pageAssets()
+    ]);
+    if(job.cancelled)throw Error('已切换计算任务');
+    if(progressListener===job.onBytes)progressListener=null;
+    status('正在初始化本地计算环境…');
+    const assets={...globalThis.gcAssets,platform:globalThis.platformArchive};
+    const decode=k=>typeof assets[k]!=='string'?assets[k]:Uint8Array.fromBase64?Uint8Array.fromBase64(assets[k]):Uint8Array.from(atob(assets[k]),c=>c.charCodeAt(0));
+    const code=[ocr?ocr.source:'','\n',withOcr?walmartAmounts.toString():'','\n',decode('pyodide.asm.js'),decode('pyodide.js'),'('+workerMain.toString()+')();'];
+    delete assets['pyodide.asm.js'];delete assets['pyodide.js'];
+    job.url=URL.createObjectURL(new Blob(code,{type:'text/javascript'}));
+    job.worker=new Worker(job.url);
+    let timer;
+    try{
+      await new Promise((resolve,reject)=>{
+        timer=setTimeout(()=>reject(Error('本地计算环境启动超时，请点生成重试。')),60000);
+        job.reject=reject;job.worker.onerror=e=>reject(Error(e.message||'本地计算组件无法启动'));
+        job.worker.onmessage=({data})=>data.ready?resolve():reject(Error(data.error||'计算组件初始化失败'));
+        job.worker.postMessage({assets,amazon:isAmazon(platform)});
+      });
+    }finally{clearTimeout(timer);}
+    job.reject=null;job.ocr=ocr?{wasm:ocr.wasm,english:ocr.english}:null;
+    status('计算组件已就绪。');
+  })().catch(error=>{discardEngine(job);throw error;});
+  return job;
+}
+function warmPlatform(platform){
+  if(busy||platform!==mode)return;
+  if(platform==='walmart'&&!$('walmart-pdf').files.length){
+    coreAssets().catch(()=>{});return;
+  }
+  const withOcr=platform==='walmart'&&['opening','reserve','paid'].every(k=>!$('wm-'+k).value);
+  const job=platformEngine(platform,withOcr);
+  job.ready.catch(()=>{});
+}
+async function buildMonthly(event,maintenanceFile=null){
+  event?.preventDefault();if(busy||!$('monthly').reportValidity())return;
+  busy=true;
+  if(!maintenanceFile)resetResult();
+  fileProgress.start($('run').parentElement,'正在准备本次工作簿…');
+  $('monthly').setAttribute('aria-busy','true');document.querySelector('.month-shell nav').inert=true;
+  const files=Object.fromEntries([...document.querySelectorAll('[data-platform="'+mode+'"] input[type=file]')].filter(i=>!i.disabled&&i.files.length).flatMap(i=>Array.from(i.files,(file,n)=>[n?i.dataset.role+'_'+n:i.dataset.role,file])));
+  if(maintenanceFile)files.maintenance=maintenanceFile;
+  if(isAmazon(mode)&&!files.template){
+    try{const saved=savedTemplate(mode);if(saved)files.saved_template=new File([saved],'template-rules.json');}catch{}
+  }
+  const controls=[...document.querySelectorAll('input:not(:disabled), button')];controls.forEach(e=>e.disabled=true);
+  let job;
+  try{
+    const feeMapping=await FeeMapping.selected();
+    if(feeMapping)files.fee_mapping=feeMapping;
+    let manual=mode==='kickstarter'?$('ks-month').value:null;
+    if(isShopify(mode))manual={action:finalizing(mode)?'finalize':'process',first:$(mode+'-first').checked,keep:$(mode+'-keep').checked};
+    if(mode==='walmart'&&!manual){
+      const entries=['opening','reserve','paid'].map(k=>[k,$('wm-'+k).value]);
+      if(entries.some(([,v])=>v!=='')){
+        if(entries.some(([,v])=>v===''))throw Error('手工核对时请填齐三个金额，零金额请填 0。');
+        manual=Object.fromEntries(entries);
+      }
+    }
+    job=platformEngine(mode,mode==='walmart'&&!manual);
+    fileProgress.update('engine',job.message);
+    await job.ready;
+    fileProgress.update('read','正在读取所选账单文件…');
+    const res=await new Promise((resolve,reject)=>{
+      job.worker.onerror=e=>reject(Error(e.message||'计算组件运行失败'));
+      job.worker.onmessage=({data})=>{if(data.status)fileProgress.update(data.step,data.status);else if(data.error)reject(Error(data.error));else resolve(data);};
+      job.worker.postMessage({files,mode,manual,ocr:job.ocr});
+    });
+    if(res.templateProfile){try{localStorage.setItem(templateKey(mode),JSON.stringify(res.templateProfile));}catch{}}
+    const blob=new Blob([res.bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+    const downloadURL=URL.createObjectURL(blob);
+    const snapshotURL=res.snapshotBytes?URL.createObjectURL(new Blob([res.snapshotBytes],{type:'application/json'})):null;
+    const maintenanceURL=res.maintenanceBytes?URL.createObjectURL(new Blob([res.maintenanceBytes],{type:blob.type})):null;
+    const previous=results.get(mode);
+    if(previous){URL.revokeObjectURL(previous.url);if(previous.maintenanceURL)URL.revokeObjectURL(previous.maintenanceURL);}
+    results.set(mode,{blob,url:downloadURL,maintenanceURL,maintenanceName:res.maintenanceName,snapshotURL,snapshotName:res.snapshotName,name:res.name,skuMapping:res.skuMapping,issues:res.issues,description:isShopify(mode)?res.summary:res.summary+(mode==='kickstarter'?' · 期内商品额 HKD ':' · 结算净额 ')+res.total+(mode==='tiktok'?' · 待解决 '+res.review+' 条 · 已核实 '+res.verified+' 条':' · 核对记录 '+res.review+' 条')});
+    showResult();
+    if(mode==='tiktok'){
+      $('download').click();
+      $('result').scrollIntoView({block:'nearest'});
+    }
+    fileProgress.done(res.name+' 已生成。');
+    if(isShopify(mode)){$('status').textContent=res.snapshotName?'已生成审核定稿和结转快照。':'草稿已生成，请下载并审核订单明细。';return;}
+    if(mode==='kickstarter'){$('status').textContent='已生成月结底稿，可下载 Excel 查看分摊、逐批发货和异常待核。';return;}
+    if(mode==='walmart'){$('status').textContent='生成完成，可下载 Excel 查看透视表与打款核对。';return;}
+    const stored=await MonthBook.put(mode,res.month,{description:res.summary+' · 净额 '+res.total,orders:res.orderIds});
+    $('status').textContent=stored?'生成完成。本月订单可在「库存核对」查看谷仓出库依据。':'生成完成。浏览器未能保存本次月结记录，请下载 Excel。';
+  }catch(e){fileProgress.fail(e.message);$('status').dataset.kind='error';$('status').textContent='无法生成：'+e.message;}
+  finally{
+    discardEngine(job);
+    scheduleWarmup();
+    busy=false;$('monthly').removeAttribute('aria-busy');document.querySelector('.month-shell nav').inert=false;
+    controls.forEach(e=>e.disabled=false);updateReadiness();
+    if(platformFromHash()!==mode)showPlatform(platformFromHash());
+  }
+}
+$('amazonMaintenanceFile').onchange=async event=>{
+  const input=event.target,file=input.files[0];
+  if(file&&isAmazon(mode)&&results.has(mode)){
+    await buildMonthly(null,file);
+    input.value='';
+  }
+};
+// Each completed job is destroyed with all its inputs. Warm only a fresh worker.
+function scheduleWarmup(){
+  warmWhenVisible(()=>{
+    if(busy||prepared)return;
+    if(isAmazon(mode))warmPlatform(mode);
+    else if(canLoadParts())prepareParts().catch(()=>{});
+  });
+}
+scheduleWarmup();
+$('monthly').onsubmit=buildMonthly;
+addEventListener('hashchange',()=>{if(!busy && platformFromHash()!==mode)showPlatform(platformFromHash());});
+;
+// Keep the current hash route when moving keyboard focus past the navigation.
+document.querySelector('.skip-main').addEventListener('click', event => {
+  event.preventDefault();
+  const main = document.getElementById('main-content');
+  main.focus({ preventScroll: true });
+  main.scrollIntoView({ block: 'start' });
+});
+
+const navigationButton = document.querySelector('.nav-toggle');
+if (navigationButton) {
+  const navigation = document.getElementById('business-nav');
+  const resources = document.querySelector('.resource-menu');
+  const narrowScreen = matchMedia('(max-width: 950px)');
+  const closeNavigation = () => navigationButton.setAttribute('aria-expanded', 'false');
+  navigationButton.hidden = false;
+  navigationButton.addEventListener('click', () => {
+    resources.open = false;
+    navigationButton.setAttribute('aria-expanded', String(navigationButton.getAttribute('aria-expanded') !== 'true'));
+  });
+  navigation.addEventListener('click', event => {
+    if (event.target.closest('a') && narrowScreen.matches) {
+      closeNavigation();
+      navigationButton.focus();
+    }
+  });
+  narrowScreen.addEventListener('change', closeNavigation);
+  document.addEventListener('click', event => {
+    if (!resources.contains(event.target)) resources.open = false;
+    if (!navigation.contains(event.target) && !navigationButton.contains(event.target)) closeNavigation();
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape') return;
+    if (resources.open) {
+      resources.open = false;
+      resources.querySelector('summary').focus();
+    } else if (navigationButton.getAttribute('aria-expanded') === 'true') {
+      closeNavigation();
+      navigationButton.focus();
+    }
+  });
+}</script>
+
+
+
+
+
+
+
 </body></html>

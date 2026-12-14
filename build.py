@@ -2,6 +2,7 @@
 import base64
 import argparse
 import hashlib
+import runpy
 import gzip
 import io
 import json
@@ -66,3 +67,5 @@ for name, encoded in assets.items():
     (parts_dir / filename).write_bytes(compressed)
     manifest[name] = {"file": filename, "size": len(compressed)}
 (parts_dir / "manifest.js").write_text("globalThis.gcEngineParts=" + json.dumps(manifest) + ";\n", encoding="utf-8")
+
+runpy.run_path(str(root/"build_pages.py"),run_name="__main__")

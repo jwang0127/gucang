@@ -290,6 +290,7 @@ function addBills(files){
   refreshBills(skipped);
 }
 el('folder').onchange=el('feeFiles').onchange=e=>{addBills(e.target.files);e.target.value='';};
+warmWhenVisible(warmEngine);
 function warmEngine(){
   if(canLoadParts()&&!globalThis.gcAssets)prepareParts().catch(()=>{});
 }

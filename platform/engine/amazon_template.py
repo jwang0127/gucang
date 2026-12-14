@@ -186,7 +186,7 @@ def amazon_fee_account(catalog, key, group, description, platform='Amazon'):
     return lookup(key, detail, hint, summary=description or '')
 
 
-def write(data,dest,extra=None,fee_accounts=None):
+def write(data,dest,fee_accounts=None):
     site=data.get('site','US')
     currency=data.get('currency','USD')
     platform='Amazon' if site=='US' else f'Amazon（{site}）'
@@ -615,12 +615,37 @@ def write(data,dest,extra=None,fee_accounts=None):
         *(['退款费用按本月 PDF 的佣金返还、退款管理费分别减去已归集额。两项差额与待摊净额相等时，按各退款行净额占比分摊；逐行金额为月度分摊结果，见「分摊依据」。'] if bridge_row else []),
         *[f'{k}（{v} {currency}）需复核，见 PDF逐项核对。' for k,v in unresolved],
     ],2):row(notes,r,[msg])
-    for name in ('售后月度核对','售后实物与申请','退款与索赔逐笔','订单号与发货匹配','历史流水核对','销售订单拆件'):
-        if extra is None or name not in extra:continue
-        orig=extra[name];ws=wb.create_sheet(name)
-        for i,vals in enumerate(orig.values):
-            ws.append([v.replace('USD',currency) if i==0 and isinstance(v,str) else v for v in vals])
-        for k,dim in orig.column_dimensions.items():ws.column_dimensions[k].width=dim.width
+    # Write the audit tabs once, directly from the prepared data.
+    for name, records, headers, widths in (
+        ('售后月度核对', data['after']['summary'],
+         ['原订单号', '卖家 SKU', '原销售渠道', '本月货款状态', 'FBM申请件', '平台送达件', 'FBA实收件', '谷仓实收件', '商品退款笔数', '仅费用退款笔数', '买家口径重算 USD', '退款卖家净扣 USD', '保障索赔净变动 USD', '库存赔付净变动 USD', '其他月份的实物或申请记录', '关联补发凭据（跨期参考）', '历史订单页退款 USD（整单）', '历史复核说明（跨期参考）'],
+         [31, 28, 19, 38, 17, 17, 17, 17, 18, 18, 23, 23, 23, 23, 48, 50, 29, 90]),
+        ('售后实物与申请', data['after']['events'],
+         ['事件日期', '原订单号', '卖家 SKU', '事件', '件数', '申请表列示退款 USD', 'RMA / LPN / 谷仓单 / 运单', '证据来源', '原因、仓况或核对依据'],
+         [19, 31, 28, 18, 15, 26, 34, 32, 80]),
+        ('退款与索赔逐笔', data['after']['money'],
+         ['结算CSV源行', '入账时间', '原订单号', '卖家 SKU', '结算编号', '状态', '款项性质', '商品额（带符号）', '优惠前含税含运费冲减', '含税促销回冲', '买家口径重算 USD', '退款卖家净扣 USD', '原始余额变动 USD'],
+         [16, 30, 31, 28, 22, 18, 22, 24, 28, 21, 24, 24, 24]),
+        ('订单号与发货匹配', data['matchAudit'],
+         ['来源', '来源行号', '原始单号 / 参考号', '来源 SKU / 商品编码', '归并订单号', '发货类型', '匹配的销售 SKU', '匹配结果', '来源数量', '谷仓是否退货', '拆出组件', '组件实发件数'],
+         [24, 15, 36, 30, 32, 22, 30, 24, 16, 18, 20, 20]),
+        ('历史流水核对', data['comparison'],
+         ['核对结果', '月报源行', '历史源行', '入账时间', '交易类型', '订单号 / 参考号', 'SKU', '结算净额 USD', '月报状态', '历史状态', '月报结算编号', '历史结算编号', '月报释放日期', '历史释放日期'],
+         [32, 16, 16, 32, 24, 30, 29, 20, 18, 18, 22, 22, 26, 26]),
+        ('销售订单拆件', data['splitSales'],
+         ['销售来源行', '原订单号', '归并订单号', '发货类型', '商品状态', '原 SKU', '原行购买数量（套/包）', '组件 SKU', '每套件数', '组件实物数量', '来源月份'],
+         [16, 30, 30, 20, 20, 26, 26, 20, 16, 20, 18]),
+    ):
+        if not records and name in ('订单号与发货匹配','历史流水核对','销售订单拆件'):
+            continue
+        ws=wb.create_sheet(name)
+        ws.append([label.replace('USD',currency) for label in headers])
+        for j,width in enumerate(widths,1):
+            ws.column_dimensions[col(j)].width=width
+        for i,values in enumerate(records,2):
+            for j,value in enumerate(values,1):
+                if value is not None:
+                    safe_cell(ws,i,j,float(value) if isinstance(value,Decimal) else value)
         ws.freeze_panes='A2'
     control=matrix.cell(matrix.max_row,8+len(models)).coordinate
     rules=[('结算净额',data['csvName']+' · total','全量行逐笔求和，含平台打款，以费用矩阵右下角核对。',data['totals'][0],currency,matrix.title+'!'+control),

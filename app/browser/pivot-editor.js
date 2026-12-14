@@ -1,6 +1,6 @@
 'use strict';
 const PivotEditor = (() => {
-  const directory = new URL('.',document.currentScript.src);
+  const directory = new URL('.',document.currentScript.src||new URL(document.documentElement.dataset.browser,document.baseURI));
   let fallback;
   async function getAssets(){
     if(globalThis.gcAssets)return globalThis.gcAssets;

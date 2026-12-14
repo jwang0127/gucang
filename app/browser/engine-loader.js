@@ -1,5 +1,17 @@
 'use strict';
-const enginePartsBase=new URL('engine/',document.currentScript.src);
+const enginePartsBase=new URL('engine/',document.currentScript.src||
+  new URL(document.documentElement.dataset.browser,document.baseURI));
+function warmWhenVisible(start){
+  const connection=navigator.connection;
+  if(connection?.saveData||['slow-2g','2g'].includes(connection?.effectiveType))return;
+  function schedule(){
+    if(document.hidden){
+      document.addEventListener('visibilitychange',schedule,{once:true});return;
+    }
+    setTimeout(()=>{if(!document.hidden)start();},450);
+  }
+  schedule();
+}
 function fetchPart(url,onBytes,signal){
   return new Promise((resolve,reject)=>{
     const xhr=new XMLHttpRequest();
@@ -8,7 +20,7 @@ function fetchPart(url,onBytes,signal){
     let timer,lastBytes=0;
     const watch=()=>{
       clearTimeout(timer);
-      timer=setTimeout(()=>xhr.abort(),30000);
+      timer=setTimeout(()=>xhr.abort(),lastBytes?30000:15000);
     };
     xhr.onprogress=e=>{
       if(e.loaded>lastBytes){lastBytes=e.loaded;watch();}
@@ -16,7 +28,7 @@ function fetchPart(url,onBytes,signal){
     };
     const fail=()=>reject(Error('计算组件下载中断，请再次点击重试。'));
     xhr.onerror=fail;
-    xhr.onabort=()=>reject(Error('连续 30 秒未收到组件数据。可再次点击重试，已缓存的组件会复用；已保存本机版时，也可直接打开本机版。'));
+    xhr.onabort=()=>reject(Error('等待组件数据超时。可再次点击重试，已缓存的组件会复用；已保存本机版时，也可直接打开本机版。'));
     const abort=()=>xhr.abort();
     signal?.addEventListener('abort',abort,{once:true});
     xhr.onloadend=()=>{clearTimeout(timer);signal?.removeEventListener('abort',abort);};
@@ -54,17 +66,21 @@ async function loadEngineParts(){
         }
       }
     }catch{}
-    let blob;
-    try{blob=await fetchPart(url,n=>progress(name,Math.min(n,part.size)));}
-    catch{
-      progressListener?.('下载暂时中断，正在重新连接。已完成的组件会保留。');
-      blob=await fetchPart(url,n=>progress(name,Math.min(n,part.size)));
+    for(let attempt=0;attempt<3;attempt++){
+      try{
+        const src=attempt?url+'?retry='+attempt:url;
+        const blob=await fetchPart(src,n=>progress(name,Math.min(n,part.size)));
+        if(blob.size!==part.size)throw Error('计算组件下载不完整，请重试。');
+        const data=await unpack(blob);
+        progress(name,part.size);
+        try{await cache?.put(url,new Response(blob));}catch{}
+        return [name,new Uint8Array(data)];
+      }catch(error){
+        if(attempt===2)throw error;
+        progressListener?.('正在重新下载 '+name+'，其余组件会保留。');
+        await new Promise(resolve=>setTimeout(resolve,300*(attempt+1)));
+      }
     }
-    if(blob.size!==part.size)throw Error('计算组件下载不完整，请重试。');
-    const data=await unpack(blob);
-    progress(name,part.size);
-    try{await cache?.put(url,new Response(blob));}catch{}
-    return [name,new Uint8Array(data)];
   }));
   const failure=results.find(item=>item.status==='rejected');
   if(failure)throw failure.reason;

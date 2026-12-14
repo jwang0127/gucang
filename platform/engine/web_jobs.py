@@ -1,11 +1,7 @@
-from copy import copy
 from datetime import date,datetime
 from decimal import Decimal
 import json
 from pathlib import Path
-from openpyxl import Workbook
-from openpyxl.styles import Font,PatternFill
-from openpyxl.utils import get_column_letter,range_boundaries
 import amazon
 import tiktok
 
@@ -48,40 +44,20 @@ def prepare_job(mode,files,progress=None,fee_accounts=None):
     data['templateProfile']=base
     return data
 
-def write_amazon(commands,data,dest,fee_accounts=None):
-    wb=Workbook();wb.remove(wb.active)
-    for kind,name,*args in commands:
-        if kind=='sheet':
-            wb.create_sheet(name);continue
-        ws=wb[name]
-        if kind=='write':
-            r,c,rows=args
-            for i,row in enumerate(rows,r):
-                for j,v in enumerate(row,c):
-                    if v is not None:tiktok.safe_cell(ws,i,j,v)
-            continue
-        if kind=='widths':
-            for i,w in enumerate(args[0],1):ws.column_dimensions[get_column_letter(i)].width=w
-            continue
-        if kind=='freeze':
-            ws.freeze_panes='A'+str(args[0]+1);continue
-        addr=args[0]
-        lo,top,hi,bottom=range_boundaries(addr)
-        if top>bottom or lo>hi:continue
-        if kind=='formulas':
-            for i,line in enumerate(args[1],top):
-                for j,v in enumerate(line,lo):ws.cell(i,j).value=v
-            continue
-        if kind=='width':
-            ws.column_dimensions[get_column_letter(lo)].width=args[1];continue
-        for row in ws.iter_rows(min_row=top,max_row=bottom,min_col=lo,max_col=hi):
-            for cell in row:
-                if kind=='format':cell.number_format=args[1]
-                elif kind in ('fill','band'):
-                    cell.fill=PatternFill('solid',fgColor='214D49' if kind=='band' else args[1].lstrip('#'))
-                    if kind=='band':cell.font=Font(name='Microsoft YaHei',bold=True,color='FFFFFF')
-                elif kind=='bold':
-                    f=copy(cell.font);f.bold=args[1];cell.font=f
-        if kind=='band':ws.row_dimensions[top].height=23
+def export_amazon(data, fee_accounts, keep_profile):
     from amazon_template import write
-    return write(data, dest, extra=wb, fee_accounts=fee_accounts)
+    from amazon_maintenance import export
+    label = 'Amazon（'+data['site']+'）'
+    period = data['month'][:7]
+    dest = Path('/job')/(label+period.replace('-','.')+' OK.xlsx')
+    maintenance = dest.with_name(label+' '+period+' 映射与分摊维护表.xlsx')
+    review = write(data, dest, fee_accounts=fee_accounts)
+    export(data, maintenance)
+    # Keep the full transaction and audit data in Python. Only small metadata crosses to JS.
+    order_col = data['fields'].index('order id')
+    return json.dumps(dict(file=str(dest),maintenancePath=str(maintenance),month=period,
+        templateProfile=data['templateProfile'] if keep_profile else None,
+        orderIds=list(dict.fromkeys(str(row[order_col]) for row in data['rawRows'] if row[order_col])),
+        summary=f"{period} · {len(data['rawRows'])} 条结算明细",
+        total=f"{data['currency']} {data['totals'][0]:.2f}",review=review),
+        default=json_value,ensure_ascii=False)

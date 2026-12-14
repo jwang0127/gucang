@@ -9,6 +9,10 @@
 
 修改 Python 计算代码后，使用包含 openpyxl 3.1.5、et_xmlfile 2.0.0 和 pypdf 6.21.4 的 Python 环境运行 `python build.py`，更新浏览器计算包。页面样式和交互在 `app/browser/` 下维护。
 
+## 页面构建
+
+首页与平台页的源文件分别是 `index.template.html` 和 `platform/index.template.html`。修改界面脚本或样式后运行 `python build_pages.py`，生成两个包含界面样式、脚本和内容安全策略哈希的 `index.html`。不要直接编辑生成页。修改平台计算逻辑请运行 `python platform/build.py`，修改谷仓计算逻辑请运行 `python build.py`，两者都会重新生成界面。平台计算包按内容哈希缓存，旧的 `platform/startup.js` 仅供浏览器缓存中的历史页面使用。
+
 ## 平台月结
 
 库存页的「飞书凭证核对」可导入样机申请统计、全平台退货管理两个视图的 Excel 或 UTF-8 CSV。逐单对照按完整订单号、参考号和运单查找登记，显示两张表各自的来源行。多行匹配保留全部候选。实收、上架和数量差仍由仓库凭证计算。自动核对通过本机已登录的飞书账号查证。
