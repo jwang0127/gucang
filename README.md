@@ -11,7 +11,7 @@
 
 ## 页面构建
 
-首页与平台页的源文件分别是 `index.template.html` 和 `platform/index.template.html`。修改界面脚本或样式后运行 `python build_pages.py`，生成两个包含界面样式、脚本和内容安全策略哈希的 `index.html`。不要直接编辑生成页。修改平台计算逻辑请运行 `python platform/build.py`，修改谷仓计算逻辑请运行 `python build.py`，两者都会重新生成界面。平台计算包按内容哈希缓存，旧的 `platform/startup.js` 仅供浏览器缓存中的历史页面使用。
+首页与平台页的源文件分别是 `index.template.html` 和 `platform/index.template.html`。修改界面脚本或样式后运行 `python build_pages.py`，生成两个包含界面样式、脚本和内容安全策略哈希的 `index.html`。不要直接编辑生成页。修改平台计算逻辑请运行 `python platform/build.py`，修改谷仓计算逻辑请运行 `python build.py`，两者都会重新生成界面。在线平台页使用 `platform/platform.bin`，离线使用 `platform/app-data.js`。平台计算包按内容哈希缓存，旧的 `platform/startup.js` 仅供浏览器缓存中的历史页面使用。
 
 ## 平台月结
 

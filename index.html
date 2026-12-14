@@ -2,7 +2,7 @@
 <html lang="zh-CN" data-browser="app/browser/" data-engine="app/browser/engine-data.js?v=fee-accounts-4">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-ct5fz68uv3Z/0tRomIc9ZicuIAvfoTuJpjcu3wLdQ6A=' 'self' file: 'wasm-unsafe-eval'; worker-src blob:; style-src 'sha256-WT+UfdKslbprtaX6oI9iagXl0j92HqeXXVDOjLNh2g0=' 'self' file:; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-qB8o0hfVL36uSaph6x2kZlyMRSXl1o94oafaQM6Wjuk=' 'self' file: 'wasm-unsafe-eval'; worker-src blob:; style-src 'sha256-myywUcRYlJs50CRRHvqxBTJ7z31UcjG+k88XfJyVg8I=' 'self' file:; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
   <title>月结 · 谷仓费用合并</title><style>:root {
   color-scheme:light;
   --ink:#1c2332;
@@ -1004,6 +1004,20 @@ footer.rail { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 16px
 }
 @media (prefers-reduced-motion: no-preference) {
   .primary, .file-choice, .bill-choices label { transition: border-color 150ms, background-color 150ms; }
+}
+
+.intro:has(+ .quick-guide), .shell > .heading:has(+ .quick-guide) { padding-bottom: 18px; }
+details.quick-guide { padding: 0; margin: 0 0 22px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+details.quick-guide > summary { width: 100%; box-sizing: border-box; gap: 12px; display: flex; align-items: center; justify-content: space-between; min-height: 40px; padding: 0 16px; color: var(--accent); font-size: 14px; font-weight: 650; cursor: pointer; list-style: none; }
+.quick-guide > summary::-webkit-details-marker { display: none; }
+.quick-guide > summary::after { content: '展开 ＋'; font-size: 12px; color: var(--muted); font-weight: 500; }
+.quick-guide[open] > summary::after { content: '收起 －'; }
+.quick-guide ol { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 18px; counter-reset: step; list-style: none; padding: 0 16px 14px; margin: 0; }
+.quick-guide li { display: flex; gap: 9px; margin: 0; padding: 0; color: #3d4961; font-size: 13px; line-height: 1.65; }
+.quick-guide li::before { flex: 0 0 21px; height: 21px; background: #eef2ff; border-radius: 50%; color: #2849d8; font-size: 12px; text-align: center; line-height: 21px; font-weight: 700; counter-increment: step; content: counter(step); }
+@media(max-width: 820px) {
+  .quick-guide ol { grid-template-columns: 1fr; gap: 9px; }
+  details.quick-guide > summary { min-height: 44px; }
 }</style>
 
 </head>
@@ -1018,6 +1032,7 @@ footer.rail { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 16px
 
   <section id="fee" aria-labelledby="feeTitle">
     <header class="intro"><div class="heading-copy"><h1 id="feeTitle">谷仓费用合并</h1><p>按账期合并费用，按币种核对发票。</p></div><span class="local-notice">文件仅在当前浏览器中处理</span></header>
+    <details class="quick-guide" open><summary>操作指引</summary><ol><li>导入同一账期的账单和发票，可直接选择整月文件夹。</li><li>按 SKU 分摊时补充业务单据，再生成费用工作簿。</li><li>核对发票金额和币种，下载后查看「归属复核」和「待确认」。</li></ol></details>
     <div class="layout"><div class="work">
       <h2>导入月度账单</h2>
       <div class="bill-picker"><i class="upload-folder" aria-hidden="true"></i><div class="pick-copy"><strong>原始账单与发票</strong><small>把账单和发票直接拖到这里即可读取。支持谷仓原始 ZIP、Excel 和 PDF。</small></div>
@@ -1052,6 +1067,7 @@ footer.rail { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 16px
   </section>
   <section id="stock" hidden aria-labelledby="stockTitle">
     <header class="intro"><div class="heading-copy"><h1 id="stockTitle">谷仓库存核对</h1><p>入库、发货和退货按业务单统计。库存动态按单号、物理仓和 SKU 交叉核对，差异可追到双方原表行。</p></div><span class="local-notice">核对文件在本机处理</span></header>
+    <details class="quick-guide" open><summary>操作指引</summary><ol><li>选好月份。自动核对请点「交给 Codex 核对」，在对话中提供 FOB 清单。</li><li>手动核对请导入期末库存、库存动态、订单、退货和入库单五类文件。</li><li>生成报告后按单号查差异，结合样机申请、客服退货登记和上架流水复核。</li></ol></details>
     <div class="layout"><div class="work"><div class="month-row"><label for="month">核对月份</label><input id="month" type="month"></div>
     <section class="stock-launch" aria-label="自动核对"><div><strong>自动核对</strong><p>在 Codex 核对对话中提供本期 FOB 清单。Codex 使用内置浏览器从谷仓取数，并在对话中交付库存、各平台底稿和售后差异。</p></div><button id="launchStock" class="primary" type="button">交给 Codex 核对</button><p id="launchStatus" role="status" aria-live="polite"></p></section>
     <h2 class="manual-stock-title">手动核对</h2>
@@ -1392,6 +1408,50 @@ function fetchPart(url,onBytes,signal){
     xhr.send();watch();
   });
 }
+// Resume interrupted binary downloads at the last received byte. A server
+// without Range support can return a fresh 200; never concatenate two copies.
+async function downloadBinary(url,size,report){
+  const chunks=[];
+  let offset=0,failures=0;
+  while(offset<size){
+    const start=offset;
+    const controller=new AbortController();
+    let timer;
+    const watch=ms=>{
+      clearTimeout(timer);
+      timer=setTimeout(()=>controller.abort(),ms);
+    };
+    try{
+      watch(20000);
+      const headers=start?{Range:'bytes='+start+'-'}:{};
+      const src=failures?url+(url.includes('?')?'&':'?')+'retry='+failures:url;
+      const response=await fetch(src,{headers,signal:controller.signal});
+      if(response.status===206){
+        const range=response.headers.get('Content-Range')||'';
+        if(!range.startsWith('bytes '+start+'-')||!range.endsWith('/'+size))throw Error('下载位置不符');
+      }else if(response.status===200){
+        chunks.length=0;offset=0;
+      }else throw Error('HTTP '+response.status);
+      const reader=response.body.getReader();
+      for(;;){
+        watch(18000);
+        const {done,value}=await reader.read();
+        if(done)break;
+        if(offset+value.length>size)throw Error('组件大小不符');
+        chunks.push(value);offset+=value.length;report(offset);
+      }
+      if(offset!==size)throw Error('下载未完成');
+    }catch(error){
+      controller.abort();
+      if(offset===size)break;
+      if(offset>start)failures=0;
+      if(++failures>3)throw Error('网络中断，计算组件未能下载完成。请重试或打开离线版。');
+      progressListener?.('正在重新连接，保留已下载的计算组件…');
+      await new Promise(resolve=>setTimeout(resolve,300*failures));
+    }finally{clearTimeout(timer);}
+  }
+  return new Blob(chunks);
+}
 const canLoadParts=()=>location.protocol!=='file:'&&globalThis.gcEngineParts&&typeof DecompressionStream==='function';
 let partsPromise,partsMessage='',progressListener;
 async function loadEngineParts(){
@@ -1422,21 +1482,11 @@ async function loadEngineParts(){
         }
       }
     }catch{}
-    for(let attempt=0;attempt<3;attempt++){
-      try{
-        const src=attempt?url+'?retry='+attempt:url;
-        const blob=await fetchPart(src,n=>progress(name,Math.min(n,part.size)));
-        if(blob.size!==part.size)throw Error('计算组件下载不完整，请重试。');
-        const data=await unpack(blob);
-        progress(name,part.size);
-        try{await cache?.put(url,new Response(blob));}catch{}
-        return [name,new Uint8Array(data)];
-      }catch(error){
-        if(attempt===2)throw error;
-        progressListener?.('正在重新下载 '+name+'，其余组件会保留。');
-        await new Promise(resolve=>setTimeout(resolve,300*(attempt+1)));
-      }
-    }
+    const blob=await downloadBinary(url,part.size,n=>progress(name,n));
+    const data=await unpack(blob);
+    progress(name,part.size);
+    try{await cache?.put(url,new Response(blob));}catch{}
+    return [name,new Uint8Array(data)];
   }));
   const failure=results.find(item=>item.status==='rejected');
   if(failure)throw failure.reason;

@@ -10,8 +10,11 @@ ROOT = Path(__file__).resolve().parent
 def build_page(folder):
     html = (folder/'index.template.html').read_text('utf8')
     if 'ARCHIVE_VERSION' in html:
-        digest = hashlib.sha256((folder/'app-data.js').read_bytes()).hexdigest()
-        html = html.replace('ARCHIVE_VERSION',digest)
+        wrapper = (folder/'app-data.js').read_text('ascii')
+        archive = base64.b64decode(wrapper.split("'")[1],validate=True)
+        (folder/'platform.bin').write_bytes(archive)
+        digest = hashlib.sha256(archive).hexdigest()
+        html = html.replace('ARCHIVE_VERSION',digest).replace('ARCHIVE_BYTES',str(len(archive)))
     for element,pattern,sep in (
             ('style', r'<link rel="stylesheet" href="([^"?]+)(?:\?[^"]*)?">', '\n'),
             ('script', r'<script src="([^"?]+)(?:\?[^"]*)?"></script>', '\n;\n')):

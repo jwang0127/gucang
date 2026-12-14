@@ -17,6 +17,7 @@
 
   <section id="fee" aria-labelledby="feeTitle">
     <header class="intro"><div class="heading-copy"><h1 id="feeTitle">谷仓费用合并</h1><p>按账期合并费用，按币种核对发票。</p></div><span class="local-notice">文件仅在当前浏览器中处理</span></header>
+    <details class="quick-guide" open><summary>操作指引</summary><ol><li>导入同一账期的账单和发票，可直接选择整月文件夹。</li><li>按 SKU 分摊时补充业务单据，再生成费用工作簿。</li><li>核对发票金额和币种，下载后查看「归属复核」和「待确认」。</li></ol></details>
     <div class="layout"><div class="work">
       <h2>导入月度账单</h2>
       <div class="bill-picker"><i class="upload-folder" aria-hidden="true"></i><div class="pick-copy"><strong>原始账单与发票</strong><small>把账单和发票直接拖到这里即可读取。支持谷仓原始 ZIP、Excel 和 PDF。</small></div>
@@ -51,6 +52,7 @@
   </section>
   <section id="stock" hidden aria-labelledby="stockTitle">
     <header class="intro"><div class="heading-copy"><h1 id="stockTitle">谷仓库存核对</h1><p>入库、发货和退货按业务单统计。库存动态按单号、物理仓和 SKU 交叉核对，差异可追到双方原表行。</p></div><span class="local-notice">核对文件在本机处理</span></header>
+    <details class="quick-guide" open><summary>操作指引</summary><ol><li>选好月份。自动核对请点「交给 Codex 核对」，在对话中提供 FOB 清单。</li><li>手动核对请导入期末库存、库存动态、订单、退货和入库单五类文件。</li><li>生成报告后按单号查差异，结合样机申请、客服退货登记和上架流水复核。</li></ol></details>
     <div class="layout"><div class="work"><div class="month-row"><label for="month">核对月份</label><input id="month" type="month"></div>
     <section class="stock-launch" aria-label="自动核对"><div><strong>自动核对</strong><p>在 Codex 核对对话中提供本期 FOB 清单。Codex 使用内置浏览器从谷仓取数，并在对话中交付库存、各平台底稿和售后差异。</p></div><button id="launchStock" class="primary" type="button">交给 Codex 核对</button><p id="launchStatus" role="status" aria-live="polite"></p></section>
     <h2 class="manual-stock-title">手动核对</h2>

@@ -1,6 +1,6 @@
 <!doctype html>
-<html data-archive="0b83253f2da072630ac4306c39d5f7c8ba3202333a7c853151fc62b8c42b5844" lang="zh-CN" data-browser="../app/browser/"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-9uIdPemiWdubkCRGfsJCkW50h6WMFb0LvnpNysRs2yM=' 'self' file: 'wasm-unsafe-eval'; worker-src blob:; style-src 'sha256-kLQjddmPjQ20tueNtdUktgIYm4r1Tp6+4Yx+0RJ5kJw=' 'self' file:; connect-src 'self'; img-src 'self' data:">
+<html data-archive="af3d3bbbd0e068d0393864f40da848b854915bb01ba0cb1614fa129336889c96" data-bytes="186524" lang="zh-CN" data-browser="../app/browser/"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-s2mayDNwdXEs8IQKudyO8JEaiVAOmVYFEVfOf1IC0VY=' 'self' file: 'wasm-unsafe-eval'; worker-src blob:; style-src 'sha256-OcROSENhPrJ7cpHEqMriCBg/Htmg2yXeP7VvZbI5ShY=' 'self' file:; connect-src 'self'; img-src 'self' data:">
 <title>月结 · Amazon 美国站</title>
 <style>:root {
   color-scheme:light;
@@ -1028,6 +1028,20 @@ footer.rail { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 16px
 }
 @media (prefers-reduced-motion: no-preference) {
   .primary, .file-choice, .bill-choices label { transition: border-color 150ms, background-color 150ms; }
+}
+
+.intro:has(+ .quick-guide), .shell > .heading:has(+ .quick-guide) { padding-bottom: 18px; }
+details.quick-guide { padding: 0; margin: 0 0 22px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+details.quick-guide > summary { width: 100%; box-sizing: border-box; gap: 12px; display: flex; align-items: center; justify-content: space-between; min-height: 40px; padding: 0 16px; color: var(--accent); font-size: 14px; font-weight: 650; cursor: pointer; list-style: none; }
+.quick-guide > summary::-webkit-details-marker { display: none; }
+.quick-guide > summary::after { content: '展开 ＋'; font-size: 12px; color: var(--muted); font-weight: 500; }
+.quick-guide[open] > summary::after { content: '收起 －'; }
+.quick-guide ol { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 18px; counter-reset: step; list-style: none; padding: 0 16px 14px; margin: 0; }
+.quick-guide li { display: flex; gap: 9px; margin: 0; padding: 0; color: #3d4961; font-size: 13px; line-height: 1.65; }
+.quick-guide li::before { flex: 0 0 21px; height: 21px; background: #eef2ff; border-radius: 50%; color: #2849d8; font-size: 12px; text-align: center; line-height: 21px; font-weight: 700; counter-increment: step; content: counter(step); }
+@media(max-width: 820px) {
+  .quick-guide ol { grid-template-columns: 1fr; gap: 9px; }
+  details.quick-guide > summary { min-height: 44px; }
 }</style>
 </head>
 <body>
@@ -1038,6 +1052,7 @@ footer.rail { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 16px
 <main id="main-content" tabindex="-1" class="rail">
 
 <header class="intro"><div class="heading-copy"><h1 id="formTitle">Amazon 月结</h1><p id="periodHint"></p></div><span class="local-notice">文件仅在当前浏览器中处理</span></header>
+<details class="quick-guide" open><summary>操作指引</summary><ol id="guideSteps"></ol></details>
 <div class="layout"><form class="work" id="monthly"><div class="file-heading"><h2>导入结算资料</h2><span id="fileCount" aria-live="polite"></span></div>
 <p id="startupNotice" role="status">正在加载月结表单。如长时间未出现文件选择框，请刷新本页。</p><div id="files"></div>
 <div class="fee-mapping" role="group" aria-label="销售费用科目映射">
@@ -1352,6 +1367,50 @@ function fetchPart(url,onBytes,signal){
     xhr.send();watch();
   });
 }
+// Resume interrupted binary downloads at the last received byte. A server
+// without Range support can return a fresh 200; never concatenate two copies.
+async function downloadBinary(url,size,report){
+  const chunks=[];
+  let offset=0,failures=0;
+  while(offset<size){
+    const start=offset;
+    const controller=new AbortController();
+    let timer;
+    const watch=ms=>{
+      clearTimeout(timer);
+      timer=setTimeout(()=>controller.abort(),ms);
+    };
+    try{
+      watch(20000);
+      const headers=start?{Range:'bytes='+start+'-'}:{};
+      const src=failures?url+(url.includes('?')?'&':'?')+'retry='+failures:url;
+      const response=await fetch(src,{headers,signal:controller.signal});
+      if(response.status===206){
+        const range=response.headers.get('Content-Range')||'';
+        if(!range.startsWith('bytes '+start+'-')||!range.endsWith('/'+size))throw Error('下载位置不符');
+      }else if(response.status===200){
+        chunks.length=0;offset=0;
+      }else throw Error('HTTP '+response.status);
+      const reader=response.body.getReader();
+      for(;;){
+        watch(18000);
+        const {done,value}=await reader.read();
+        if(done)break;
+        if(offset+value.length>size)throw Error('组件大小不符');
+        chunks.push(value);offset+=value.length;report(offset);
+      }
+      if(offset!==size)throw Error('下载未完成');
+    }catch(error){
+      controller.abort();
+      if(offset===size)break;
+      if(offset>start)failures=0;
+      if(++failures>3)throw Error('网络中断，计算组件未能下载完成。请重试或打开离线版。');
+      progressListener?.('正在重新连接，保留已下载的计算组件…');
+      await new Promise(resolve=>setTimeout(resolve,300*failures));
+    }finally{clearTimeout(timer);}
+  }
+  return new Blob(chunks);
+}
 const canLoadParts=()=>location.protocol!=='file:'&&globalThis.gcEngineParts&&typeof DecompressionStream==='function';
 let partsPromise,partsMessage='',progressListener;
 async function loadEngineParts(){
@@ -1382,21 +1441,11 @@ async function loadEngineParts(){
         }
       }
     }catch{}
-    for(let attempt=0;attempt<3;attempt++){
-      try{
-        const src=attempt?url+'?retry='+attempt:url;
-        const blob=await fetchPart(src,n=>progress(name,Math.min(n,part.size)));
-        if(blob.size!==part.size)throw Error('计算组件下载不完整，请重试。');
-        const data=await unpack(blob);
-        progress(name,part.size);
-        try{await cache?.put(url,new Response(blob));}catch{}
-        return [name,new Uint8Array(data)];
-      }catch(error){
-        if(attempt===2)throw error;
-        progressListener?.('正在重新下载 '+name+'，其余组件会保留。');
-        await new Promise(resolve=>setTimeout(resolve,300*(attempt+1)));
-      }
-    }
+    const blob=await downloadBinary(url,part.size,n=>progress(name,n));
+    const data=await unpack(blob);
+    progress(name,part.size);
+    try{await cache?.put(url,new Response(blob));}catch{}
+    return [name,new Uint8Array(data)];
   }));
   const failure=results.find(item=>item.status==='rejected');
   if(failure)throw failure.reason;
@@ -1499,7 +1548,7 @@ const platforms={
     ['refund','本期第三方网关退款登记','.xlsx,.csv'],
     ['payout','新增打款登记或累计打款汇总','.xlsx,.csv'],
     ['bank','银行实收（批次标识、银行到账日期、银行实收HKD）','.xlsx,.csv'] ]},
-  walmart:{title:'Walmart',hint:'每次处理一个付款日。选择同日的结算明细 CSV 和结算单 PDF，支持标准版及 v1；有上期退货运费结转时，补充上期 CSV。',required:[
+  walmart:{title:'Walmart',hint:'每次处理一个付款日，支持标准版及 v1 版账单。',required:[
     ['csv','本期结算明细 CSV（标准版 / v1）','.csv'],['pdf','本期结算单 PDF','.pdf']],optional:[
     ['prior','形成期初负余额的上期调整 CSV','.csv']]},
   amazon:{title:'Amazon',hint:'按交易 CSV 的入账日期确定月份，并核对 PDF 账期。',required:[
@@ -1553,6 +1602,26 @@ for(const [key,region,currency] of [['shopify-us','美国站','USD'],['shopify-c
   contents[key]=[['订单明细与汇总','按 SKU 拆分套餐、分摊折扣，并按上期审核结果处理补入订单和跨期退款。'],
                  ['网关对账（'+currency+'）',region==='加拿大站'?'分别核对 CAD 交易和 USD 结算，列出当月争议流水。':'核对 USD 收款、未匹配流水、争议及汇率差。'],
                  ['审核与结转','下载草稿，在 Excel 审核「收入确认」等字段。随后选择“审核后生成定稿”，重新计算凭证并下载下月快照。']];
+}
+const guides={
+  tiktok:['上传本月 income 收入账单。','核对跨月付款时补相邻月份账单，有订单、退货或实收流水可一起上传。','点击生成并下载 Excel，按付款 ID 核对金额，再看页面的待解决问题。'],
+  walmart:['选择同一付款日的结算明细 CSV 和结算单 PDF。','有上期负余额时补上期 CSV。识别失败可手填期初余额、备用金和付款额。','生成工作簿，核对平台打款、上期结转和本期退货运费。'],
+  kickstarter:['选结账月份，上传本期完整 Backer Report 和上月定稿。首次使用可勾选「首次建账」。','按需补充仓库发货明细、退款登记、平台打款和银行实收。','生成工作簿，先查发货差异与收款，再核对收入确认月份。']
+};
+for(const [key,[region,currency,language]] of Object.entries(amazonSites)){
+  guides[key]=[
+    '上传'+region+'同月的'+language+'交易 CSV 和汇总 PDF（'+currency+'）。',
+    '可补充订单或售后资料，再点「生成月结工作簿」。',
+    '下载 Excel 核对 PDF 和待解决问题。需补映射时，填好本站维护表再回传。'
+  ];
+  platforms[key].hint='按交易入账日期归月，使用 '+currency+' 结算。'+(key==='amazon'?'北美订单按销售站点筛选。':'美区单价仅用于组合分摊，不换汇。');
+}
+for(const key of ['shopify-us','shopify-ca']){
+  guides[key]=[
+    '上传本站本期工作簿及往月定稿或快照。首次使用可勾选「首次建账」。',
+    '生成并下载草稿，在 Excel 中审核收入确认和'+(key==='shopify-ca'?' CAD 交易、USD 结算。':' USD 收款。'),
+    '选择「审核后生成定稿」，上传已审核的草稿，下载定稿和下月结转快照。'
+  ];
 }
 function finalizing(key){return isShopify(key)&&$(key+'-final').checked;}
 const results=new Map();
@@ -1665,6 +1734,9 @@ function showPlatform(next){
   }
   document.title='月结 · '+cfg.title+(mode==='kickstarter'||isShopify(mode)||isAmazon(mode)?'':' 美国站');
   $('formTitle').textContent=cfg.title+' 月结';$('periodHint').textContent=cfg.hint;
+  $('guideSteps').replaceChildren(...guides[mode].map(text=>{
+    const item=document.createElement('li');item.textContent=text;return item;
+  }));
   $('contents').replaceChildren();
   for(const [title,detail] of contents[mode]){
     const dt=document.createElement('dt'),dd=document.createElement('dd');
@@ -1865,38 +1937,33 @@ function coreAssets(){
 let archivePromise;
 async function readArchive(){
   const version=document.documentElement.dataset.archive;
-  const url=new URL('app-data.js?v='+version,document.baseURI),cacheKey=url.href;
+  const offline='app-data.js?v='+version;
   if(location.protocol==='file:'||!globalThis.crypto?.subtle){
-    await loadScript(url.href);
+    await loadScript(offline);
     return;
   }
+  const url=new URL('platform.bin?v='+version,document.baseURI).href;
   // Cache only reviewed application code, never the user's files.
   async function extract(blob){
     const bytes=await blob.arrayBuffer();
     const digest=await crypto.subtle.digest('SHA-256',bytes);
     const hash=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
-    const body=new TextDecoder().decode(bytes),prefix="globalThis.platformArchive='";
-    if(hash!==version||!body.startsWith(prefix)||!body.endsWith("';")){
-      throw Error('平台组件版本不一致，请刷新页面重试。');
-    }
-    globalThis.platformArchive=body.slice(prefix.length,-2);
+    if(hash!==version)throw Error('平台组件版本不一致，请刷新页面重试。');
+    globalThis.platformArchive=new Uint8Array(bytes);
   }
   let cache;
   try{
     cache=await caches.open('gucang-platform-v1');
-    const hit=await cache.match(url.href);
+    const hit=await cache.match(url);
     if(hit){await extract(await hit.blob());return;}
   }catch{}
-  for(let attempt=0;attempt<2;attempt++){
-    try{
-      const blob=await fetchPart(url,()=>{});
-      await extract(blob);
-      try{await cache?.put(cacheKey,new Response(blob));}catch{}
-      return;
-    }catch(error){
-      if(attempt)throw error;
-      url.searchParams.set('retry','1');
-    }
+  try{
+    const blob=await downloadBinary(url,Number(document.documentElement.dataset.bytes),()=>{});
+    await extract(blob);
+    try{await cache?.put(url,new Response(blob));}catch{}
+  }catch(error){
+    console.warn(error.message);
+    await loadScript(offline);
   }
 }
 function pageAssets(){

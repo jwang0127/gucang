@@ -9,7 +9,7 @@ const platforms={
     ['refund','本期第三方网关退款登记','.xlsx,.csv'],
     ['payout','新增打款登记或累计打款汇总','.xlsx,.csv'],
     ['bank','银行实收（批次标识、银行到账日期、银行实收HKD）','.xlsx,.csv'] ]},
-  walmart:{title:'Walmart',hint:'每次处理一个付款日。选择同日的结算明细 CSV 和结算单 PDF，支持标准版及 v1；有上期退货运费结转时，补充上期 CSV。',required:[
+  walmart:{title:'Walmart',hint:'每次处理一个付款日，支持标准版及 v1 版账单。',required:[
     ['csv','本期结算明细 CSV（标准版 / v1）','.csv'],['pdf','本期结算单 PDF','.pdf']],optional:[
     ['prior','形成期初负余额的上期调整 CSV','.csv']]},
   amazon:{title:'Amazon',hint:'按交易 CSV 的入账日期确定月份，并核对 PDF 账期。',required:[
@@ -63,6 +63,26 @@ for(const [key,region,currency] of [['shopify-us','美国站','USD'],['shopify-c
   contents[key]=[['订单明细与汇总','按 SKU 拆分套餐、分摊折扣，并按上期审核结果处理补入订单和跨期退款。'],
                  ['网关对账（'+currency+'）',region==='加拿大站'?'分别核对 CAD 交易和 USD 结算，列出当月争议流水。':'核对 USD 收款、未匹配流水、争议及汇率差。'],
                  ['审核与结转','下载草稿，在 Excel 审核「收入确认」等字段。随后选择“审核后生成定稿”，重新计算凭证并下载下月快照。']];
+}
+const guides={
+  tiktok:['上传本月 income 收入账单。','核对跨月付款时补相邻月份账单，有订单、退货或实收流水可一起上传。','点击生成并下载 Excel，按付款 ID 核对金额，再看页面的待解决问题。'],
+  walmart:['选择同一付款日的结算明细 CSV 和结算单 PDF。','有上期负余额时补上期 CSV。识别失败可手填期初余额、备用金和付款额。','生成工作簿，核对平台打款、上期结转和本期退货运费。'],
+  kickstarter:['选结账月份，上传本期完整 Backer Report 和上月定稿。首次使用可勾选「首次建账」。','按需补充仓库发货明细、退款登记、平台打款和银行实收。','生成工作簿，先查发货差异与收款，再核对收入确认月份。']
+};
+for(const [key,[region,currency,language]] of Object.entries(amazonSites)){
+  guides[key]=[
+    '上传'+region+'同月的'+language+'交易 CSV 和汇总 PDF（'+currency+'）。',
+    '可补充订单或售后资料，再点「生成月结工作簿」。',
+    '下载 Excel 核对 PDF 和待解决问题。需补映射时，填好本站维护表再回传。'
+  ];
+  platforms[key].hint='按交易入账日期归月，使用 '+currency+' 结算。'+(key==='amazon'?'北美订单按销售站点筛选。':'美区单价仅用于组合分摊，不换汇。');
+}
+for(const key of ['shopify-us','shopify-ca']){
+  guides[key]=[
+    '上传本站本期工作簿及往月定稿或快照。首次使用可勾选「首次建账」。',
+    '生成并下载草稿，在 Excel 中审核收入确认和'+(key==='shopify-ca'?' CAD 交易、USD 结算。':' USD 收款。'),
+    '选择「审核后生成定稿」，上传已审核的草稿，下载定稿和下月结转快照。'
+  ];
 }
 function finalizing(key){return isShopify(key)&&$(key+'-final').checked;}
 const results=new Map();
@@ -175,6 +195,9 @@ function showPlatform(next){
   }
   document.title='月结 · '+cfg.title+(mode==='kickstarter'||isShopify(mode)||isAmazon(mode)?'':' 美国站');
   $('formTitle').textContent=cfg.title+' 月结';$('periodHint').textContent=cfg.hint;
+  $('guideSteps').replaceChildren(...guides[mode].map(text=>{
+    const item=document.createElement('li');item.textContent=text;return item;
+  }));
   $('contents').replaceChildren();
   for(const [title,detail] of contents[mode]){
     const dt=document.createElement('dt'),dd=document.createElement('dd');
@@ -375,38 +398,33 @@ function coreAssets(){
 let archivePromise;
 async function readArchive(){
   const version=document.documentElement.dataset.archive;
-  const url=new URL('app-data.js?v='+version,document.baseURI),cacheKey=url.href;
+  const offline='app-data.js?v='+version;
   if(location.protocol==='file:'||!globalThis.crypto?.subtle){
-    await loadScript(url.href);
+    await loadScript(offline);
     return;
   }
+  const url=new URL('platform.bin?v='+version,document.baseURI).href;
   // Cache only reviewed application code, never the user's files.
   async function extract(blob){
     const bytes=await blob.arrayBuffer();
     const digest=await crypto.subtle.digest('SHA-256',bytes);
     const hash=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
-    const body=new TextDecoder().decode(bytes),prefix="globalThis.platformArchive='";
-    if(hash!==version||!body.startsWith(prefix)||!body.endsWith("';")){
-      throw Error('平台组件版本不一致，请刷新页面重试。');
-    }
-    globalThis.platformArchive=body.slice(prefix.length,-2);
+    if(hash!==version)throw Error('平台组件版本不一致，请刷新页面重试。');
+    globalThis.platformArchive=new Uint8Array(bytes);
   }
   let cache;
   try{
     cache=await caches.open('gucang-platform-v1');
-    const hit=await cache.match(url.href);
+    const hit=await cache.match(url);
     if(hit){await extract(await hit.blob());return;}
   }catch{}
-  for(let attempt=0;attempt<2;attempt++){
-    try{
-      const blob=await fetchPart(url,()=>{});
-      await extract(blob);
-      try{await cache?.put(cacheKey,new Response(blob));}catch{}
-      return;
-    }catch(error){
-      if(attempt)throw error;
-      url.searchParams.set('retry','1');
-    }
+  try{
+    const blob=await downloadBinary(url,Number(document.documentElement.dataset.bytes),()=>{});
+    await extract(blob);
+    try{await cache?.put(url,new Response(blob));}catch{}
+  }catch(error){
+    console.warn(error.message);
+    await loadScript(offline);
   }
 }
 function pageAssets(){

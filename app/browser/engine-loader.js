@@ -36,6 +36,50 @@ function fetchPart(url,onBytes,signal){
     xhr.send();watch();
   });
 }
+// Resume interrupted binary downloads at the last received byte. A server
+// without Range support can return a fresh 200; never concatenate two copies.
+async function downloadBinary(url,size,report){
+  const chunks=[];
+  let offset=0,failures=0;
+  while(offset<size){
+    const start=offset;
+    const controller=new AbortController();
+    let timer;
+    const watch=ms=>{
+      clearTimeout(timer);
+      timer=setTimeout(()=>controller.abort(),ms);
+    };
+    try{
+      watch(20000);
+      const headers=start?{Range:'bytes='+start+'-'}:{};
+      const src=failures?url+(url.includes('?')?'&':'?')+'retry='+failures:url;
+      const response=await fetch(src,{headers,signal:controller.signal});
+      if(response.status===206){
+        const range=response.headers.get('Content-Range')||'';
+        if(!range.startsWith('bytes '+start+'-')||!range.endsWith('/'+size))throw Error('下载位置不符');
+      }else if(response.status===200){
+        chunks.length=0;offset=0;
+      }else throw Error('HTTP '+response.status);
+      const reader=response.body.getReader();
+      for(;;){
+        watch(18000);
+        const {done,value}=await reader.read();
+        if(done)break;
+        if(offset+value.length>size)throw Error('组件大小不符');
+        chunks.push(value);offset+=value.length;report(offset);
+      }
+      if(offset!==size)throw Error('下载未完成');
+    }catch(error){
+      controller.abort();
+      if(offset===size)break;
+      if(offset>start)failures=0;
+      if(++failures>3)throw Error('网络中断，计算组件未能下载完成。请重试或打开离线版。');
+      progressListener?.('正在重新连接，保留已下载的计算组件…');
+      await new Promise(resolve=>setTimeout(resolve,300*failures));
+    }finally{clearTimeout(timer);}
+  }
+  return new Blob(chunks);
+}
 const canLoadParts=()=>location.protocol!=='file:'&&globalThis.gcEngineParts&&typeof DecompressionStream==='function';
 let partsPromise,partsMessage='',progressListener;
 async function loadEngineParts(){
@@ -66,21 +110,11 @@ async function loadEngineParts(){
         }
       }
     }catch{}
-    for(let attempt=0;attempt<3;attempt++){
-      try{
-        const src=attempt?url+'?retry='+attempt:url;
-        const blob=await fetchPart(src,n=>progress(name,Math.min(n,part.size)));
-        if(blob.size!==part.size)throw Error('计算组件下载不完整，请重试。');
-        const data=await unpack(blob);
-        progress(name,part.size);
-        try{await cache?.put(url,new Response(blob));}catch{}
-        return [name,new Uint8Array(data)];
-      }catch(error){
-        if(attempt===2)throw error;
-        progressListener?.('正在重新下载 '+name+'，其余组件会保留。');
-        await new Promise(resolve=>setTimeout(resolve,300*(attempt+1)));
-      }
-    }
+    const blob=await downloadBinary(url,part.size,n=>progress(name,n));
+    const data=await unpack(blob);
+    progress(name,part.size);
+    try{await cache?.put(url,new Response(blob));}catch{}
+    return [name,new Uint8Array(data)];
   }));
   const failure=results.find(item=>item.status==='rejected');
   if(failure)throw failure.reason;

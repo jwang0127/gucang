@@ -268,3 +268,17 @@ footer.rail { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 16px
 @media (prefers-reduced-motion: no-preference) {
   .primary, .file-choice, .bill-choices label { transition: border-color 150ms, background-color 150ms; }
 }
+
+.intro:has(+ .quick-guide), .shell > .heading:has(+ .quick-guide) { padding-bottom: 18px; }
+details.quick-guide { padding: 0; margin: 0 0 22px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+details.quick-guide > summary { width: 100%; box-sizing: border-box; gap: 12px; display: flex; align-items: center; justify-content: space-between; min-height: 40px; padding: 0 16px; color: var(--accent); font-size: 14px; font-weight: 650; cursor: pointer; list-style: none; }
+.quick-guide > summary::-webkit-details-marker { display: none; }
+.quick-guide > summary::after { content: '展开 ＋'; font-size: 12px; color: var(--muted); font-weight: 500; }
+.quick-guide[open] > summary::after { content: '收起 －'; }
+.quick-guide ol { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 18px; counter-reset: step; list-style: none; padding: 0 16px 14px; margin: 0; }
+.quick-guide li { display: flex; gap: 9px; margin: 0; padding: 0; color: #3d4961; font-size: 13px; line-height: 1.65; }
+.quick-guide li::before { flex: 0 0 21px; height: 21px; background: #eef2ff; border-radius: 50%; color: #2849d8; font-size: 12px; text-align: center; line-height: 21px; font-weight: 700; counter-increment: step; content: counter(step); }
+@media(max-width: 820px) {
+  .quick-guide ol { grid-template-columns: 1fr; gap: 9px; }
+  details.quick-guide > summary { min-height: 44px; }
+}
