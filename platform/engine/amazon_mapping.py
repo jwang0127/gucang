@@ -43,7 +43,7 @@ def apply(config,profile):
     config['template_profile']=profile
 
 
-def refund_evidence(path, raw_rows):
+def refund_evidence(path, raw_rows, domain='amazon.com'):
     # Read only original sales that a refund in the selected settlement needs.
     keys={(r[3],compact(r[4])) for r in raw_rows if r[2]=='Refund'}
     book=load_workbook(path,read_only=True,data_only=True)
@@ -56,6 +56,7 @@ def refund_evidence(path, raw_rows):
         found=[]
         for values in rows:
             original=dict(zip(header,values))
+            if str(original.get('marketplace') or 'amazon.com').lower().removeprefix('www.')!=domain:continue
             if original.get('type')=='Order' and (original['order id'],compact(original['sku'])) in keys:
                 original['_source']=Path(path).name+' · '+source.title+' · 同订单号及 SKU 的 selling fees'
                 for key in ('selling fees','product sales','quantity'):

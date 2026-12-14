@@ -109,7 +109,7 @@ class ReturnOrderIndex:
         return (result, '去标记匹配') if result else (set(), '未匹配')
 
 
-def refund(row, orders, sales, count):
+def refund(row, orders, sales, count, currency='USD'):
     amount = row['product sales'] or ZERO
     if amount == 0:
         return 0, '无商品退款金额，数量记 0'
@@ -117,17 +117,17 @@ def refund(row, orders, sales, count):
     if len(orders)==1:
         order = orders[0]
         price,units = order['item-price'],order['quantity']
-        evidence = f'销售明细第 {order["_来源行"]} 行，原单商品金额 {price} USD，数量 {units}'
+        evidence = f'销售明细第 {order["_来源行"]} 行，原单商品金额 {price} {currency}，数量 {units}'
     elif not orders and len(sales)==1:
         price,units = sales[0]['product sales'],sales[0]['quantity']
-        evidence = f'结算中同订单号和 SKU 的唯一销售行，商品金额 {price} USD，数量 {units}'
+        evidence = f'结算中同订单号和 SKU 的唯一销售行，商品金额 {price} {currency}，数量 {units}'
     else:
         return None,'REFUND_QTY_REVIEW：缺少唯一原订单行，请核对退货数量'
     if count==1 and price and units and amount<0:
         if qty==units and -amount==price:
             return -qty, evidence+'；全额商品退款'
         if units==qty==1 and -amount<price:
-            return 0,evidence+f'；单件仅退商品金额 {-amount} USD，按部分金额退款记 0'
+            return 0,evidence+f'；单件仅退商品金额 {-amount} {currency}，按部分金额退款记 0'
     return None,evidence+'；涉及多次退款、多件部分退货或金额不符，请确认实际退货件数'
 
 

@@ -27,6 +27,30 @@ const contents={
   amazon:[['十月底稿版式','费用按 SKU 横向列示，覆盖收入、税、平台费用和打款。参考底稿的匹配规则与分摊价格会保存在此浏览器。'],['Vine 与售后','添加销售订单后，可核对 Vine、退款、补发及组合拆件。']],
   tiktok:[['结算汇总','按商品简称和会计科目汇总，核对收入、费用及净额。'],['逐笔费用','从科目标注明细追溯到订单源行、英文费用字段及映射依据。'],['结算付款核对','按付款 ID 核对，跨期付款、退款及待核项目列入异常待核。']]
 };
+const amazonSites={
+  amazon:['美国站','USD','英文'],
+  'amazon-ca':['加拿大站','CAD','英文'],
+  'amazon-mx':['墨西哥站','MXN','西班牙文']
+};
+const isAmazon=key=>Object.hasOwn(amazonSites,key);
+const templateKey=key=>key+'-template-mapping-v1';
+for(const [key,[region,currency,language]] of Object.entries(amazonSites)){
+  platforms[key]={...platforms.amazon,title:'Amazon '+region,
+    hint:'上传同月'+language+'交易 CSV 和汇总 PDF。按入账日期归月，使用 '+currency+' 结算。'};
+  if(key!=='amazon')contents[key]=[
+    ['本币月结（'+currency+'）','按 SKU 汇总收入、税费和平台费用，分列已释放和递延交易。无销售月份也可生成。'],
+    ['科目与组合分摊','优先匹配本站科目，缺失时沿用美国站科目。美区单价仅用于计算分摊比例，不做汇兑。'],
+    ['订单与售后','北美订单按销售站点筛选。可添加销售订单核对 Vine、退款和补发。']
+  ];
+}
+function savedTemplate(key){
+  const local=localStorage.getItem(templateKey(key));
+  if(local||key==='amazon')return local;
+  const us=JSON.parse(localStorage.getItem(templateKey('amazon'))||'null');
+  if(!us?.sku)return null;
+  const {B0HFJ84MG5:liquidation,...sku}=us.sku;
+  return JSON.stringify({sku,name:'美国站 SKU 匹配表'});
+}
 function isShopify(key){return key==='shopify-us'||key==='shopify-ca';}
 for(const [key,region,currency] of [['shopify-us','美国站','USD'],['shopify-ca','加拿大站','CAD / USD']]){
   platforms[key]={
@@ -90,7 +114,7 @@ function showResult(){
   $('run').textContent=tk?'生成并下载 Excel':'生成月结工作簿';
   if(isShopify(mode))$('run').textContent=finalizing(mode)?'生成定稿与快照':'生成月结草稿';
   const maintenance=$('amazonMaintenance');
-  maintenance.hidden=mode!=='amazon'||!item?.maintenanceURL;
+  maintenance.hidden=!isAmazon(mode)||!item?.maintenanceURL;
   if(!maintenance.hidden){
     $('maintenanceDownload').href=item.maintenanceURL;
     $('maintenanceDownload').download=item.maintenanceName;
@@ -149,7 +173,7 @@ function showPlatform(next){
     box.hidden=box.dataset.platform!==mode;
     for(const input of box.querySelectorAll('input'))input.disabled=box.hidden;
   }
-  document.title='月结 · '+cfg.title+(mode==='kickstarter'||isShopify(mode)?'':' 美国站');
+  document.title='月结 · '+cfg.title+(mode==='kickstarter'||isShopify(mode)||isAmazon(mode)?'':' 美国站');
   $('formTitle').textContent=cfg.title+' 月结';$('periodHint').textContent=cfg.hint;
   $('contents').replaceChildren();
   for(const [title,detail] of contents[mode]){
@@ -175,7 +199,7 @@ for(const [key,cfg] of Object.entries(platforms)){
     let emptyLabel=formats;
     if(isShopify(key)&&i===1)emptyLabel=formats+' · 未选择时使用工作簿内流水';
     if(isShopify(key)&&name==='orders')emptyLabel=formats+' · 未选择时使用工作簿内订单';
-    if(key==='amazon'&&name==='template'){try{const saved=JSON.parse(localStorage.getItem('amazon-template-mapping-v1')||'null');if(saved?.name)emptyLabel='已沿用 '+saved.name+' 的匹配及价格规则';}catch{}}
+    if(isAmazon(key)&&name==='template'){try{const saved=JSON.parse(savedTemplate(key)||'null');if(saved?.name)emptyLabel='已沿用 '+saved.name+' 的匹配规则';}catch{}}
     file.textContent=emptyLabel;action.className='choose';action.textContent='选择文件';action.setAttribute('aria-hidden','true');
     input.onchange=()=>{
       const selected=input.files[0];row.classList.toggle('selected',Boolean(selected));file.textContent=input.files.length>1?Array.from(input.files,f=>f.name).join('、'):selected?.name||emptyLabel;
@@ -288,13 +312,13 @@ async function workerMain(){
         await py.runPythonAsync("from kickstarter import generate\nresult=generate(paths,period_value,Path('/job'),progress=_writing,fee_accounts=fee_accounts)");
       }else await py.runPythonAsync("from web_jobs import prepare_job,write_amazon,json_value\nresult=prepare_job(mode,json.loads(files_json),progress=_writing,fee_accounts=fee_accounts)");
       let meta;
-      if(mode==='amazon'){
+      if(['amazon','amazon-ca','amazon-mx'].includes(mode)){
         const data=JSON.parse(py.runPython("json.dumps(result,default=json_value,ensure_ascii=False)"));
         writing();
         py.globals.set('layout_json',JSON.stringify(amazonLayout(data)));
-        const reviewCount=await py.runPythonAsync("dest=Path('/job')/('Amazon'+result['month'][:7].replace('-','.')+' OK.xlsx')\nwrite_amazon(json.loads(layout_json),result,dest,fee_accounts=fee_accounts)");
-        const maintenancePath=await py.runPythonAsync("from amazon_maintenance import export\nmaintenance_path=dest.with_name('Amazon '+result['month'][:7]+' 映射与分摊维护表.xlsx')\nexport(result,maintenance_path)\nstr(maintenance_path)");
-        meta={maintenancePath,templateProfile:files.template||files.maintenance?data.templateProfile:null,month:data.month.slice(0,7),orderIds:[...new Set(data.rawRows.map(r=>r[data.fields.indexOf('order id')]).filter(Boolean).map(String))],file:py.runPython('str(dest)'),summary:data.month.slice(0,7)+' · '+data.rawRows.length+' 条结算明细',total:Number(data.totals[0]).toFixed(2),review:reviewCount};
+        const reviewCount=await py.runPythonAsync("dest=Path('/job')/('Amazon（'+result['site']+'）'+result['month'][:7].replace('-','.')+' OK.xlsx')\nwrite_amazon(json.loads(layout_json),result,dest,fee_accounts=fee_accounts)");
+        const maintenancePath=await py.runPythonAsync("from amazon_maintenance import export\nmaintenance_path=dest.with_name('Amazon（'+result['site']+'） '+result['month'][:7]+' 映射与分摊维护表.xlsx')\nexport(result,maintenance_path)\nstr(maintenance_path)");
+        meta={maintenancePath,templateProfile:files.template||files.maintenance?data.templateProfile:null,month:data.month.slice(0,7),orderIds:[...new Set(data.rawRows.map(r=>r[data.fields.indexOf('order id')]).filter(id=>id&&(mode==='amazon'||/^\d{3}-\d{7}-\d{7}/.test(id))).map(String))],file:py.runPython('str(dest)'),summary:data.month.slice(0,7)+' · '+data.rawRows.length+' 条结算明细',total:data.currency+' '+Number(data.totals[0]).toFixed(2),review:reviewCount};
       }else meta=JSON.parse(py.runPython("json.dumps(result,default=json_value,ensure_ascii=False) if mode=='tiktok' else json.dumps(result,ensure_ascii=False)"));
       const snapshot=meta.snapshot?{snapshotBytes:py.FS.readFile(meta.snapshot),snapshotName:meta.snapshot.split('/').pop()}:{};
       const maintenance=meta.maintenancePath?{maintenanceBytes:py.FS.readFile(meta.maintenancePath),maintenanceName:meta.maintenancePath.split('/').pop()} : {};
@@ -350,7 +374,7 @@ function coreAssets(){
 function pageAssets(platform){
   const needs=[];
   if(!globalThis.platformArchive)needs.push(loadScript('app-data.js?v=kickstarter-sop-3'));
-  if(platform==='amazon'&&typeof amazonLayout!=='function')needs.push(loadScript('amazon-layout.js'));
+  if(isAmazon(platform)&&typeof amazonLayout!=='function')needs.push(loadScript('amazon-layout.js'));
   return Promise.all(needs);
 }
 function discardEngine(job){
@@ -387,7 +411,7 @@ function platformEngine(platform,withOcr){
     status('正在初始化本地计算环境…');
     const assets={...globalThis.gcAssets,platform:globalThis.platformArchive};
     const decode=k=>typeof assets[k]==='string'?Uint8Array.from(atob(assets[k]),c=>c.charCodeAt(0)):assets[k];
-    const code=[ocr?ocr.source:'','\n',withOcr?walmartAmounts.toString():'','\n',decode('pyodide.asm.js'),decode('pyodide.js'),platform==='amazon'?amazonLayout.toString():'','('+workerMain.toString()+')();'];
+    const code=[ocr?ocr.source:'','\n',withOcr?walmartAmounts.toString():'','\n',decode('pyodide.asm.js'),decode('pyodide.js'),isAmazon(platform)?amazonLayout.toString():'','('+workerMain.toString()+')();'];
     delete assets['pyodide.asm.js'];delete assets['pyodide.js'];
     job.url=URL.createObjectURL(new Blob(code,{type:'text/javascript'}));
     job.worker=new Worker(job.url);
@@ -422,8 +446,8 @@ async function buildMonthly(event,maintenanceFile=null){
   $('monthly').setAttribute('aria-busy','true');document.querySelector('.month-shell nav').inert=true;
   const files=Object.fromEntries([...document.querySelectorAll('[data-platform="'+mode+'"] input[type=file]')].filter(i=>!i.disabled&&i.files.length).flatMap(i=>Array.from(i.files,(file,n)=>[n?i.dataset.role+'_'+n:i.dataset.role,file])));
   if(maintenanceFile)files.maintenance=maintenanceFile;
-  if(mode==='amazon'&&!files.template){
-    try{const saved=localStorage.getItem('amazon-template-mapping-v1');if(saved)files.saved_template=new File([saved],'template-rules.json');}catch{}
+  if(isAmazon(mode)&&!files.template){
+    try{const saved=savedTemplate(mode);if(saved)files.saved_template=new File([saved],'template-rules.json');}catch{}
   }
   const controls=[...document.querySelectorAll('input:not(:disabled), button')];controls.forEach(e=>e.disabled=true);
   let job;
@@ -448,7 +472,7 @@ async function buildMonthly(event,maintenanceFile=null){
       job.worker.onmessage=({data})=>{if(data.status)fileProgress.update(data.step,data.status);else if(data.error)reject(Error(data.error));else resolve(data);};
       job.worker.postMessage({files,mode,manual,ocr:job.ocr});
     });
-    if(res.templateProfile){try{localStorage.setItem('amazon-template-mapping-v1',JSON.stringify(res.templateProfile));}catch{}}
+    if(res.templateProfile){try{localStorage.setItem(templateKey(mode),JSON.stringify(res.templateProfile));}catch{}}
     const blob=new Blob([res.bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
     const downloadURL=URL.createObjectURL(blob);
     const snapshotURL=res.snapshotBytes?URL.createObjectURL(new Blob([res.snapshotBytes],{type:'application/json'})):null;
@@ -477,7 +501,7 @@ async function buildMonthly(event,maintenanceFile=null){
 }
 $('amazonMaintenanceFile').onchange=async event=>{
   const input=event.target,file=input.files[0];
-  if(file&&mode==='amazon'&&results.has(mode)){
+  if(file&&isAmazon(mode)&&results.has(mode)){
     await buildMonthly(null,file);
     input.value='';
   }

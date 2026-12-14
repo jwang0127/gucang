@@ -66,11 +66,12 @@ def merge_tables(profile, tables):
     return profile
 
 
-def read(path, profile):
+def read(path, profile, site='US'):
     book=load_workbook(path,read_only=True,data_only=True)
     try:
         if any(name not in book for name in HEADERS):raise ValueError('请选择从 Amazon 月结结果下载的映射与分摊维护表')
         if '本期' not in book:raise ValueError('维护表缺少适用月份')
+        if (book['本期']['B2'].value or 'US')!=site:raise ValueError('维护表与当前站点不一致')
         profile['bundleMonth']=str(book['本期']['B1'].value)
         profile['maintenanceMonth']=profile['bundleMonth']
         return merge_tables(profile,read_tables(book,HEADERS))
@@ -106,4 +107,5 @@ def export(data, dest):
             sheet.cell(i,status_col,'已填写' if ready else '待维护')
         sheet.auto_filter.ref=sheet.dimensions
     wb.create_sheet('本期').append(['适用月份',data['month'][:7]])
+    wb['本期'].append(['适用站点',data.get('site','US')])
     wb.save(dest)

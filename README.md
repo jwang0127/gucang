@@ -15,6 +15,8 @@
 
 [Amazon 美国站](https://jwang0127.github.io/gucang/platform/index.html#amazon) 使用交易 CSV 和同月汇总 PDF，可添加销售订单、售后或历史交易。扫描版 PDF 未能识别的金额会列入处理说明，供人工核对。销售订单用于核对 Vine、退款、补发和组合拆件。
 
+Amazon 加拿大站（`#amazon-ca`）使用 CAD 英文账单，墨西哥站（`#amazon-mx`）使用 MXN 西班牙文账单。直接打开本地 `platform/index.html` 即可切换站点。结算日期按 CSV 入账日期，销售订单按 sales-channel 筛选后沿用美国版太平洋时间归月。各站分别下载月结和维护表。美区折前价只计算组合权重，不换汇。本站无对应费用科目时沿用美国站规则。修改平台引擎后运行 `python platform/build.py`。
+
 [TikTok 美国站](https://jwang0127.github.io/gucang/platform/index.html#tiktok) 使用 income 工作簿，可添加全部订单、退货退款及实收流水。没有实收流水时只核对平台付款。
 
 两种模式均可导入本机保存的商品映射与已核实规则 JSON。新增的平台计算源码在 `platform/engine/`，修改平台计算源码、页面交互 client.js 或 Amazon Excel 布局后，运行 `python platform/build.py` 更新平台入口和计算包。

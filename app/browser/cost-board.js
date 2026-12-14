@@ -58,7 +58,7 @@ el('proofKey').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefau
 function renderOrders(month,records,lookup){
   const result=[];
   const proof=registerLookup(records,month);
-  for(const platform of ['amazon','tiktok']){
+  for(const platform of ['amazon','amazon-ca','amazon-mx','tiktok']){
     const run=records.get(platform+'/'+month);if(!run)continue;
     for(const ref of run.orders||[]){
       const docs=lookup.refs.get(ref)||new Set();const rows=[...docs].flatMap(id=>lookup.docs.get(id)||[]).filter(r=>r['操作']==='出库单签出');

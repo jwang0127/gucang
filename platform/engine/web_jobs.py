@@ -24,15 +24,21 @@ def prepare_job(mode,files,progress=None,fee_accounts=None):
         tiktok.VERIFIED_SHIPPING.update(tuple(s) for s in profile.get('tiktok',{}).get('shipping',[]))
         return tiktok.generate(paths['income'],paths.get('orders'),Path('/job'),paths.get('bank'),paths.get('returns'),progress=progress,history_path=paths.get('history'),fee_accounts=fee_accounts)
     from amazon_mapping import reference,apply
+    from amazon_market import MARKETS, SHARED_SKUS
+    site=MARKETS[mode][0]
+    amazon.CFG=json.loads((amazon.HERE/'匹配规则.json').read_text('utf8'))
+    amazon.CFG['mode']=mode
     base=reference(paths['template']) if 'template' in paths else (json.loads(paths['saved_template'].read_text('utf8')) if 'saved_template' in paths else {})
     if 'maintenance' in paths:
         from amazon_maintenance import read
-        base=read(paths['maintenance'],base)
+        base=read(paths['maintenance'],base,site)
         base.setdefault('name','本机维护表')
     if 'amazon' in profile:
         # Only shop-level mapping fields are user-configurable; typed source columns are fixed.
         for field in ('sku','bundles','rules','component_sets','packs','models','expense_dimensions'):
             if field in profile['amazon']:amazon.CFG[field]=profile['amazon'][field]
+    if site!='US':
+        base['sku']={**SHARED_SKUS,**amazon.CFG['sku'],**base.get('sku',{})}
     apply(amazon.CFG,base)
     amazon.CFG['maintenance_upload']='maintenance' in paths
     data=amazon.prepare(paths['csv'],paths['pdf'],paths.get('sales'),Path('/job'),paths.get('evidence'),archive=paths.get('archive'),reference_book=paths.get('template'))

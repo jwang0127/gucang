@@ -21,6 +21,7 @@ import unicodedata
 from openpyxl import load_workbook
 from pdf_browser import read_summary as pdf_summary, reconcile as reconcile_pdf
 import sop
+import amazon_market as market
 
 
 HERE = Path(__file__).resolve().parent
@@ -79,6 +80,9 @@ def read_delimited(path):
 
 
 def posted_date(v):
+    mx = re.match(r'(\d{1,2})\s+([a-z]{3})\.?\s+(\d{4})',str(v),re.I)
+    if mx and mx[2].lower() in market.MONTHS:
+        return date(int(mx[3]), market.MONTHS.index(mx[2].lower())+1, int(mx[1]))
     match = re.match(r'([A-Za-z]{3})\s+(\d{1,2}),?\s+(\d{4})', str(v))
     if match and match[1].lower() in MONTHS:
         return date(int(match[3]), MONTHS[match[1].lower()], int(match[2]))
@@ -113,14 +117,17 @@ def local_purchase_time(value):
 
 def transaction_rows(path):
     rows = read_delimited(path)
-    header = next((i for i, row in enumerate(rows) if 'date/time' in row and 'total' in row), None)
+    site, currency, domain = market.MARKETS[CFG.get('mode','amazon')]
+    header = next((i for i, row in enumerate(rows) if ('date/time' in row or 'fecha/hora' in row) and 'total' in row), None)
     if header is None:
         raise ValueError('找不到结算 CSV 的 date/time 和 total 表头')
     pre = rows[:header]
-    if not any('all amounts in usd' in ' '.join(r).lower() for r in pre):
-        raise ValueError('此工具按 USD 入账，结算文件缺少 USD 币种声明')
-    cols = rows[header]
+    if market.currency(' '.join(' '.join(r) for r in pre)) != currency:
+        raise ValueError(f'{site} 站需要 {currency} 交易明细，请核对站点及币种')
+    cols = market.columns(rows[header],FIELDS)
     required = set(FIELDS[:-2])
+    if site != 'US':
+        required.discard('account type')
     if required - set(cols) or len(set(cols)) != len(cols) or set(cols) - set(FIELDS):
         raise ValueError(f'结算表结构有变化。缺少 {sorted(required-set(cols))}；新增 {sorted(set(cols)-set(FIELDS))}；请核对表头。')
     result = []
@@ -130,12 +137,13 @@ def transaction_rows(path):
         if len(row) != len(cols):
             raise ValueError(f'CSV 第 {line} 行列数不符')
         d = dict(zip(cols, row))
-        if (d.get('marketplace') or '').strip().lower() not in ('','amazon.com','www.amazon.com'):
-            raise ValueError(f'CSV 第 {line} 行属于其他站点，本版处理 US / USD。请分站点导出。')
+        market.normalize(d)
+        if (d.get('marketplace') or '').strip().lower() not in ('',domain,'www.'+domain):
+            raise ValueError(f'CSV 第 {line} 行属于其他站点，当前处理 {site} / {currency}。请分站点导出。')
         for key in ['quantity', *MONEY]:
             d[key] = decimal_value(d[key])
         if any(d[k] is not None and d[k]!=d[k].quantize(sop.CENT) for k in MONEY):
-            raise ValueError(f'CSV 第 {line} 行金额超出 USD 分位精度')
+            raise ValueError(f'CSV 第 {line} 行金额超出 {currency} 分位精度')
         if d['quantity'] is not None and d['quantity'] != d['quantity'].to_integral_value():
             raise ValueError(f'CSV 第 {line} 行数量不是整数')
         if d['total'] is None or sum((d[k] or ZERO for k in MONEY[:-1]), ZERO) != d['total']:
@@ -256,6 +264,7 @@ def sales_report(path, period, online=None):
         raise ValueError(f'销售订单表头需复核，缺少 {sorted(required-set(h))}')
     out, history = [], []
     covered = False
+    site,currency,domain = market.MARKETS[CFG.get("mode","amazon")]
     for i, row in enumerate(rows,2):
         if not any(row):
             continue
@@ -269,11 +278,11 @@ def sales_report(path, period, online=None):
             current=source_period==period.strftime('%Y-%m')
         else:
             current=True
-        covered |= current
-        if str(d['sales-channel']).strip().lower()!='amazon.com':
+        if str(d['sales-channel']).strip().lower().removeprefix('www.')!=domain:
             continue
-        if d['currency'] not in ('USD','',None):
-            raise ValueError(f'销售明细第 {i} 行 US 订单币种异常：{d["currency"]}')
+        covered |= current
+        if d['currency'] not in (currency,'',None):
+            raise ValueError(f'销售明细第 {i} 行 {site} 订单币种异常：{d["currency"]}')
         local_time = local_purchase_time(d['purchase-date'])
         d[SALES_LOCAL_TIME] = local_time
         purchase_day = local_time.date() if local_time is not None else posted_date(d['purchase-date'])
@@ -345,6 +354,7 @@ def vine_evidence(order, settled_orders):
 def prepare(csvfile, pdf, sales, tmp, evidence_file=None, credentials=None, archive=None, reference_book=None):
     if not pdf.is_file():
         raise FileNotFoundError(f'找不到 PDF：{pdf}')
+    site,currency,domain=market.MARKETS[CFG.get('mode','amazon')]
     pre, rows, month = transactions(csvfile)
     # Recognise a single model token in a seller SKU. Private mappings take precedence.
     for row in rows:
@@ -358,7 +368,7 @@ def prepare(csvfile, pdf, sales, tmp, evidence_file=None, credentials=None, arch
     historical=defaultdict(list)
     if reference_book:
         from amazon_mapping import refund_evidence
-        prior_sales=refund_evidence(reference_book,[[None,None,r['type'],r['order id'],r['sku']] for r in rows])
+        prior_sales=refund_evidence(reference_book,[[None,None,r['type'],r['order id'],r['sku']] for r in rows],domain)
         for sale in prior_sales:historical[sale['order id'],sop.compact(sale['sku'])].append(sale)
     history_notes=[]
     comparison=compare_history(archive,rows,month,lambda *r:history_notes.append(list(r))) if archive else None
@@ -402,7 +412,7 @@ def prepare(csvfile, pdf, sales, tmp, evidence_file=None, credentials=None, arch
     if not has_sales:
         note('待补资料',None,'销售订单 / Vine','未取得本月购买的销售订单；跨月记录仅供原单匹配，Vine 待核。')
     try:
-        pdf_values,im = pdf_summary(pdf, month, tmp)
+        pdf_values,im = pdf_summary(pdf, month, tmp, currency)
     except (ValueError, RuntimeError, OSError, subprocess.TimeoutExpired) as err:
         pdf_values = None
         note('待核对',None,pdf.name,f'PDF 需要人工核对：{err}')
@@ -410,8 +420,8 @@ def prepare(csvfile, pdf, sales, tmp, evidence_file=None, credentials=None, arch
     if pdf_values:
 
         try:
-            pdf_lines=reconcile_pdf(im,rows,pdf_values)
-            pending=sum(r[-1]!='一致' for r in pdf_lines)
+            pdf_lines=reconcile_pdf(im,rows,pdf_values,currency)
+            pending=sum(r[-1]!='一致' and (r[4] is None or r[5] is not None) for r in pdf_lines)
             if pending: note('待核对',None,pdf.name,f'PDF 二级项目有 {pending} 项需复核，见「PDF逐项核对」。')
         except (ValueError, RuntimeError, OSError, subprocess.TimeoutExpired) as err:
             note('待核对',None,pdf.name,f'PDF 二级表读取失败：{err}')
@@ -570,7 +580,7 @@ def prepare(csvfile, pdf, sales, tmp, evidence_file=None, credentials=None, arch
         income, expense, tax, transfers = pdf_values
         for title, actual, expected in [('收入',csv_income,income),('费用',csv_expenses,expense),('结算总额',total,sum(pdf_values)),('税费净额',csv_tax,tax),('转账净额',pdf_transfers,transfers)]:
             if actual is not None and actual != expected:
-                note('待核对',None,title,f'CSV {actual:,.2f}，PDF {expected:,.2f}，差额 {actual-expected:,.2f} USD')
+                note('待核对',None,title,f'CSV {actual:,.2f}，PDF {expected:,.2f}，差额 {actual-expected:,.2f} {currency}')
     for d in rows:
         i=d['_源行']
         t,sku,oid = d['type'],d['sku'],d['order id']
@@ -578,7 +588,7 @@ def prepare(csvfile, pdf, sales, tmp, evidence_file=None, credentials=None, arch
         mapped[t,d['description'] or ''] = cat
         if cat not in categories:
             categories.append(cat)
-            if cat == '清仓计划-订单' or cat.startswith('FBA费用调整-'):
+            if cat in ('清仓计划-订单','信用卡扣款') or cat.startswith('FBA费用调整-'):
                 note('分类依据',i,t,'入账汇总已包含此分类：'+cat)
             else:
                 note('待核对',i,t,'本行涉及新增入账分类：'+cat)
@@ -611,7 +621,7 @@ def prepare(csvfile, pdf, sales, tmp, evidence_file=None, credentials=None, arch
         if t=='Refund':
             evidence_key=sale_key or (oid,sku)
             sales_evidence=settlement_sales.get(evidence_key,()) or historical.get(evidence_key,())
-            q,why=sop.refund(d,order_index.get(evidence_key,()),sales_evidence,refunds[evidence_key])
+            q,why=sop.refund(d,order_index.get(evidence_key,()),sales_evidence,refunds[evidence_key],currency)
             if not order_index.get(evidence_key) and not settlement_sales.get(evidence_key) and historical.get(evidence_key):
                 why+='；参考底稿 '+historical[evidence_key][0]['_source']
             note('待核对' if q is None else '数量调整',i,oid,why)
@@ -662,14 +672,14 @@ def prepare(csvfile, pdf, sales, tmp, evidence_file=None, credentials=None, arch
     for r in audit['fees']:
         r.extend(CFG['expense_dimensions'].get(r[1],CFG['expense_dimensions'].get(r[0],
                 ['待复核','待复核','待复核','待复核'])))
-    after=aftersales.make(month,rows,history,warehouse_codes,sales,evidence_file,online,note)
+    after=aftersales.make(month,rows,history,warehouse_codes,sales,evidence_file,online,note,currency)
     hashes={p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in (csvfile,pdf,sales,evidence_file,archive) if p}
     for kind in ('sales','fba','fbm'):
         if kind in online:
             note('数据来源',None,'Amazon SP-API',f'{kind} 报告 {online[kind+"_id"]}，美国站 UTC 自然月，{len(online[kind])} 行')
             hashes[kind+' API '+online[kind+'_id']]=hashlib.sha256(json.dumps(online[kind],sort_keys=True).encode()).hexdigest()
     hashes['匹配规则.json']=hashlib.sha256((HERE/'匹配规则.json').read_bytes()).hexdigest()
-    run_id=hashlib.sha256(('US-SOP-2.9|'+'|'.join(hashes.values())).encode('ascii')).hexdigest()[:16]
+    run_id=hashlib.sha256((site+'-SOP-2.9|'+'|'.join(hashes.values())).encode('ascii')).hexdigest()[:16]
     if any(r[4]=='未分配' for r in audit['fees']):
         note('待补资料',None,'公共费用归属','未分配金额见「费用按SKU汇总」。按需补广告SKU报表、活动关联或仓储明细。')
     split_sales=[]
@@ -681,7 +691,7 @@ def prepare(csvfile, pdf, sales, tmp, evidence_file=None, credentials=None, arch
             q=d['quantity']
             split_sales.append([d['_来源行'], d['_原订单号'], d['amazon-order-id'], d['_发货类型'], d['item-status'],
                                 d['_原SKU'], q, part, units, q*units if q is not None else None, d.get('来源月份')])
-    return dict(priceSource=price_source,bundleRules=bundle_rules,priorSales=prior_sales,allocationProfile=profile,month=month.isoformat(),pre=pre,fields=FIELDS,detail=detail,rawRows=raw_rows,
+    return dict(site=site,currency=currency,originalCsv=read_delimited(csvfile) if site!='US' else [],priceSource=price_source,bundleRules=bundle_rules,priorSales=prior_sales,allocationProfile=profile,month=month.isoformat(),pre=pre,fields=FIELDS,detail=detail,rawRows=raw_rows,
                 audit=audit,after=after,comparison=comparison,matchAudit=match_audit,held=held,splitSales=split_sales,
                 allocation=allocation,hashes=hashes,pdfLines=pdf_lines,runId=run_id,
                 maps=[[t,d,cat] for (t,d),cat in mapped.items()],sku=skus,models=models,categories=categories,

@@ -39,7 +39,7 @@ def read_sheet(wb, name, field):
     raise ValueError(f'工作表「{name}」缺少列 {field}')
 
 
-def make(month, transactions, history, codes, sales, evidence, online, note):
+def make(month, transactions, history, codes, sales, evidence, online, note, currency='USD'):
     forms, fba, stock, dispatch, reviewed, checked_stock, historical_money = [], [], [], [], [], [], []
     if sales and sales.suffix.lower() == '.xlsx':
         wb = load_workbook(sales, read_only=True, data_only=True)
@@ -76,7 +76,9 @@ def make(month, transactions, history, codes, sales, evidence, online, note):
     stats = defaultdict(lambda: defaultdict(Decimal))
     observed = defaultdict(set)
     seen = {}
+    site_orders={return_base(r['order id']) for r in transactions} | {return_base(r['amazon-order-id']) for r in history}
     def add(k, kind, day, qty, ref, source, why='', amount=None, identity=None):
+        if currency!='USD' and k[0] not in site_orders:return
         if not day or not all(k):
             return
         observed[k].add((day.isoformat()[:7],kind))
@@ -111,7 +113,7 @@ def make(month, transactions, history, codes, sales, evidence, online, note):
         amt=r.get('退款金额')
         requested=event_day(r.get('退货申请日期'))
         try:
-            amount=Decimal(str(amt).replace(',','')) if amt not in ('',None) and r.get('币种')=='USD' else None
+            amount=Decimal(str(amt).replace(',','')) if amt not in ('',None) and r.get('币种')==currency else None
             if amount is not None and not amount.is_finite(): raise InvalidOperation
         except InvalidOperation:
             amount=None
@@ -217,7 +219,7 @@ def make(month, transactions, history, codes, sales, evidence, online, note):
         checked=external.get(k,[])
         refs='；'.join(str(next((v for h,v in r.items() if str(h).startswith('平台退款核实说明') and v),
                                r.get('需补证事项') or '')) for r in checked)
-        page=checked[0].get('订单页退款 USD') if len(checked)==1 else None
+        page=checked[0].get('订单页退款 '+currency) if len(checked)==1 else None
         summaries.append([*k,' / '.join(sorted(channels[k])) or '待核',label,
             *[s[n] for n in ('FBM申请','平台送达','FBA实收','谷仓实收','商品退款','仅费用退款','买家重算','净扣','保障索赔净额','库存赔付净额')],
             other,'；'.join(replacements.get(k,())),page,refs])
